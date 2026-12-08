@@ -127,3 +127,26 @@ def test_missing_page_file_is_reported(tmp_path: Path) -> None:
     (root / "pages" / "Only.md").unlink()
     with pytest.raises(FileNotFoundError):
         Wiki(root)
+
+
+def test_omitted_pages_are_absent_from_search_listing_and_reads(tmp_path: Path) -> None:
+    root = make_wiki(
+        tmp_path,
+        {
+            "Blueprint": "# Blueprint\n\nCopies the Joker to the right.",
+            "Guide: General strategy": "# Guide: General strategy\n",
+        },
+    )
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for entry in manifest["pages"]:
+        entry["omitted"] = entry["title"].startswith("Guide:")
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    wiki = Wiki(root)
+
+    assert wiki.titles() == ["Blueprint"]
+    assert wiki.search("strategy") == []
+    assert wiki.search("guide") == []
+    assert wiki.page("Guide: General strategy") is None
+    assert [hit.title for hit in wiki.search("joker")] == ["Blueprint"]

@@ -46,6 +46,11 @@ class Wiki:
         self._plain: dict[str, str] = {}
         self._by_fold: dict[str, str] = {}
         for entry in pages:
+            # A page the curator reduced to its title is a guide. Keeping it in
+            # the index would tell the agent that advice exists and where, so it
+            # stays out of search, listings, and reads entirely.
+            if entry.get("omitted"):
+                continue
             title = entry["title"]
             path = self.root / entry["file"]
             try:
