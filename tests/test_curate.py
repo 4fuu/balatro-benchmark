@@ -1,0 +1,276 @@
+from __future__ import annotations
+
+import pytest
+
+from balatro_bench.curate import curate_page, keep_sentence, render_inline
+
+GUIDANCE_TERMS = (
+    "best",
+    "should",
+    "recommend",
+    "strong",
+    "weak",
+    "synergy",
+    "build",
+    "strategy",
+    "early game",
+    "late game",
+)
+
+
+@pytest.mark.parametrize(
+    ("wikitext", "expected"),
+    [
+        ("{{Mult|+4}}", "+4 Mult"),
+        ("{{Xmult|1.5}}", "X1.5 Mult"),
+        ("{{Chips|+30}}", "+30 Chips"),
+        ("{{Money|50}}", "$50"),
+        ("{{J|Blueprint}}", "Blueprint"),
+        ("{{J|Blueprint|1}}", "Blueprint"),
+        ("{{V|Paint Brush}}", "Paint Brush"),
+        ("{{D|Red}}", "Red Deck"),
+        ("{{D|Five-Card Draw}}", "Five-Card Draw"),
+        ("{{Tarot|}}", "Tarot"),
+        ("{{Tarot|The Fool}}", "The Fool"),
+        ("{{Enhancement|Steel|name=Steel}}", "Steel"),
+        ("{{Seal|Blue}}", "Blue Seal"),
+        ("{{Booster|Celestial|mega=1}}", "Mega Celestial Pack"),
+        ("{{Blind|The Wall}}", "The Wall"),
+        ("{{Stake|white}}", "White Stake"),
+        ("{{hl|red|+1}}", "+1"),
+        ("{{FULLPAGENAME}}", "Test Page"),
+        ("[[Jokers|{{Hl|orange|Joker}}]]", "Joker"),
+        ("[[Blue Seal]]", "Blue Seal"),
+        ("[[:Category:Boss Blinds|boss blind]]", "boss blind"),
+        ("[[File:Blueprint.png|thumb|Blueprint]]", ""),
+        ("[https://example.com Example]", "Example"),
+        ("{{Navbox Jokers}}", ""),
+        ("{{Languages|zhs=测试}}", ""),
+        ("{{Update history|update=Changed}}", ""),
+        ("{{For|other uses|Joker}}", ""),
+    ],
+)
+def test_render_inline(wikitext: str, expected: str) -> None:
+    assert render_inline(wikitext, "Test Page") == expected
+
+
+def test_joker_infobox_is_kept_and_guidance_is_removed() -> None:
+    raw = """{{Joker info
+| number = 1
+| title = Test Joker
+| image = Test Joker.png
+| effect = {{Mult|+4}}
+| rarity = Common
+| type = Additive Mult
+| buyprice = 2
+| unlock = Win a run
+}}
+'''Test Joker''' is a Common Additive Mult [[Jokers|Joker]]. It provides {{Mult|+4}} to all played hands. It is a strong pickup early.
+
+==Overview==
+This is the best Joker. Use it to win.
+==Synergies==
+* {{J|Blueprint}} is a great partner.
+==Trivia==
+* The art is based on a meme.
+"""
+    out = curate_page("Test Joker", raw)
+
+    assert out.startswith("# Test Joker\n")
+    assert "- **Effect:** +4 Mult" in out
+    assert "- **Rarity:** Common" in out
+    assert "- **Buy price:** $2" in out
+    assert "- **Unlock:** Win a run" in out
+    assert "It provides +4 Mult to all played hands." in out
+    assert "Test Joker is a Common Additive Mult Joker." in out
+    for term in GUIDANCE_TERMS:
+        assert term not in out.casefold()
+    assert "Overview" not in out
+    assert "Synergies" not in out
+    assert "Trivia" not in out
+    assert "meme" not in out
+
+
+def test_mixed_effect_and_evaluation_sentence_keeps_the_effect_clause() -> None:
+    raw = """'''Drunkard''' is a Common Effect Joker that provides +1 discard each round, making it easier to search for specific cards.
+"""
+    out = curate_page("Drunkard", raw)
+
+    assert "provides +1 discard each round." in out
+    assert "easier" not in out
+    assert "search for specific cards" not in out
+
+
+def test_boss_blind_keeps_description_and_score_but_not_strategy() -> None:
+    raw = """{{Blind info
+| number = 6
+| title = The Wall
+| image = The Wall.webp
+| type = Boss
+| description = Extra large blind
+| ante = 2
+| score = 4
+| reward = 5
+}}
+'''The Wall''' is a [[Boss Blind]] where the player has to score 4 times the base score of a particular Ante.
+
+==Strategies==
+* {{J|Chicot}} can disable The Wall.
+==Trivia==
+* The icon is the Phoenician letter Heth.
+==Score Requirements==
+{{Blind Score|multiplier=4|boss=1|ante=2}}
+"""
+    out = curate_page("The Wall", raw)
+
+    assert "- **Description:** Extra large blind" in out
+    assert "- **Ante:** 2" in out
+    assert "- **Score multiplier:** 4x" in out
+    assert "- **Reward:** $5" in out
+    assert "The Wall is a Boss Blind" in out
+    assert "Score multiplier: 4x; Boss Blind; Ante 2." in out
+    assert "Strategies" not in out
+    assert "Trivia" not in out
+    assert "Chicot" not in out
+    assert "Phoenician" not in out
+
+
+def test_deck_keeps_effect_and_starting_contents_but_not_synergies() -> None:
+    raw = """{{Deck info
+|number = 1
+|title = Red Deck
+|image = Red Deck.png
+|limit = {{hl|red|+1}} discard every round
+|unlock = Unlocked from start
+}}
+'''Red Deck''' is a [[Decks|deck]] which provides +1 discard every round.
+
+==Starting Contents==
+It contains the 52 cards of a normal deck: four suits, each with 13 cards.
+
+==Synergies==
+* {{D|Red}} pairs nicely with anything and enables lots of strategies.
+"""
+    out = curate_page("Red Deck", raw)
+
+    assert "- **Effect:** +1 discard every round" in out
+    assert "- **Unlock:** Unlocked from start" in out
+    assert "## Starting Contents" in out
+    assert "It contains the 52 cards of a normal deck" in out
+    assert "Synergies" not in out
+    assert "pairs nicely" not in out
+
+
+def test_infobox_br_is_readable_and_punctuation_is_clean() -> None:
+    raw = """{{Joker info
+| effect = {{Chips|+250}},<br>{{hl|orange|-2}} hand size
+| rarity = Rare
+| type = Chips
+}}
+'''
+Stuntman''' is a Rare Chips Joker that gives {{Chips|+250}} at the cost of -2 [[hand size]].
+"""
+    out = curate_page("Stuntman", raw)
+
+    assert "- **Effect:** +250 Chips; -2 hand size" in out
+    assert ",;" not in out
+
+
+@pytest.mark.parametrize(
+    ("sentence", "expected"),
+    [
+        ("X gives +4 Mult.", True),
+        ("X's effect is +4 Mult unconditionally.", True),
+        ("The Wall is a Boss Blind that requires four times the base score.", True),
+        ("This Joker is unlocked once the player wins their first run.", True),
+        ("X is a strong pickup early.", False),
+        ("X scales badly late, sell it.", False),
+        ("The player should buy X.", False),
+        ("Use X to win.", False),
+        ("It is recommended to buy X.", False),
+        ("X is a good source of income.", False),
+        ("X benefits from Y.", False),
+        ("X is useful in the early game.", False),
+        ("X is a great choice for a build.", False),
+        (
+            "Since The Duo offers only X2 Mult and has no scaling potential, "
+            "it has limited utility past Ante 8.",
+            False,
+        ),
+        ("The Duo grants X2 Mult whenever a hand containing a Pair is played.", True),
+    ],
+)
+def test_keep_sentence(sentence: str, expected: bool) -> None:
+    assert keep_sentence(sentence) is expected
+
+
+def test_referential_sentence_is_not_orphaned_after_a_dropped_sentence() -> None:
+    raw = """The player should buy X. Those cards are banned in the challenge.
+"""
+    out = curate_page("Orphan", raw)
+
+    assert "should" not in out
+    assert "Those cards" not in out
+
+
+def test_guide_pages_are_omitted() -> None:
+    raw = """{{Guide}}
+
+== Early game ==
+Use the best Joker and build around it.
+"""
+    out = curate_page("Guide: Test", raw)
+
+    assert out.strip() == "# Guide: Test"
+    for term in GUIDANCE_TERMS:
+        assert term not in out.casefold()
+
+
+def test_nested_lists_keep_their_indentation() -> None:
+    raw = """Cards can refer to several types.
+* Playing cards
+** Tarot cards
+** Planet cards
+"""
+    out = curate_page("Cards", raw)
+
+    assert "- Playing cards" in out
+    assert "  - Tarot cards" in out
+    assert "  - Planet cards" in out
+
+
+def test_wikitable_becomes_a_markdown_table() -> None:
+    raw = """The following table lists examples.
+{| class="wikitable"
+! Name
+! Effect
+|-
+| Joker
+| {{Mult|+4}}
+|-
+| Blueprint
+| Copies the Joker to the right
+|}
+"""
+    out = curate_page("Table Test", raw)
+
+    assert "| Name | Effect |" in out
+    assert "| --- | --- |" in out
+    assert "| Joker | +4 Mult |" in out
+    assert "| Blueprint | Copies the Joker to the right |" in out
+
+
+def test_entirely_evaluative_page_keeps_only_infobox_and_definition() -> None:
+    raw = """{{Joker info
+| effect = +1 discard each round
+| rarity = Common
+| type = Effect
+}}
+'''Drunkard''' is a Common Effect Joker. This makes it easier to search for cards. It is the best early pickup.
+"""
+    out = curate_page("Drunkard", raw)
+
+    assert "- **Effect:** +1 discard each round" in out
+    assert "Drunkard is a Common Effect Joker." in out
+    assert "easier" not in out
+    assert "best" not in out
