@@ -160,7 +160,7 @@ class Engine:
             "steps": self._steps,
             "best_hand": self._best_hand,
             "best_hand_name": self._best_hand_name,
-            "hands_played": int(getattr(game, "hands_played", 0) or 0),
+            "hands_played": int((self.view().get("game") or {}).get("hands_played", 0) or 0),
             "dollars": int(getattr(game, "dollars", 0) or 0),
             "blinds_seen": list(self._blinds_seen),
             "state_hash": self.state_hash(),
