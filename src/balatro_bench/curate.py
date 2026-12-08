@@ -187,6 +187,21 @@ DROP_TABLE_TEMPLATES = frozenset(
     }
 )
 
+#: A dropped table that has one page per row elsewhere in the snapshot. Listing
+#: those pages is the facts the table carried, without faking its expansion.
+TABLE_PAGE_INDEX: dict[str, tuple[str, ...]] = {
+    "stake table": (
+        "White Stake",
+        "Red Stake",
+        "Green Stake",
+        "Black Stake",
+        "Blue Stake",
+        "Purple Stake",
+        "Orange Stake",
+        "Gold Stake",
+    ),
+}
+
 CHALLENGE_DECKS = frozenset(
     {
         "the omelette",
@@ -972,7 +987,12 @@ def _render_template(inner: str, title: str) -> str:
     if name.startswith("#"):
         return ""
     if name in DROP_TEMPLATES or name in DROP_TABLE_TEMPLATES:
-        return ""
+        # The table itself cannot be expanded offline. When each row has its own
+        # page, name those pages instead: the agent can read any of them.
+        pages = TABLE_PAGE_INDEX.get(name)
+        if not pages:
+            return ""
+        return "Each one has its own page: " + ", ".join(pages) + "."
     if name.startswith("navbox"):
         return ""
 

@@ -313,3 +313,37 @@ def test_entirely_evaluative_page_keeps_only_infobox_and_definition() -> None:
     assert "Drunkard is a Common Effect Joker." in out
     assert "easier" not in out
     assert "best" not in out
+
+
+def test_dropped_stake_table_points_at_the_per_stake_pages() -> None:
+    raw = """There are 8 '''stakes''' in [[Balatro]], which become cumulatively more difficult.
+
+== List of stakes ==
+The 8 stakes, listed in the order that they are unlocked.
+{{Stake Table|unlocks=1|images=1|stickers=1}}
+"""
+    out = curate_page("Stakes", raw)
+
+    for name in (
+        "White Stake",
+        "Red Stake",
+        "Green Stake",
+        "Black Stake",
+        "Blue Stake",
+        "Purple Stake",
+        "Orange Stake",
+        "Gold Stake",
+    ):
+        assert name in out
+
+
+def test_a_table_without_per_row_pages_stays_dropped() -> None:
+    raw = """'''Jokers''' are the face of Balatro.
+
+== List ==
+{{Joker Table|rarity=Common}}
+"""
+    out = curate_page("Jokers", raw)
+
+    assert "Jokers are the face of Balatro." in out
+    assert "has its own page" not in out
