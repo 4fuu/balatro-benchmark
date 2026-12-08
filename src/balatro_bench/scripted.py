@@ -297,6 +297,7 @@ class ScriptedClient:
         env: Mapping[str, str],
         cwd: Path,
         prompt: str,
+        client_config: Path | None = None,
     ) -> Transcript:
         state = _State()
         try:

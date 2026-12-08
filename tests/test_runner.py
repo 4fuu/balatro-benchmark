@@ -65,12 +65,13 @@ class FakeClient:
         self.raises = raises
         self.seen: dict[str, object] = {}
 
-    def run(self, server_command, env, cwd, prompt) -> Transcript:
+    def run(self, server_command, env, cwd, prompt, client_config=None) -> Transcript:
         self.seen = {
             "server_command": list(server_command),
             "env": dict(env),
             "cwd": Path(cwd),
             "prompt": prompt,
+            "client_config": client_config,
         }
         for relative, content in self.files.items():
             path = Path(cwd) / relative

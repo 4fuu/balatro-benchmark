@@ -1,0 +1,37 @@
+{
+  "$schema": "pi.dev/schemas/models.schema.json",
+  "providers": {
+    "bench-model-a": {
+      "name": "Model A",
+      "baseUrl": "https://replace-with-your-endpoint/v1",
+      "api": "openai-completions",
+      "apiKey": "$BENCH_MODEL_A_KEY",
+      "models": [
+        {
+          "id": "replace-with-the-model-id",
+          "name": "Model A",
+          "reasoning": true,
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+        }
+      ]
+    },
+    "bench-model-b": {
+      "name": "Model B",
+      "baseUrl": "https://replace-with-your-endpoint/v1",
+      "api": "openai-completions",
+      "apiKey": "$BENCH_MODEL_B_KEY",
+      "models": [
+        {
+          "id": "replace-with-the-second-model-id",
+          "name": "Model B",
+          "reasoning": true,
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+        }
+      ]
+    }
+  }
+}

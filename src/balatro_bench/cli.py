@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -24,6 +25,14 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         choices=adapter_names(),
         help="client adapter name; see list-clients",
+    )
+    run.add_argument(
+        "--client-config",
+        type=Path,
+        help=(
+            "the client's own configuration file, passed through untouched: "
+            "pi's agent directory holding models.json and mcp.json"
+        ),
     )
     seeds = run.add_mutually_exclusive_group(required=True)
     seeds.add_argument("--seed", type=_seed, help="seed for a single run")
@@ -72,6 +81,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
                     max_steps=args.max_steps,
                     wiki_dir=args.wiki_dir,
                     runs_dir=args.runs_dir,
+                    client_config=args.client_config,
                 )
             )
         except RunError as exc:

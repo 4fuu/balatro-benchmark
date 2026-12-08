@@ -104,6 +104,8 @@ class RunConfig:
     wiki_dir: Path | None = None
     runs_dir: Path = Path("runs")
     server_command: Sequence[str] | None = None
+    #: The client's own configuration, handed to the adapter untouched.
+    client_config: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -158,7 +160,7 @@ def run_once(config: RunConfig) -> RunArtifact:
     started = time.monotonic()
     client_failure: BaseException | None = None
     try:
-        transcript = adapter.run(command, env, workspace, TASK_PROMPT)
+        transcript = adapter.run(command, env, workspace, TASK_PROMPT, config.client_config)
     except Exception as exc:  # preserve the failure in the transcript and report it
         client_failure = exc
         transcript = Transcript(error=f"{type(exc).__name__}: {exc}")

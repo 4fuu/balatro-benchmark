@@ -51,8 +51,14 @@ class ClientAdapter(Protocol):
         env: Mapping[str, str],
         cwd: Path,
         prompt: str,
+        client_config: Path | None = None,
     ) -> Transcript:
-        """Play one run and report what happened."""
+        """Play one run and report what happened.
+
+        ``client_config`` is the client's own configuration, passed through
+        untouched: for pi, a directory holding its ``models.json``. An adapter
+        that needs no configuration ignores it.
+        """
         ...
 
 

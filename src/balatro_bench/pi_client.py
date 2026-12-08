@@ -53,8 +53,33 @@ def _optional(name: str, default: str = "") -> str:
     return os.environ.get(name, "").strip() or default
 
 
+def _api_key() -> str:
+    """The key, read from the variable the config names.
+
+    A config file names the variable and never holds the key itself, so this is
+    the one place the value is read.
+    """
+    direct = _optional("BALATRO_BENCH_PI_API_KEY")
+    if direct:
+        return direct
+    env_name = _optional("BALATRO_BENCH_PI_API_KEY_ENV")
+    if not env_name:
+        return ""
+    value = os.environ.get(env_name, "").strip()
+    if not value:
+        raise PiConfigError(
+            f"the key variable {env_name} named by the config is not set in the environment"
+        )
+    return value
+
+
 def _write_agent_dir(root: Path, server_command: Sequence[str], env: Mapping[str, str], cwd: Path) -> Path:
-    """Write pi's private config directory: the MCP entry and the model catalog."""
+    """Write pi's MCP entry into a private agent directory.
+
+    The model catalog is not written here: when a caller supplies pi's own
+    configuration directory, that directory is used as it is, so ``models.json``
+    stays exactly what the caller wrote.
+    """
     agent_dir = root / "pi-agent"
     agent_dir.mkdir(parents=True, exist_ok=True)
 
@@ -77,23 +102,6 @@ def _write_agent_dir(root: Path, server_command: Sequence[str], env: Mapping[str
             }
         }
     (agent_dir / "mcp.json").write_text(json.dumps(mcp_entry, indent=2) + "\n", encoding="utf-8")
-
-    provider = _required("BALATRO_BENCH_PI_PROVIDER")
-    model = _required("BALATRO_BENCH_PI_MODEL")
-    api = _optional("BALATRO_BENCH_PI_API", "openai-completions")
-    provider_entry: dict[str, Any] = {
-        "api": api,
-        "apiKey": "$BALATRO_BENCH_PI_API_KEY",
-        "models": [{"id": model, "name": model}],
-    }
-    base_url = _optional("BALATRO_BENCH_PI_BASE_URL")
-    if base_url:
-        provider_entry["baseUrl"] = base_url
-    models = {
-        "$schema": "pi.dev/schemas/models.schema.json",
-        "providers": {provider: provider_entry},
-    }
-    (agent_dir / "models.json").write_text(json.dumps(models, indent=2) + "\n", encoding="utf-8")
     return agent_dir
 
 
@@ -156,12 +164,11 @@ class PiClient:
         env: Mapping[str, str],
         cwd: Path,
         prompt: str,
+        client_config: Path | None = None,
     ) -> Transcript:
         if not server_command:
             return Transcript(error="server_command must not be empty")
 
-        provider = _required("BALATRO_BENCH_PI_PROVIDER")
-        model = _required("BALATRO_BENCH_PI_MODEL")
         binary = _optional("BALATRO_BENCH_PI_BIN", "pi")
         thinking = _optional("BALATRO_BENCH_PI_THINKING", "high")
         timeout_raw = _optional("BALATRO_BENCH_PI_TIMEOUT", "3600")
@@ -170,12 +177,22 @@ class PiClient:
         except ValueError:
             return Transcript(error=f"BALATRO_BENCH_PI_TIMEOUT is not a number: {timeout_raw!r}")
 
-        with tempfile.TemporaryDirectory(prefix="balatro-bench-pi-") as root:
-            agent_dir = _write_agent_dir(Path(root), server_command, env, cwd)
+        # A caller-supplied pi configuration directory is used as it is. Its
+        # models.json names the provider, the model, the endpoint and the key
+        # variable; none of that is parsed or rewritten here.
+        supplied = client_config or (
+            Path(_optional("BALATRO_BENCH_PI_AGENT_DIR")) if _optional("BALATRO_BENCH_PI_AGENT_DIR") else None
+        )
+        if supplied is not None and not supplied.is_dir():
+            return Transcript(error=f"pi configuration directory not found: {supplied}")
 
-            # pi needs the key in its own environment so models.json can read it.
+        with tempfile.TemporaryDirectory(prefix="balatro-bench-pi-") as root:
+            if supplied is not None:
+                agent_dir = supplied
+            else:
+                agent_dir = _write_agent_dir(Path(root), server_command, env, cwd)
+
             child_env = dict(os.environ)
-            child_env["BALATRO_BENCH_PI_API_KEY"] = _optional("BALATRO_BENCH_PI_API_KEY")
 
             argv = [
                 binary,
@@ -183,16 +200,24 @@ class PiClient:
                 "--mode", "json",
                 "--no-session",
                 "--agent-dir", str(agent_dir),
-                "--provider", provider,
-                "--model", model,
-                "--thinking", thinking,
                 "--no-skills",
                 "--no-prompt-templates",
                 "--no-themes",
                 "--no-extensions",
                 "--approve",
-                prompt,
             ]
+            if thinking:
+                argv += ["--thinking", thinking]
+
+            # With a supplied config the model is whatever models.json offers, so
+            # pi is left to choose it; the flags are only for a generated config.
+            if supplied is None:
+                provider = _required("BALATRO_BENCH_PI_PROVIDER")
+                model = _required("BALATRO_BENCH_PI_MODEL")
+                child_env["BALATRO_BENCH_PI_API_KEY"] = _api_key()
+                argv += ["--provider", provider, "--model", model]
+
+            argv.append(prompt)
 
             try:
                 completed = subprocess.run(
