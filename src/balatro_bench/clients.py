@@ -20,12 +20,21 @@ class Transcript:
     final_text: str = ""
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
+    #: Token and cost accounting, when the client reports it.
+    usage: dict[str, Any] = field(default_factory=dict)
+    #: The client's own event stream, kept verbatim. Formats differ between
+    #: vendors, so nothing here is normalised: reasoning, tool calls, tool
+    #: results and usage stay exactly as the client emitted them, for later
+    #: analysis to interpret per vendor.
+    raw_events: list[Any] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "final_text": self.final_text,
             "tool_calls": self.tool_calls,
             "error": self.error,
+            "usage": self.usage,
+            "raw_events": self.raw_events,
         }
 
 
@@ -83,4 +92,5 @@ def list_adapters() -> list[tuple[str, str]]:
 
 
 # Built-in adapters register themselves when imported.
+from . import pi_client as _pi_client  # noqa: E402,F401
 from . import scripted as _scripted  # noqa: E402,F401

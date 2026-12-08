@@ -1,0 +1,77 @@
+# One run, two containers.
+#
+#   game   holds the engine, the wiki, and the seed. It serves the MCP server
+#          over HTTP and is the only writer of the result file.
+#   agent  holds pi and the agent's working directory. It reaches the game by
+#          URL and has no route to the engine, the wiki, or the result.
+#
+# The agent container has no network of its own beyond the internal one and the
+# model API, so it cannot look anything up on the open internet.
+#
+# Usage:
+#   BALATRO_BENCH_PI_PROVIDER=... BALATRO_BENCH_PI_MODEL=... \
+#   BALATRO_BENCH_PI_BASE_URL=... BALATRO_BENCH_PI_API_KEY=... \
+#   docker compose run --rm agent
+
+services:
+  game:
+    build: .
+    entrypoint: ["/usr/local/bin/entrypoint-server.sh"]
+    environment:
+      BALATRO_BENCH_SEED: ${BALATRO_BENCH_SEED:-BENCHMRK}
+      BALATRO_BENCH_DECK: ${BALATRO_BENCH_DECK:-b_red}
+      BALATRO_BENCH_STAKE: ${BALATRO_BENCH_STAKE:-1}
+      BALATRO_BENCH_MAX_STEPS: ${BALATRO_BENCH_MAX_STEPS:-}
+      BALATRO_BENCH_PORT: "8000"
+      BALATRO_BENCH_RUN_DIR: /run/agent
+      BALATRO_BENCH_WIKI_DIR: /run/wiki
+      BALATRO_BENCH_RESULT_PATH: /run/result/server-result.json
+    volumes:
+      - agent-workspace:/run/agent
+      - wiki:/run/wiki
+      - result:/run/result
+    networks:
+      - table
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; urllib.request.urlopen('http://127.0.0.1:8000/mcp', timeout=3)\" || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  agent:
+    build: .
+    depends_on:
+      game:
+        condition: service_healthy
+    environment:
+      BALATRO_BENCH_SERVER_URL: http://game:8000/mcp
+      BALATRO_BENCH_RUN_DIR: /run/agent
+      BALATRO_BENCH_PI_AGENT_DIR: /run/pi-agent
+      BALATRO_BENCH_PI_PROVIDER: ${BALATRO_BENCH_PI_PROVIDER:?set the provider}
+      BALATRO_BENCH_PI_MODEL: ${BALATRO_BENCH_PI_MODEL:?set the model}
+      BALATRO_BENCH_PI_API: ${BALATRO_BENCH_PI_API:-openai-completions}
+      BALATRO_BENCH_PI_BASE_URL: ${BALATRO_BENCH_PI_BASE_URL:-}
+      BALATRO_BENCH_PI_API_KEY: ${BALATRO_BENCH_PI_API_KEY:?set the key}
+      BALATRO_BENCH_PI_THINKING: ${BALATRO_BENCH_PI_THINKING:-high}
+    volumes:
+      # The agent writes here and nowhere else.
+      - agent-workspace:/run/agent
+      # pi's own config, outside the agent's directory.
+      - pi-agent:/run/pi-agent
+    networks:
+      - table
+      - model-api
+
+networks:
+  # Internal: game and agent only, no route out.
+  table:
+    internal: true
+  # The only way out, for the model API. Nothing else is reachable from here.
+  model-api: {}
+
+volumes:
+  agent-workspace:
+  wiki:
+  result:
+  pi-agent:

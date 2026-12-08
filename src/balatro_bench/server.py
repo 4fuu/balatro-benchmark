@@ -138,8 +138,13 @@ class BenchServer:
 
     # ------------------------------------------------------------------ server
 
-    def run(self) -> None:
-        self.mcp.run()
+    def run(self, transport: str = "stdio", host: str = "127.0.0.1", port: int = 8000) -> None:
+        if transport == "stdio":
+            self.mcp.run()
+        elif transport == "streamable-http":
+            self.mcp.run(transport="streamable-http", host=host, port=port)
+        else:
+            raise ValueError(f"unsupported transport: {transport}")
 
     @property
     def ended(self) -> bool:
@@ -871,6 +876,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         action="store_true",
         help="Do not append a ## Next section to successful tool results.",
     )
+    parser.add_argument(
+        "--transport",
+        choices=("stdio", "streamable-http"),
+        default="stdio",
+        help="stdio for one client process, streamable-http to serve over the network.",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="HTTP bind address.")
+    parser.add_argument("--port", type=int, default=8000, help="HTTP port.")
     args = parser.parse_args(argv)
     try:
         config = replace(Config.from_env(), auto_context=not args.no_auto_context)
@@ -878,7 +891,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     except Exception as exc:
         print(f"balatro-bench: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
-    server.run()
+    server.run(transport=args.transport, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":
