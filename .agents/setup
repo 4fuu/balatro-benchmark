@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Prepare a fresh orb to run the Balatro benchmark: Python dependencies and the
+# offline wiki snapshot. Idempotent, non-interactive, no long-lived processes.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root"
+
+step() { printf '\n== %s ==\n' "$1"; }
+
+step "Python interpreter"
+python3 --version
+python3 - <<'PY'
+import sys
+if sys.version_info < (3, 11):
+    raise SystemExit(f"Python 3.11 or newer is required, found {sys.version.split()[0]}")
+PY
+
+step "Virtual environment"
+if [ ! -x .venv/bin/python ]; then
+  python3 -m venv .venv
+  echo "created .venv"
+else
+  echo "reusing .venv"
+fi
+
+step "Dependencies"
+# jackdaw ships prebuilt wheels on GitHub Releases, so pip installs it without a
+# Rust toolchain. The editable install also puts the balatro-bench entry point
+# in .venv/bin.
+if [ -x .venv/bin/python ] && .venv/bin/python -c "import jackdaw, mcp, pytest" 2>/dev/null \
+   && [ -x .venv/bin/balatro-bench ]; then
+  echo "dependencies already present"
+else
+  start=$SECONDS
+  .venv/bin/python -m pip install --quiet --upgrade pip
+  .venv/bin/python -m pip install --quiet -e ".[dev]"
+  echo "installed in $((SECONDS - start))s"
+fi
+
+step "Offline wiki snapshot"
+# The snapshot is gitignored and rebuilt from pinned revisions, so a warm orb
+# only verifies it. --verify is cheap and catches a half-written directory.
+if [ -f data/wiki/manifest.json ]; then
+  if .venv/bin/python tools/fetch_wiki.py --out data/wiki --verify >/dev/null 2>&1; then
+    echo "wiki snapshot present and verified"
+  else
+    echo "wiki snapshot incomplete, refetching"
+    .venv/bin/python tools/fetch_wiki.py --out data/wiki --sleep 0.2
+  fi
+else
+  start=$SECONDS
+  .venv/bin/python tools/fetch_wiki.py --out data/wiki --sleep 0.2
+  echo "fetched in $((SECONDS - start))s"
+fi
+
+step "Self check"
+.venv/bin/python -c "import balatro_bench, jackdaw, mcp; print('imports ok')"
+pages=$(ls data/wiki/pages 2>/dev/null | wc -l | tr -d ' ')
+echo "wiki pages: $pages"
+if [ "$pages" -lt 500 ]; then
+  echo "warning: expected about 518 wiki pages, found $pages" >&2
+fi
+
+printf '\nsetup complete. Run a benchmark with:\n'
+printf '  .venv/bin/balatro-bench run --client scripted --seed BENCHMRK --wiki-dir data/wiki\n'
