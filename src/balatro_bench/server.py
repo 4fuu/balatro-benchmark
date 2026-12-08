@@ -563,7 +563,12 @@ class BenchServer:
     def _register_wiki(self) -> None:
         @self.mcp.tool(
             name="balatro_wiki_search",
-            description="Search the Balatro wiki. Returns titles and snippets; read a page at balatro://wiki/<Title>.",
+            description=(
+                "Search the Balatro wiki by title and text. Case does not matter. "
+                "A page whose title equals the query is returned first under "
+                "'Exact match'; pages that only mention it follow under "
+                "'Related pages'. Read a page at balatro://wiki/<Title>."
+            ),
             structured_output=False,
         )
         @self._exclusive

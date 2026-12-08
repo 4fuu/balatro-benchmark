@@ -169,6 +169,47 @@ def test_exact_title_comes_first_and_is_marked(tmp_path: Path) -> None:
     assert [hit.exact for hit in hits] == [True, False]
 
 
+@pytest.mark.parametrize(
+    "query",
+    ["blueprint", "BLUEPRINT", "BlUePrInT", "  blueprint  ", "Blueprint_", "blueprint_"],
+)
+def test_exact_title_match_ignores_case_spaces_and_underscores(
+    tmp_path: Path, query: str
+) -> None:
+    wiki = Wiki(
+        make_wiki(
+            tmp_path,
+            {
+                "Blueprint": "# Blueprint\n\nCopies the Joker to the right.",
+                "Brainstorm": "# Brainstorm\n\nUnlike Blueprint, copies the leftmost Joker.",
+            },
+        )
+    )
+
+    hits = wiki.search(query)
+
+    assert hits[0].title == "Blueprint"
+    assert hits[0].exact is True
+
+
+def test_related_hits_are_case_insensitive_too(tmp_path: Path) -> None:
+    wiki = Wiki(
+        make_wiki(
+            tmp_path,
+            {
+                "Blueprint": "# Blueprint\n\nCopies the Joker to the right.",
+                "Brainstorm": "# Brainstorm\n\nUnlike Blueprint, copies the leftmost Joker.",
+            },
+        )
+    )
+
+    lower = [hit.title for hit in wiki.search("blueprint")]
+    upper = [hit.title for hit in wiki.search("BLUEPRINT")]
+
+    assert lower == upper
+    assert "Brainstorm" in upper
+
+
 def test_no_exact_title_means_every_hit_is_fuzzy(tmp_path: Path) -> None:
     wiki = Wiki(
         make_wiki(tmp_path, {"The Empress": "# The Empress\n\nEnhances 2 cards."})

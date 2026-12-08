@@ -73,12 +73,17 @@ class Wiki:
     def search(self, query: str, limit: int = 10) -> list[WikiHit]:
         """Find articles by exact title, then by text match.
 
-        An article whose title equals the query, ignoring case, underscores and
-        surrounding spaces, comes first with ``exact=True``. The remaining
-        slots are filled with the wider text search over titles and bodies,
-        ordered with title matches first, every query term required, each
-        carrying ``exact=False``. So a query for a card's name returns that card
-        marked exact, followed by the pages that mention it and are not.
+        Both parts are case-insensitive, and an exact title match also ignores
+        underscores and surrounding spaces, so ``BLUEPRINT``, ``blueprint`` and
+        ``Blueprint_`` all name the same article. "Exact" describes how the
+        match is decided, not that it is case-sensitive: the title either equals
+        the query or it does not.
+
+        An article whose title equals the query comes first with ``exact=True``.
+        The remaining slots are filled with the wider text search over titles
+        and bodies, ordered with title matches first, every query term required,
+        each carrying ``exact=False``. So a query for a card's name returns that
+        card marked exact, followed by the pages that mention it and are not.
         """
         if limit <= 0:
             return []
