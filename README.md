@@ -67,3 +67,29 @@ deterministic greedy run, and it is the end-to-end check of the pipeline.
 The test suite uses `tests/stub_server.py` as a stand-in for the production MCP
 server. The stub reads the same environment, speaks MCP over stdio, wraps the
 real engine, and writes the contracted result file.
+
+## Offline wiki snapshot
+
+The MCP server reads game facts from a local, guidance-free copy of the
+Balatro Wiki. Build it with:
+
+```bash
+python tools/fetch_wiki.py --out data/wiki
+```
+
+The script writes one curated Markdown file per non-redirect namespace-0
+article plus a `manifest.json` that pins every revision. Re-running with an
+existing manifest fetches the pinned revisions again; `--refresh` starts a new
+snapshot from the current wiki. The fetched snapshot is not committed; see
+`.gitignore` and `NOTICE.md`.
+
+The reader is offline:
+
+```python
+from pathlib import Path
+from balatro_bench.wiki import Wiki
+
+wiki = Wiki(Path("data/wiki"))
+hits = wiki.search("Blueprint")
+page = wiki.page("The Wall")
+```

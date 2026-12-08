@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from balatro_bench.wiki import Wiki, WikiHit
+
+
+def make_wiki(tmp_path: Path, pages: dict[str, str]) -> Path:
+    root = tmp_path / "wiki"
+    (root / "pages").mkdir(parents=True)
+    entries = []
+    for index, (title, body) in enumerate(pages.items(), start=1):
+        filename = title.replace(" ", "_") + ".md"
+        (root / "pages" / filename).write_text(body, encoding="utf-8")
+        entries.append(
+            {
+                "title": title,
+                "file": f"pages/{filename}",
+                "revid": index,
+                "timestamp": "2026-01-01T00:00:00Z",
+                "url": f"https://balatrowiki.org/wiki/{title.replace(' ', '_')}",
+            }
+        )
+    manifest = {
+        "complete": True,
+        "page_count": len(entries),
+        "redirect_count": 0,
+        "pages": entries,
+    }
+    (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return root
+
+
+@pytest.fixture()
+def wiki(tmp_path: Path) -> Wiki:
+    return Wiki(
+        make_wiki(
+            tmp_path,
+            {
+                "Blueprint": (
+                    "# Blueprint\n\n- **Effect:** Copies the ability of the Joker "
+                    "to the right\n- **Rarity:** Rare\n\nBlueprint is a Rare Effect "
+                    "Joker that copies the effect of the Joker to its right."
+                ),
+                "Red Deck": (
+                    "# Red Deck\n\n- **Effect:** +1 discard every round\n\n"
+                    "The Red Deck is a deck which provides +1 discard every round."
+                ),
+                "The Wall": (
+                    "# The Wall\n\n- **Description:** Extra large blind\n\n"
+                    "The Wall is a Boss Blind that requires four times the base score."
+                ),
+                "Notes": (
+                    "# Notes\n\nA page that mentions Red and The Wall in its body "
+                    "without being either article."
+                ),
+            },
+        )
+    )
+
+
+def test_titles_are_sorted_case_insensitively(wiki: Wiki) -> None:
+    assert wiki.titles() == ["Blueprint", "Notes", "Red Deck", "The Wall"]
+
+
+def test_page_lookup_is_exact_case_insensitive_and_underscore_tolerant(
+    wiki: Wiki,
+) -> None:
+    assert "Blueprint" in wiki.page("Blueprint")
+    assert "Blueprint" in wiki.page("blueprint")
+    assert "Blueprint" in wiki.page(" Blueprint ")
+    assert "Red Deck" in wiki.page("red_deck")
+    assert wiki.page("missing page") is None
+    assert wiki.page("") is None
+
+
+def test_search_ranks_title_matches_first(wiki: Wiki) -> None:
+    hits = wiki.search("wall")
+    assert hits
+    assert isinstance(hits[0], WikiHit)
+    assert hits[0].title == "The Wall"
+    assert "Wall" in hits[0].snippet
+    assert {hit.title for hit in hits} >= {"The Wall", "Notes"}
+
+
+def test_search_is_case_insensitive_and_phrase_aware(wiki: Wiki) -> None:
+    assert wiki.search("WALL")[0].title == "The Wall"
+    assert wiki.search("red deck")[0].title == "Red Deck"
+    assert wiki.search("BLUEPRINT")[0].title == "Blueprint"
+
+
+def test_search_matches_body_text(wiki: Wiki) -> None:
+    hits = wiki.search("discard")
+    assert hits
+    assert hits[0].title == "Red Deck"
+    assert "discard" in hits[0].snippet.casefold()
+
+
+def test_search_requires_every_term(wiki: Wiki) -> None:
+    assert wiki.search("wall blueprint") == []
+
+
+def test_search_limit_and_empty_query(wiki: Wiki) -> None:
+    assert len(wiki.search("the", limit=1)) == 1
+    assert wiki.search("the", limit=0) == []
+    assert wiki.search("") == []
+    assert wiki.search("   ") == []
+    assert wiki.search("no-such-token") == []
+
+
+def test_search_snippet_marks_truncation(wiki: Wiki) -> None:
+    hits = wiki.search("discard", limit=1)
+    assert hits[0].snippet
+    assert len(hits[0].snippet) <= 200
+
+
+def test_missing_manifest_is_reported(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        Wiki(tmp_path / "absent")
+
+
+def test_missing_page_file_is_reported(tmp_path: Path) -> None:
+    root = make_wiki(tmp_path, {"Only": "# Only\n\nBody."})
+    (root / "pages" / "Only.md").unlink()
+    with pytest.raises(FileNotFoundError):
+        Wiki(root)
