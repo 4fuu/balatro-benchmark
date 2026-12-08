@@ -40,7 +40,9 @@ services:
       start_period: 20s
 
   agent:
-    build: .
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
     depends_on:
       game:
         condition: service_healthy

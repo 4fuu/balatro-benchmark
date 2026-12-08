@@ -1,16 +1,17 @@
-# Benchmark image: the engine, the MCP server, and pi.
+# Benchmark image: the engine and the MCP server.
 #
-# The agent never gets a shell into this image's Python environment beyond what
-# pi's own tools give it; the run directory is the only place it can write.
+# The agent never runs in this image. It has no Python, no engine and no
+# benchmark code, so it cannot import jackdaw or rebuild the run from the seed
+# in its briefing; see docker/Dockerfile.agent.
 FROM python:3.13-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# node for the pi CLI, and git because pip installs jackdaw from a git tag.
+# git because pip installs jackdaw from a git tag.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git nodejs npm ca-certificates \
+ && apt-get install -y --no-install-recommends git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -24,15 +25,9 @@ RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --upgrade pip \
  && /opt/venv/bin/pip install -e ".[dev]"
 
-# pi, installed outside the project tree so the agent's working directory never
-# contains the agent's own code.
-RUN npm install --global --prefix /opt/pi @earendil-works/pi-coding-agent@1.8.0 \
- && ln -s /opt/pi/bin/pi /usr/local/bin/pi
-
 ENV PATH="/opt/venv/bin:${PATH}"
 
 COPY docker/entrypoint-server.sh /usr/local/bin/entrypoint-server.sh
-COPY docker/entrypoint-agent.sh /usr/local/bin/entrypoint-agent.sh
-RUN chmod +x /usr/local/bin/entrypoint-server.sh /usr/local/bin/entrypoint-agent.sh
+RUN chmod +x /usr/local/bin/entrypoint-server.sh
 
-ENTRYPOINT ["/usr/local/bin/entrypoint-agent.sh"]
+ENTRYPOINT ["/usr/local/bin/entrypoint-server.sh"]

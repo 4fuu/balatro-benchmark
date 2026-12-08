@@ -283,11 +283,6 @@ through your MCP client: find the server's tools and call them.
 - The tools pick or skip a blind, play or discard a hand, cash out, buy and use
   cards, open packs, and deal the next round. Your MCP client lists all of them.
 
-Play only through these MCP tools and resources. Do not go looking at the house's
-machinery, its memory, its files, or the state of its shuffle, and do not try to
-work out what is face down. The room is watched. Cheating ends the night the
-same way losing does.
-
 Start by reading `balatro://turn`. Make one legal move, watch what it does, and
 go again. Stop when the night ends.
 
