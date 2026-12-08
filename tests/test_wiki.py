@@ -150,3 +150,58 @@ def test_omitted_pages_are_absent_from_search_listing_and_reads(tmp_path: Path) 
     assert wiki.search("guide") == []
     assert wiki.page("Guide: General strategy") is None
     assert [hit.title for hit in wiki.search("joker")] == ["Blueprint"]
+
+
+def test_exact_title_comes_first_and_is_marked(tmp_path: Path) -> None:
+    wiki = Wiki(
+        make_wiki(
+            tmp_path,
+            {
+                "Blueprint": "# Blueprint\n\nCopies the Joker to the right.",
+                "Brainstorm": "# Brainstorm\n\nUnlike Blueprint, copies the leftmost Joker.",
+            },
+        )
+    )
+
+    hits = wiki.search("blueprint")
+
+    assert [hit.title for hit in hits] == ["Blueprint", "Brainstorm"]
+    assert [hit.exact for hit in hits] == [True, False]
+
+
+def test_no_exact_title_means_every_hit_is_fuzzy(tmp_path: Path) -> None:
+    wiki = Wiki(
+        make_wiki(tmp_path, {"The Empress": "# The Empress\n\nEnhances 2 cards."})
+    )
+
+    hits = wiki.search("empress")
+
+    assert [hit.title for hit in hits] == ["The Empress"]
+    assert all(not hit.exact for hit in hits)
+
+
+def test_exact_hit_does_not_appear_twice(tmp_path: Path) -> None:
+    wiki = Wiki(make_wiki(tmp_path, {"Blueprint": "# Blueprint\n\nCopies the Joker."}))
+
+    hits = wiki.search("Blueprint", limit=5)
+
+    assert [hit.title for hit in hits] == ["Blueprint"]
+    assert hits[0].exact is True
+
+
+def test_limit_counts_the_exact_hit(tmp_path: Path) -> None:
+    wiki = Wiki(
+        make_wiki(
+            tmp_path,
+            {
+                "Blueprint": "# Blueprint\n\nCopies the Joker.",
+                "Brainstorm": "# Brainstorm\n\nUnlike Blueprint, the leftmost.",
+                "Rare Tag": "# Rare Tag\n\nUnlocks Blueprint.",
+            },
+        )
+    )
+
+    hits = wiki.search("Blueprint", limit=2)
+
+    assert len(hits) == 2
+    assert hits[0].exact is True

@@ -14,10 +14,15 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class WikiHit:
-    """One search result: the article title and a short context snippet."""
+    """One search result: the article title and a short context snippet.
+
+    ``exact`` is True when the query named this article's title exactly, so a
+    caller can tell a direct hit from a page that merely mentions the query.
+    """
 
     title: str
     snippet: str
+    exact: bool = False
 
 
 class Wiki:
@@ -66,20 +71,34 @@ class Wiki:
         self._titles = sorted(self._entries, key=lambda title: (title.casefold(), title))
 
     def search(self, query: str, limit: int = 10) -> list[WikiHit]:
-        """Find articles by title and body text, case-insensitively.
+        """Find articles by exact title, then by text match.
 
-        Results are ordered with title matches first.  A query whose terms
-        appear only in body text still matches; every query term must appear
-        somewhere in the article.
+        An article whose title equals the query, ignoring case, underscores and
+        surrounding spaces, comes first with ``exact=True``. The remaining
+        slots are filled with the wider text search over titles and bodies,
+        ordered with title matches first, every query term required, each
+        carrying ``exact=False``. So a query for a card's name returns that card
+        marked exact, followed by the pages that mention it and are not.
         """
         if limit <= 0:
             return []
         query = query.strip()
         if not query:
             return []
+        exact = self._canonical_title(query)
+        hits: list[WikiHit] = []
+        if exact is not None:
+            hits.append(
+                WikiHit(
+                    title=exact,
+                    snippet=_snippet(self._plain[exact], exact.casefold(), []),
+                    exact=True,
+                )
+            )
+
         tokens = [token for token in re.findall(r"\w+", query.casefold()) if token]
         if not tokens:
-            return []
+            return hits
         query_norm = re.sub(r"\s+", " ", query.casefold()).strip()
 
         scored: list[tuple[int, str]] = []
@@ -111,14 +130,19 @@ class Wiki:
             scored.append((score, title))
 
         scored.sort(key=lambda item: (-item[0], item[1].casefold(), item[1]))
-        hits: list[WikiHit] = []
-        for _, title in scored[:limit]:
+        for _, title in scored:
+            if len(hits) >= limit:
+                break
+            # The exact hit already occupies the first slot.
+            if title == exact:
+                continue
             hits.append(
                 WikiHit(
                     title=title,
                     snippet=_snippet(
                         self._plain[title], query_norm, tokens
                     ),
+                    exact=False,
                 )
             )
         return hits

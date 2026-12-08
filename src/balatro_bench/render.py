@@ -540,13 +540,30 @@ def render_wiki_search(query: str, hits: Sequence[Any]) -> str:
     if not hits:
         lines.append("No pages matched.")
         return "\n".join(lines)
-    for index, hit in enumerate(hits, 1):
+    exact = [hit for hit in hits if getattr(hit, "exact", False)]
+    fuzzy = [hit for hit in hits if not getattr(hit, "exact", False)]
+
+    def entry(hit: Any, label: str) -> None:
         title = getattr(hit, "title", "")
         snippet = " ".join(str(getattr(hit, "snippet", "")).split())
         if len(snippet) > 400:
             snippet = snippet[:397] + "..."
-        lines.append(f"{index}. **{title}**")
+        lines.append(f"- **{title}** ({label})")
         if snippet:
-            lines.append(f"   {snippet}")
-        lines.append(f"   Read: `{wiki_uri(title)}`")
+            lines.append(f"  {snippet}")
+        lines.append(f"  Read: `{wiki_uri(title)}`")
+
+    if exact:
+        lines.append("## Exact match")
+        lines.append("")
+        for hit in exact:
+            entry(hit, "exact title")
+        lines.append("")
+    if fuzzy:
+        lines.append("## Related pages")
+        lines.append("")
+        lines.append("These mention the query but are not the page it names.")
+        lines.append("")
+        for hit in fuzzy:
+            entry(hit, "mentions")
     return "\n".join(lines)

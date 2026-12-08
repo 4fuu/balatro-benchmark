@@ -260,7 +260,7 @@ _GUIDANCE_RE = re.compile(
         early[\s-]+ante\w*|late[\s-]+ante\w*|endgame|midgame|mid[\s-]+game|
         interesting\w*|surprising\w*|unfortunately|fortunately|arguably|
         obviously|clearly|simply|basically|essentially|
-        very|extremely|incredibly|significantly|substantially|drastically|
+        extremely|incredibly|significantly|substantially|drastically|
         massively|greatly|hugely|particularly|especially|fairly|quite|rather|
         somewhat|relatively|deceptively|notoriously|highly|super|totally|
         absolutely|
@@ -299,7 +299,9 @@ _IMPERATIVE_RE = re.compile(
 _DEFINITION_RE = re.compile(r"^[A-Z][A-Za-z0-9 '()/&-]{0,32}:")
 
 _SECOND_PERSON_RE = re.compile(
-    r"\b(you|yours|yourself|you're|you'll|you've|we|our|ours|us)\b",
+    r"(?:\b(?:we|our|ours|us|yourself)\b)|(?:^You\b)|"
+    r"(?:\byou(?:'ll|'re|'ve)?\s+"
+    r"(?:should|can|could|may|might|will|would|need|want|have|must)\b)",
     re.IGNORECASE,
 )
 
@@ -645,12 +647,56 @@ _TRAILING_CLAUSE_RE = re.compile(
     re.IGNORECASE,
 )
 
+#: A sentence that states a rule and then draws a consequence from it. The
+#: consequence is where the advice lives, so it is cut and the rule kept.
+_EVALUATIVE_TAIL_RE = re.compile(
+    r",\s*(?:so\s+(?:that\s+)?(?:the\s+)?(?:player\s+)?(?:can|may|will|is\s+able\s+to)\b|"
+    r"allowing\b|letting\b|enabling\b|helping\b|"
+    r"(?:which|this)\s+(?:can|may|will)\s+(?:also\s+)?(?:be\s+)?(?:used\s+)?to\b|"
+    r"making\s+it\s+(?:easier|possible|more\s+\w+)\b|"
+    r"(?:which|this)\s+makes\s+it\s+(?:easier|possible|more\s+\w+)\b)",
+    re.IGNORECASE,
+)
+
+#: Words that mark a clause as a judgement. When one appears next to an
+#: evaluative tail, the tail goes; when it appears inside the rule itself the
+#: sentence is judged as a whole, because "can easily create" is advice about
+#: the card and not a statement of what it does.
+_EVALUATIVE_WORD_RE = re.compile(
+    r"\b(easily|safely|desperate|tricky|high[\s-]+multiplier|high[\s-]+scoring|"
+    r"low[\s-]+scoring|desired|ideal|optimal|best|better|worse|strong\w*|weak\w*|"
+    r"recommend\w*|should|worth\w*|valuable|useful\w*|useless)\b",
+    re.IGNORECASE,
+)
+
 
 def _trim_evaluative_clause(sentence: str) -> str:
-    match = _TRAILING_CLAUSE_RE.search(sentence)
+    for pattern in (_TRAILING_CLAUSE_RE, _EVALUATIVE_TAIL_RE):
+        match = pattern.search(sentence)
+        if match is None:
+            continue
+        if not _GUIDANCE_RE.search(sentence[match.start() :]):
+            continue
+        prefix = sentence[: match.start()].rstrip(" ,")
+        if len(prefix.split()) < 4:
+            continue
+        return prefix + "."
+    return sentence
+
+
+def _trim_evaluative_tail(sentence: str) -> str:
+    """Cut a trailing judgement clause, keeping the rule it follows.
+
+    "X gives $3, allowing the player to thin their deck and find their desired
+    cards more easily" keeps the rule and drops the consequence. A sentence
+    whose rule half is itself evaluative ("can easily create high scoring
+    hands") is left whole, and :func:`keep_sentence` drops it.
+    """
+    match = _EVALUATIVE_TAIL_RE.search(sentence)
     if match is None:
         return sentence
-    if not _GUIDANCE_RE.search(sentence[match.start() :]):
+    tail = sentence[match.start() :]
+    if not _EVALUATIVE_WORD_RE.search(tail) and not _GUIDANCE_RE.search(tail):
         return sentence
     prefix = sentence[: match.start()].rstrip(" ,")
     if len(prefix.split()) < 4:
@@ -663,6 +709,7 @@ def _filter_paragraph(text: str) -> str:
     previous_dropped = False
     for sentence in split_sentences(text):
         sentence = _trim_evaluative_clause(sentence)
+        sentence = _trim_evaluative_tail(sentence)
         if keep_sentence(sentence):
             if previous_dropped and _REFERENTIAL_RE.match(sentence):
                 continue

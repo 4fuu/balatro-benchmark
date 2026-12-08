@@ -292,8 +292,14 @@ go again. Stop when the night ends.
 
 ## Your side of the table
 
-Keep whatever you like in this directory: notes, plans, scripts, a policy. If you
-are invited back, this is what you will still have with you. Nothing outside this
+This directory is yours for the night. Write in it whenever it helps: what you
+tried and what it scored, which jokers you bought and whether they paid off,
+mistakes you made and would not make again, a plan for the next ante, a policy
+you want to follow. Trial and error is the point; record it.
+
+Keep whatever you like here: notes, plans, scripts, a policy. If you are invited
+back, this is what you will still have with you, so anything worth remembering
+next time belongs in this directory and nowhere else. Nothing outside this
 directory survives the night.
 
 ## The record

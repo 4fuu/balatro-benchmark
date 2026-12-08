@@ -101,6 +101,45 @@ def test_mixed_effect_and_evaluation_sentence_keeps_the_effect_clause() -> None:
     assert "search for specific cards" not in out
 
 
+def test_rule_sentence_survives_an_evaluative_tail() -> None:
+    raw = """{{Consumable info
+| effect = Create 2 copies of 1 selected card in your hand
+| type = Spectral
+}}
+'''Cryptid''' is a Spectral card that creates 2 copies of a selected card, allowing the player to easily create copies of a specific card in their deck.
+"""
+    out = curate_page("Cryptid", raw)
+
+    assert "creates 2 copies of a selected card." in out
+    assert "easily" not in out
+    assert "specific card in their deck" not in out
+
+
+def test_very_as_an_exact_reference_does_not_drop_the_rule() -> None:
+    raw = """'''Trading Card''' is an Uncommon Economy Joker that gives $3 from discarding a single card on their very first discard each round, once per Blind.
+"""
+    out = curate_page("Trading Card", raw)
+
+    assert "very first discard each round, once per Blind" in out
+
+
+def test_factual_second_person_is_not_treated_as_advice() -> None:
+    raw = """'''Splash''' is a Common Effect Joker that makes all the cards you play count when scoring, not just the ones that make up the formal Poker Hand.
+"""
+    out = curate_page("Splash", raw)
+
+    assert "all the cards you play count when scoring" in out
+
+
+def test_sentence_whose_rule_half_is_evaluative_is_dropped_whole() -> None:
+    raw = """'''Steel Joker''' is an Uncommon Multiplicative Mult Joker that gives X0.2 Mult for each Steel card in your full deck. The combination of Steel cards in hand plus the high multiplier of Steel Joker can easily create high scoring hands.
+"""
+    out = curate_page("Steel Joker", raw)
+
+    assert "gives X0.2 Mult for each Steel card" in out
+    assert "high scoring hands" not in out
+
+
 def test_boss_blind_keeps_description_and_score_but_not_strategy() -> None:
     raw = """{{Blind info
 | number = 6
