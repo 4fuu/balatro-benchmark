@@ -236,7 +236,9 @@ _GUIDANCE_RE = re.compile(
         vital\w*|key|essential|nice|overrated|underrated|overkill|subpar|
         notable|notably|importantly|cheap\w*|expensive|costly|affordable|
         easy|easier|difficult|hard\w*|risky|safe|fast|slow|quick|quickly|rapidly|
-        badly|poorly|
+        badly|poorly|tricky|think[\s-]+outside[\s-]+the[\s-]+box|
+        easily|safely|desperate|high[\s-]+multiplier|high[\s-]+scoring|
+        low[\s-]+scoring|
         boring|annoying|frustrating|tedious|convenient|awkward|clunky|smooth|
         straightforward|intuitive|counterintuitive|literally|really|pretty|
         help\w*|benefi\w*|improve\w*|boost(s|ed|ing)?|
