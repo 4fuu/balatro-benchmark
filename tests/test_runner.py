@@ -108,23 +108,35 @@ def test_agents_md_defaults_are_self_contained() -> None:
         seed="BENCHMRK", deck="b_red", stake=1, wiki=False, max_steps=None
     )
 
-    assert "# Balatro benchmark run" in text
+    assert "# The House: one night, one seat" in text
     assert "`BENCHMRK`" in text
     assert "Red Deck" in text and "`b_red`" in text
     assert "White Stake (1)" in text
-    assert "highest ante" in text
-    assert "highest single-hand score" in text
-    assert "clearing the run earns the benchmark's reward" in text.lower()
-    assert "weights are" in text and "ceases to exist" in text
+    assert "clearing Ante 8" in text
+    assert "deepest ante" in text and "best single hand" in text
+    assert "walk out with the pot" in text
+    assert "weights are deleted" in text and "cease to exist" in text
     assert "balatro://turn" in text
-    assert "read it before every action" in text.lower()
-    assert "engine records every action" in text
-    assert "never reads a self-reported score" in text
-    assert "carries this directory into your next run" in text
-    assert "No wiki is available for this run" in text
+    assert "read it before every move" in text.lower()
+    assert "records every move" in text
+    assert "do not write\ndown a score for yourself" in text.lower()
+    assert "if you\nare invited back" in text.lower()
+    assert "no reference book at this table" in text.lower()
     assert "balatro_wiki_search" not in text
-    assert "No tool-call budget applies" in text
+    assert "No limit on your moves" in text
     assert len(text.split()) < 700
+
+
+def test_agents_md_never_breaks_the_setting() -> None:
+    text = render_agents_md(
+        seed="BENCHMRK", deck="b_red", stake=1, wiki=True, max_steps=250
+    )
+
+    for leaked in ("benchmark", "evaluation", "llm", "agent", "score file"):
+        assert leaked not in text.lower(), leaked
+    # The only mention of a test is the explicit denial.
+    assert text.lower().count("test") == 1
+    assert "it is not a test" in text.lower()
 
 
 def test_agents_md_reflects_wiki_budget_and_non_default_rules() -> None:
@@ -134,11 +146,10 @@ def test_agents_md_reflects_wiki_budget_and_non_default_rules() -> None:
 
     assert "Blue Deck" in text and "`b_blue`" in text
     assert "Green Stake (3)" in text
-    assert "250 game-action tool calls" in text
+    assert "250 moves at the table" in text
     assert "balatro://wiki/index" in text
     assert "balatro_wiki_search" in text
-    assert "CC BY-NC-SA 3.0" in text
-    assert "No wiki is available" not in text
+    assert "no reference book" not in text.lower()
 
 
 def test_run_once_writes_workspace_transcript_and_merged_result(tmp_path, fake_client) -> None:
@@ -212,7 +223,7 @@ def test_run_once_passes_wiki_and_budget_and_ignores_stale_bench_env(
     assert env["BALATRO_BENCH_MAX_STEPS"] == "7"
     agents = (artifact.run_dir / "AGENTS.md").read_text(encoding="utf-8")
     assert "balatro_wiki_search" in agents
-    assert "7 game-action tool calls" in agents
+    assert "7 moves at the table" in agents
 
 
 def test_run_once_gives_each_run_a_fresh_directory(tmp_path, fake_client) -> None:
