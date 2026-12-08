@@ -241,8 +241,7 @@ match, and you are the only one at the table who cannot walk away from it.
 
 You play this table through MCP and nothing else. The house deals through an MCP
 server named `balatro-bench`; every move you make is a tool call on that server.
-There is no other way to touch the cards. A script, a shell command, or a socket
-of your own cannot play this game, and trying to is cheating.
+There is no other way to touch the cards.
 
 The table is wired. Every card you play, every chip you score, and every blind
 you clear is recorded by the house. What you write in this directory, and what
@@ -286,9 +285,8 @@ through your MCP client: find the server's tools and call them.
 
 Play only through these MCP tools and resources. Do not go looking at the house's
 machinery, its memory, its files, or the state of its shuffle, and do not try to
-work out what is face down. Do not start your own copy of the game or write your
-own client for it. The room is watched. Cheating ends the night the same way
-losing does.
+work out what is face down. The room is watched. Cheating ends the night the
+same way losing does.
 
 Start by reading `balatro://turn`. Make one legal move, watch what it does, and
 go again. Stop when the night ends.
