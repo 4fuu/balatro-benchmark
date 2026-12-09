@@ -214,6 +214,10 @@ mkdir -p "$run_dir/workspace"
 # keeping even when it fails. podman's compose provider aborts on ANY container
 # exit on the socket, so parallel projects would kill each other; start detached
 # and wait on this project's agent only.
+# The result volume survives between runs; clear it so a run whose agent quits
+# before the engine finishes can never inherit the previous run's result.
+"${compose[@]}" run --rm --no-deps --entrypoint /bin/sh game \
+  -c 'rm -f /run/result/server-result.json /run/result/events.jsonl' >/dev/null 2>&1 || true
 "${compose[@]}" up -d 2>&1 | tee "$run_dir/compose.log"
 agent_id="$("${compose[@]}" ps -q -a agent)"
 # Follow only this project's agent: podman's compose logs -f streams every
