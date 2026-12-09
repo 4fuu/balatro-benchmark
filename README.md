@@ -50,13 +50,65 @@ fields `client`, `run_dir`, `wall_time_seconds`, `transcript_path`, and
 `ClientAdapter` is a small protocol in `balatro_bench/clients.py`:
 
 ```python
-run(server_command, env, cwd, prompt) -> Transcript
+run(server_command, env, cwd, prompt, client_config=None) -> Transcript
 ```
 
 `Transcript` carries the final text, the tool calls, and any error. Adapters
 register by name in the same module. The built-in `scripted` adapter is the
 reference implementation: it speaks MCP over stdio with no agent CLI and plays a
 deterministic greedy run, and it is the end-to-end check of the pipeline.
+
+The `pi` adapter runs the pi CLI. `--client-config` passes the client's own
+configuration through untouched; each adapter decides what the path means. For
+pi it is a directory holding `models.json` (see `pi-config.example/`); the
+adapter copies it and adds the game's MCP entry itself. Without a config, pi
+runs in a convenience mode driven by `BALATRO_BENCH_PI_*` environment variables.
+
+### Adding a client
+
+The benchmark core never names a client. To add one:
+
+1. Write `src/balatro_bench/<name>_client.py` implementing `ClientAdapter` and
+   call `register_adapter("<name>", ...)`. Wiring the client to the MCP server
+   (its config format, its flags) is the adapter's job.
+2. For container runs, add `docker/clients/<name>/` with a `Dockerfile` and an
+   entrypoint. The image must contain only the client CLI, never Python, the
+   engine, or benchmark code. The entrypoint receives the whole harness
+   contract through the environment:
+
+   ```text
+   BALATRO_BENCH_SERVER_URL     the game's MCP URL
+   BALATRO_BENCH_RUN_DIR        the agent's working directory (cwd)
+   BALATRO_BENCH_CLIENT_CONFIG  read-only mount of the caller's config, may be empty
+   ```
+
+   An optional `docker/clients/<name>/compose.yaml` layers client-specific
+   environment over the generic `docker-compose.yml`.
+
+Nothing else changes: `docker-compose.yml` builds
+`docker/clients/${CLIENT}/Dockerfile`, and `run-bench.sh` takes `--client` and
+`--client-config` for any adapter.
+
+## Containers
+
+One run is two containers: `game` holds the engine, the wiki, and the seed and
+is the only writer of the result; `agent` holds one client CLI and reaches the
+game by URL over an internal network, with a second network for the model API
+only.
+
+```sh
+# any client, with its own configuration directory
+CLIENT=pi CLIENT_CONFIG=./my-pi-config ./run-bench.sh --seed ALPHA
+
+# pi convenience mode: fill in the model, endpoint and key
+MODEL=my-model BASE_URL=https://api.example.com/v1 API_KEY=sk-... ./run-bench.sh
+
+# no containers (no isolation; for development)
+./run-bench.sh --client scripted --local
+```
+
+`run-bench.sh` assembles `docker compose -f docker-compose.yml -f
+docker/clients/<name>/compose.yaml` and prints the server's result at the end.
 
 ## Tests
 

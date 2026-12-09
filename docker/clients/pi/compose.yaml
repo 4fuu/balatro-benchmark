@@ -1,0 +1,12 @@
+# pi-specific environment, layered over the client-agnostic docker-compose.yml.
+# These only feed pi's convenience mode (no models.json mounted); a caller who
+# mounts their own pi config directory can leave them all unset.
+services:
+  agent:
+    environment:
+      BALATRO_BENCH_PI_PROVIDER: ${BALATRO_BENCH_PI_PROVIDER:-}
+      BALATRO_BENCH_PI_MODEL: ${BALATRO_BENCH_PI_MODEL:-}
+      BALATRO_BENCH_PI_API: ${BALATRO_BENCH_PI_API:-openai-completions}
+      BALATRO_BENCH_PI_BASE_URL: ${BALATRO_BENCH_PI_BASE_URL:-}
+      BALATRO_BENCH_PI_API_KEY: ${BALATRO_BENCH_PI_API_KEY:-}
+      BALATRO_BENCH_PI_THINKING: ${BALATRO_BENCH_PI_THINKING:-high}

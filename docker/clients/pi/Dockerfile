@@ -1,4 +1,4 @@
-# Agent image: pi and nothing else.
+# Agent image for the pi client: pi and nothing else.
 #
 # Deliberately without Python, the engine, the wiki, or any benchmark code. The
 # agent's only route to the game is the MCP server in the other container, so it
@@ -16,7 +16,7 @@ RUN apt-get update \
 RUN npm install --global --prefix /opt/pi @earendil-works/pi-coding-agent@1.8.0 \
  && ln -s /opt/pi/bin/pi /usr/local/bin/pi
 
-COPY docker/entrypoint-agent.sh /usr/local/bin/entrypoint-agent.sh
-RUN chmod +x /usr/local/bin/entrypoint-agent.sh
+COPY docker/clients/pi/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
 
-ENTRYPOINT ["/usr/local/bin/entrypoint-agent.sh"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

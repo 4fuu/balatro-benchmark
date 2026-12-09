@@ -10,9 +10,18 @@ balatro-bench run --client pi \
   --seed BENCHMRK --wiki-dir data/wiki
 ```
 
-The directory is handed to pi untouched, so anything pi supports works here:
-any provider, any endpoint, any API shape, any number of models. The benchmark
-never reads or rewrites it.
+The directory is copied into a private agent directory for the run. Your
+`models.json` is never read or rewritten, so anything pi supports works here:
+any provider, any endpoint, any API shape, any number of models. The adapter
+only merges the `balatro-bench` entry into `mcp.json`, because wiring pi to the
+game server is the adapter's job; any other MCP servers you configured are
+kept. Your directory itself is never written to.
+
+In containers the same directory is mounted read-only:
+
+```sh
+CLIENT_CONFIG=./pi-config.example ./run-bench.sh --seed ALPHA
+```
 
 ## The directory
 
@@ -25,9 +34,9 @@ environment variable, and pi reads the value when the run starts.
 
 ## Choosing a model
 
-pi picks the model its configuration offers. To select one explicitly, add it
-to the command through pi's own flags in the adapter's environment, or keep one
-model per directory and pass the directory you want.
+pi picks the model its configuration offers. To select one explicitly, set
+`BALATRO_BENCH_PI_PROVIDER` and `BALATRO_BENCH_PI_MODEL` in the environment, or
+keep one model per directory and pass the directory you want.
 
 ## Other clients
 

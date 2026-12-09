@@ -2,16 +2,23 @@
 #
 #   game   holds the engine, the wiki, and the seed. It serves the MCP server
 #          over HTTP and is the only writer of the result file.
-#   agent  holds pi and the agent's working directory. It reaches the game by
-#          URL and has no route to the engine, the wiki, or the result.
+#   agent  holds one client CLI and the agent's working directory. It reaches
+#          the game by URL and has no route to the engine, the wiki, or the
+#          result.
 #
 # The agent container has no network of its own beyond the internal one and the
 # model API, so it cannot look anything up on the open internet.
 #
-# Usage:
-#   BALATRO_BENCH_PI_PROVIDER=... BALATRO_BENCH_PI_MODEL=... \
-#   BALATRO_BENCH_PI_BASE_URL=... BALATRO_BENCH_PI_API_KEY=... \
-#   docker compose run --rm agent
+# This file is client-agnostic. The agent image is chosen by CLIENT and built
+# from docker/clients/<name>/Dockerfile; the client's own configuration is
+# mounted read-only at /run/client-config. Client-specific environment lives in
+# docker/clients/<name>/compose.yaml, layered on top:
+#
+#   CLIENT=pi CLIENT_CONFIG=/abs/path/to/pi-config \
+#   docker compose -f docker-compose.yml -f docker/clients/pi/compose.yaml \
+#     up --abort-on-container-exit --exit-code-from agent
+#
+# run-bench.sh assembles that command for you.
 
 services:
   game:
@@ -42,25 +49,21 @@ services:
   agent:
     build:
       context: .
-      dockerfile: docker/Dockerfile.agent
+      dockerfile: docker/clients/${CLIENT:-pi}/Dockerfile
     depends_on:
       game:
         condition: service_healthy
     environment:
+      # The whole contract between the harness and any client image.
       BALATRO_BENCH_SERVER_URL: http://game:8000/mcp
       BALATRO_BENCH_RUN_DIR: /run/agent
-      BALATRO_BENCH_PI_AGENT_DIR: /run/pi-agent
-      BALATRO_BENCH_PI_PROVIDER: ${BALATRO_BENCH_PI_PROVIDER:?set the provider}
-      BALATRO_BENCH_PI_MODEL: ${BALATRO_BENCH_PI_MODEL:?set the model}
-      BALATRO_BENCH_PI_API: ${BALATRO_BENCH_PI_API:-openai-completions}
-      BALATRO_BENCH_PI_BASE_URL: ${BALATRO_BENCH_PI_BASE_URL:-}
-      BALATRO_BENCH_PI_API_KEY: ${BALATRO_BENCH_PI_API_KEY:?set the key}
-      BALATRO_BENCH_PI_THINKING: ${BALATRO_BENCH_PI_THINKING:-high}
+      BALATRO_BENCH_CLIENT_CONFIG: /run/client-config
     volumes:
       # The agent writes here and nowhere else.
       - agent-workspace:/run/agent
-      # pi's own config, outside the agent's directory.
-      - pi-agent:/run/pi-agent
+      # The client's own configuration, read-only. Empty when the client is
+      # configured through its own environment instead.
+      - ${CLIENT_CONFIG:-./docker/empty-config}:/run/client-config:ro
     networks:
       - table
       - model-api
@@ -76,4 +79,3 @@ volumes:
   agent-workspace:
   wiki:
   result:
-  pi-agent:

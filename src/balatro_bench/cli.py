@@ -30,8 +30,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--client-config",
         type=Path,
         help=(
-            "the client's own configuration file, passed through untouched: "
-            "pi's agent directory holding models.json and mcp.json"
+            "the client's own configuration, passed through untouched: "
+            "for pi, a directory holding models.json; the adapter adds "
+            "the MCP server entry itself"
         ),
     )
     seeds = run.add_mutually_exclusive_group(required=True)

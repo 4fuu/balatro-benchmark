@@ -1,20 +1,26 @@
 #!/usr/bin/env bash
-# Quick start: fill in the model, the endpoint and the key, then run a benchmark.
+# Quick start: pick a client, hand it its own configuration, run a benchmark.
 #
-#   ./run-bench.sh                       uses the values below
-#   ./run-bench.sh --seed ALPHA          another seed
-#   ./run-bench.sh --seeds A,B,C         several seeds, one summary table
-#   ./run-bench.sh --local               run here instead of in containers
+#   CLIENT_CONFIG=./my-pi-config ./run-bench.sh            any client's config
+#   ./run-bench.sh --client scripted --seed ALPHA          no config needed
+#   MODEL=my-model BASE_URL=https://host/v1 API_KEY=sk-... ./run-bench.sh
+#                                                          pi convenience mode
+#   ./run-bench.sh --seeds A,B,C --local                   several seeds, no docker
 #   ./run-bench.sh --help
 #
-# The key is read from the environment or prompted for without echo. It is never
-# written to a file and never passed on a command line.
+# In convenience mode (pi, no config) the key is read from the environment or
+# prompted for without echo. It is never written to a file and never passed on
+# a command line.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$repo_root"
 
 # ---------------------------------------------------------------- your values
+CLIENT="${CLIENT:-pi}"
+CLIENT_CONFIG="${CLIENT_CONFIG:-}"
+
+# pi convenience mode only; ignored when CLIENT_CONFIG is set.
 MODEL="${MODEL:-}"
 BASE_URL="${BASE_URL:-}"
 API_KEY="${API_KEY:-}"
@@ -32,25 +38,32 @@ WIKI="${WIKI:-1}"
 MODE="docker"
 
 usage() {
-  sed -n '3,11p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
 
-Environment (or edit the top of this script):
+Environment (or flags):
+  CLIENT         client adapter name                default: pi
+  CLIENT_CONFIG  the client's own config directory  passed through untouched
+  SEED/SEEDS DECK STAKE MAX_STEPS WIKI              benchmark settings
+
+pi convenience mode (CLIENT=pi, no CLIENT_CONFIG):
   MODEL      model id sent to the API            required
   BASE_URL   API base URL, e.g. https://host/v1  for a custom endpoint
   API_KEY    one-off key; prompted for if unset  required
   PROVIDER   provider id used inside pi          default: bench
   API        API shape                           default: openai-completions
   THINKING   off|minimal|low|medium|high|xhigh|max   default: high
-  SEED/SEEDS DECK STAKE MAX_STEPS WIKI           benchmark settings
 
-Example:
+Examples:
+  CLIENT_CONFIG=./my-pi-config ./run-bench.sh --seed ALPHA
   MODEL=my-model BASE_URL=https://api.example.com/v1 API_KEY=sk-... ./run-bench.sh
 EOF
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --client) CLIENT="$2"; shift 2 ;;
+    --client-config) CLIENT_CONFIG="$2"; shift 2 ;;
     --seed) SEED="$2"; SEEDS=""; shift 2 ;;
     --seeds) SEEDS="$2"; shift 2 ;;
     --deck) DECK="$2"; shift 2 ;;
@@ -63,21 +76,41 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-if [ -z "$MODEL" ]; then
-  echo "a model id is required: set MODEL or pass it as the first argument" >&2
-  exit 2
-fi
-if [ -z "$API_KEY" ]; then
-  # Only prompt when a person is at the terminal. A non-interactive caller with
-  # no key is a configuration error, not a question to ask.
-  if [ -t 0 ]; then
-    read -r -s -p "API key (not echoed): " API_KEY
-    echo
+if [ -n "$CLIENT_CONFIG" ]; then
+  if [ ! -d "$CLIENT_CONFIG" ]; then
+    echo "client config directory not found: $CLIENT_CONFIG" >&2
+    exit 2
   fi
+  CLIENT_CONFIG="$(cd "$CLIENT_CONFIG" && pwd)"
 fi
-if [ -z "$API_KEY" ]; then
-  echo "an API key is required: set API_KEY in the environment" >&2
+
+# pi without a config falls back to convenience mode; every other client that
+# needs configuration must bring its own.
+quick=0
+if [ "$CLIENT" = "pi" ] && [ -z "$CLIENT_CONFIG" ]; then
+  quick=1
+elif [ "$CLIENT" != "pi" ] && [ "$CLIENT" != "scripted" ] && [ -z "$CLIENT_CONFIG" ]; then
+  echo "client '$CLIENT' needs its own configuration: set CLIENT_CONFIG or pass --client-config" >&2
   exit 2
+fi
+
+if [ "$quick" = "1" ]; then
+  if [ -z "$MODEL" ]; then
+    echo "a model id is required: set MODEL, or pass a pi config with CLIENT_CONFIG" >&2
+    exit 2
+  fi
+  if [ -z "$API_KEY" ]; then
+    # Only prompt when a person is at the terminal. A non-interactive caller with
+    # no key is a configuration error, not a question to ask.
+    if [ -t 0 ]; then
+      read -r -s -p "API key (not echoed): " API_KEY
+      echo
+    fi
+  fi
+  if [ -z "$API_KEY" ]; then
+    echo "an API key is required: set API_KEY in the environment" >&2
+    exit 2
+  fi
 fi
 
 if [ -n "$SEEDS" ]; then
@@ -87,8 +120,8 @@ else
 fi
 
 if [ "$MODE" = "local" ]; then
-  # One process, no containers: pi talks to the server over stdio. Convenient
-  # for a quick look, but the agent can reach the engine's files.
+  # One process, no containers: the client talks to the server over stdio.
+  # Convenient for a quick look, but the agent can reach the engine's files.
   if [ ! -x .venv/bin/balatro-bench ]; then
     echo "run .agents/setup first, or drop --local to use containers" >&2
     exit 2
@@ -100,17 +133,21 @@ if [ "$MODE" = "local" ]; then
   [ "$WIKI" = "1" ] && wiki_args=(--wiki-dir data/wiki)
   steps_args=()
   [ -n "$MAX_STEPS" ] && steps_args=(--max-steps "$MAX_STEPS")
+  config_args=()
+  [ -n "$CLIENT_CONFIG" ] && config_args=(--client-config "$CLIENT_CONFIG")
 
-  export BALATRO_BENCH_PI_PROVIDER="$PROVIDER"
-  export BALATRO_BENCH_PI_MODEL="$MODEL"
-  export BALATRO_BENCH_PI_API="$API"
-  export BALATRO_BENCH_PI_BASE_URL="$BASE_URL"
-  export BALATRO_BENCH_PI_API_KEY="$API_KEY"
-  export BALATRO_BENCH_PI_THINKING="$THINKING"
+  if [ "$quick" = "1" ]; then
+    export BALATRO_BENCH_PI_PROVIDER="$PROVIDER"
+    export BALATRO_BENCH_PI_MODEL="$MODEL"
+    export BALATRO_BENCH_PI_API="$API"
+    export BALATRO_BENCH_PI_BASE_URL="$BASE_URL"
+    export BALATRO_BENCH_PI_API_KEY="$API_KEY"
+    export BALATRO_BENCH_PI_THINKING="$THINKING"
+  fi
 
-  exec .venv/bin/balatro-bench run --client pi \
+  exec .venv/bin/balatro-bench run --client "$CLIENT" \
     "${seed_args[@]}" --deck "$DECK" --stake "$STAKE" \
-    "${steps_args[@]}" "${wiki_args[@]}" --runs-dir runs
+    "${steps_args[@]}" "${wiki_args[@]}" "${config_args[@]}" --runs-dir runs
 fi
 
 # ------------------------------------------------------------------- containers
@@ -118,36 +155,51 @@ if ! command -v docker >/dev/null 2>&1; then
   echo "docker is not installed; use --local to run without containers" >&2
   exit 2
 fi
+if [ ! -f "docker/clients/$CLIENT/Dockerfile" ]; then
+  echo "no container image for client '$CLIENT': expected docker/clients/$CLIENT/Dockerfile" >&2
+  echo "available: $(ls docker/clients); the scripted reference client runs with --local" >&2
+  exit 2
+fi
 
+compose_files=(-f docker-compose.yml)
+if [ -f "docker/clients/$CLIENT/compose.yaml" ]; then
+  compose_files+=(-f "docker/clients/$CLIENT/compose.yaml")
+fi
+compose=(docker compose "${compose_files[@]}")
+
+export CLIENT
+export CLIENT_CONFIG="${CLIENT_CONFIG:-$repo_root/docker/empty-config}"
 export BALATRO_BENCH_SEED="$SEED"
 export BALATRO_BENCH_DECK="$DECK"
 export BALATRO_BENCH_STAKE="$STAKE"
 export BALATRO_BENCH_MAX_STEPS="$MAX_STEPS"
-export BALATRO_BENCH_PI_PROVIDER="$PROVIDER"
-export BALATRO_BENCH_PI_MODEL="$MODEL"
-export BALATRO_BENCH_PI_API="$API"
-export BALATRO_BENCH_PI_BASE_URL="$BASE_URL"
-export BALATRO_BENCH_PI_API_KEY="$API_KEY"
-export BALATRO_BENCH_PI_THINKING="$THINKING"
+if [ "$quick" = "1" ]; then
+  export BALATRO_BENCH_PI_PROVIDER="$PROVIDER"
+  export BALATRO_BENCH_PI_MODEL="$MODEL"
+  export BALATRO_BENCH_PI_API="$API"
+  export BALATRO_BENCH_PI_BASE_URL="$BASE_URL"
+  export BALATRO_BENCH_PI_API_KEY="$API_KEY"
+  export BALATRO_BENCH_PI_THINKING="$THINKING"
+fi
 
-echo "building the image (first run takes a few minutes)"
-docker compose build --quiet
+echo "building the images (first run takes a few minutes)"
+"${compose[@]}" build --quiet
 
-# The briefing belongs in the agent's workspace before pi starts. The game
-# container writes it, because the agent container has no benchmark code.
+# The briefing belongs in the agent's workspace before the client starts. The
+# game container writes it, because the agent container has no benchmark code.
 briefing_flags="--workspace /run/agent --seed $SEED --deck $DECK --stake $STAKE"
 [ "$WIKI" = "1" ] && briefing_flags="$briefing_flags --wiki"
 [ -n "$MAX_STEPS" ] && briefing_flags="$briefing_flags --max-steps $MAX_STEPS"
-docker compose run --rm --no-deps --entrypoint /bin/sh game \
+"${compose[@]}" run --rm --no-deps --entrypoint /bin/sh game \
   -c "python -m balatro_bench.briefing $briefing_flags" >/dev/null
 
 echo
-echo "running: model=$MODEL provider=$PROVIDER seed=$SEED deck=$DECK stake=$STAKE"
-docker compose up --abort-on-container-exit --exit-code-from agent
+echo "running: client=$CLIENT seed=$SEED deck=$DECK stake=$STAKE"
+"${compose[@]}" up --abort-on-container-exit --exit-code-from agent
 status=$?
 
 echo
 echo "result:"
-docker compose run --rm --no-deps --entrypoint /bin/sh game \
+"${compose[@]}" run --rm --no-deps --entrypoint /bin/sh game \
   -c 'cat /run/result/server-result.json 2>/dev/null' || echo "(the game server wrote no result)"
 exit "$status"

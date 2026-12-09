@@ -5,11 +5,18 @@ reach the benchmark through a pi MCP server entry. pi keeps its default
 ``codemode`` exposure, so the game tools stay behind its ``codemode`` tool and
 the agent reads ``balatro://`` resources with ``read_mcp_resource``.
 
-Everything about the model comes from the environment, never from code:
+A caller-supplied configuration directory (``--client-config``) is copied into
+a private agent directory; ``models.json`` is never read or rewritten. The
+adapter only merges the ``balatro-bench`` entry into ``mcp.json``, because
+wiring pi to the game server is the adapter's job, not the caller's.
+
+Without a supplied configuration, a one-model catalog is generated from the
+environment:
 
 ``BALATRO_BENCH_PI_BIN``       path to the ``pi`` executable (default: ``pi``)
-``BALATRO_BENCH_PI_PROVIDER``  provider id, required
-``BALATRO_BENCH_PI_MODEL``     model id, required
+``BALATRO_BENCH_PI_PROVIDER``  provider id (required without a config; with a
+                               config, selects a model together with _MODEL)
+``BALATRO_BENCH_PI_MODEL``     model id
 ``BALATRO_BENCH_PI_BASE_URL``  API base URL for a custom endpoint
 ``BALATRO_BENCH_PI_API``       API shape (default: ``openai-completions``)
 ``BALATRO_BENCH_PI_API_KEY``   one-off key, passed through ``models.json`` as
@@ -23,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -73,35 +81,67 @@ def _api_key() -> str:
     return value
 
 
-def _write_agent_dir(root: Path, server_command: Sequence[str], env: Mapping[str, str], cwd: Path) -> Path:
-    """Write pi's MCP entry into a private agent directory.
+def _write_models_json(agent_dir: Path) -> None:
+    """Convenience mode only: a one-model catalog generated from the environment.
 
-    The model catalog is not written here: when a caller supplies pi's own
-    configuration directory, that directory is used as it is, so ``models.json``
-    stays exactly what the caller wrote.
+    A caller-supplied ``models.json`` never reaches this function.
+    """
+    provider = _required("BALATRO_BENCH_PI_PROVIDER")
+    model = _required("BALATRO_BENCH_PI_MODEL")
+    entry: dict[str, Any] = {
+        "api": _optional("BALATRO_BENCH_PI_API", "openai-completions"),
+        "apiKey": "$BALATRO_BENCH_PI_API_KEY",
+        "models": [{"id": model, "name": model}],
+    }
+    base_url = _optional("BALATRO_BENCH_PI_BASE_URL")
+    if base_url:
+        entry["baseUrl"] = base_url
+    catalog = {"$schema": "pi.dev/schemas/models.schema.json", "providers": {provider: entry}}
+    (agent_dir / "models.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
+
+
+def _prepare_agent_dir(
+    root: Path,
+    supplied: Path | None,
+    server_command: Sequence[str],
+    env: Mapping[str, str],
+    cwd: Path,
+) -> Path:
+    """Build pi's private agent directory for one run.
+
+    A supplied configuration is copied in untouched, so pi never writes into
+    the caller's directory. The only file the adapter edits is ``mcp.json``:
+    the ``balatro-bench`` entry is merged in, keeping any other servers the
+    caller configured.
     """
     agent_dir = root / "pi-agent"
-    agent_dir.mkdir(parents=True, exist_ok=True)
+    if supplied is not None:
+        shutil.copytree(supplied, agent_dir)
+    else:
+        agent_dir.mkdir(parents=True)
+        _write_models_json(agent_dir)
 
     # In the container setup the game server is a separate service reached by
     # URL, so nothing about how it was launched reaches the agent.
     server_url = _optional("BALATRO_BENCH_SERVER_URL")
     if server_url:
-        mcp_entry = {"mcpServers": {SERVER_KEY: {"url": server_url}}}
+        bench_entry: dict[str, Any] = {"url": server_url}
     else:
         command, *arguments = (str(part) for part in server_command)
-        server_env = {str(key): str(value) for key, value in env.items()}
-        mcp_entry = {
-            "mcpServers": {
-                SERVER_KEY: {
-                    "command": command,
-                    "args": arguments,
-                    "env": server_env,
-                    "cwd": str(cwd),
-                }
-            }
+        bench_entry = {
+            "command": command,
+            "args": arguments,
+            "env": {str(key): str(value) for key, value in env.items()},
+            "cwd": str(cwd),
         }
-    (agent_dir / "mcp.json").write_text(json.dumps(mcp_entry, indent=2) + "\n", encoding="utf-8")
+
+    mcp_path = agent_dir / "mcp.json"
+    mcp: dict[str, Any] = {}
+    if mcp_path.exists():
+        mcp = json.loads(mcp_path.read_text(encoding="utf-8"))
+    servers = mcp.setdefault("mcpServers", {})
+    servers[SERVER_KEY] = bench_entry
+    mcp_path.write_text(json.dumps(mcp, indent=2) + "\n", encoding="utf-8")
     return agent_dir
 
 
@@ -177,9 +217,9 @@ class PiClient:
         except ValueError:
             return Transcript(error=f"BALATRO_BENCH_PI_TIMEOUT is not a number: {timeout_raw!r}")
 
-        # A caller-supplied pi configuration directory is used as it is. Its
-        # models.json names the provider, the model, the endpoint and the key
-        # variable; none of that is parsed or rewritten here.
+        # A caller-supplied pi configuration directory is copied into a private
+        # agent directory. Its models.json names the provider, the model, the
+        # endpoint and the key variable; none of that is parsed or rewritten.
         supplied = client_config or (
             Path(_optional("BALATRO_BENCH_PI_AGENT_DIR")) if _optional("BALATRO_BENCH_PI_AGENT_DIR") else None
         )
@@ -187,10 +227,10 @@ class PiClient:
             return Transcript(error=f"pi configuration directory not found: {supplied}")
 
         with tempfile.TemporaryDirectory(prefix="balatro-bench-pi-") as root:
-            if supplied is not None:
-                agent_dir = supplied
-            else:
-                agent_dir = _write_agent_dir(Path(root), server_command, env, cwd)
+            try:
+                agent_dir = _prepare_agent_dir(Path(root), supplied, server_command, env, cwd)
+            except (ValueError, OSError) as exc:
+                return Transcript(error=f"could not prepare pi's agent directory: {exc}")
 
             child_env = dict(os.environ)
 
@@ -209,13 +249,14 @@ class PiClient:
             if thinking:
                 argv += ["--thinking", thinking]
 
-            # With a supplied config the model is whatever models.json offers, so
-            # pi is left to choose it; the flags are only for a generated config.
-            if supplied is None:
-                provider = _required("BALATRO_BENCH_PI_PROVIDER")
-                model = _required("BALATRO_BENCH_PI_MODEL")
-                child_env["BALATRO_BENCH_PI_API_KEY"] = _api_key()
+            # With a supplied catalog pi picks the model itself, unless the
+            # caller names one explicitly through the environment.
+            provider = _optional("BALATRO_BENCH_PI_PROVIDER")
+            model = _optional("BALATRO_BENCH_PI_MODEL")
+            if provider and model:
                 argv += ["--provider", provider, "--model", model]
+            if supplied is None:
+                child_env["BALATRO_BENCH_PI_API_KEY"] = _api_key()
 
             argv.append(prompt)
 
