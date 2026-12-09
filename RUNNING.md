@@ -69,6 +69,11 @@ done
 
 Generate the seed list once and give the identical list to every model.
 
+The move budget (`MAX_STEPS`, default 5000) is a server-side safety net against
+endless loops only. It is never written into the briefing or the prompt:
+disclosing a budget makes the agent play conservatively and biases the
+comparison.
+
 Workspace semantics:
 
 - Within one `COMPOSE_PROJECT_NAME` the agent workspace volume persists across

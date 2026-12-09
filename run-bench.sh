@@ -33,7 +33,7 @@ SEED="${SEED:-BENCHMRK}"
 SEEDS="${SEEDS:-}"
 DECK="${DECK:-b_red}"
 STAKE="${STAKE:-1}"
-MAX_STEPS="${MAX_STEPS:-}"
+MAX_STEPS="${MAX_STEPS:-5000}"
 WIKI="${WIKI:-1}"
 MODE="docker"
 

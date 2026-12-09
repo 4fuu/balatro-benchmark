@@ -226,10 +226,9 @@ def render_agents_md(*, seed: str, deck: str, stake: int, wiki: bool, max_steps:
     deck_label = f"**{deck_name}** (`{deck}`)" if deck_name else f"`{deck}`"
     stake_name = STAKE_NAMES.get(stake)
     stake_label = f"**{stake_name} ({stake})**" if stake_name else f"**stake {stake}**"
-    if max_steps is None:
-        budget = "No limit on your moves beyond the table itself."
-    else:
-        budget = f"You have {max_steps} moves at the table. The night ends when they are spent."
+    # max_steps is a server-side safety net against endless loops only. It is
+    # deliberately never disclosed: telling the agent a budget makes it play
+    # conservatively and biases the comparison.
 
     if wiki:
         wiki_section = (
@@ -265,7 +264,6 @@ you claim when you stop, counts for nothing. Only the table knows how you did.
 - Stake: {stake_label}
 - What wins you the night: clearing Ante 8.
 - What is also recorded: how deep you get and the biggest single hand you play.
-- Moves: {budget}
 
 The seed fixes every shuffle, the shop, the packs, and the bosses. The deck order
 is the house's business. Play the cards you are dealt.

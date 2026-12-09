@@ -126,7 +126,8 @@ def test_agents_md_defaults_are_self_contained() -> None:
     assert "what you\ntried and what it scored" in text.lower()
     assert "no reference book at this table" in text.lower()
     assert "balatro_wiki_search" not in text
-    assert "No limit on your moves" in text
+    assert "moves at the table" not in text
+    assert "No limit on your moves" not in text
     assert len(text.split()) < 700
 
 
@@ -149,7 +150,7 @@ def test_agents_md_reflects_wiki_budget_and_non_default_rules() -> None:
 
     assert "Blue Deck" in text and "`b_blue`" in text
     assert "Green Stake (3)" in text
-    assert "250 moves at the table" in text
+    assert "moves at the table" not in text
     assert "balatro://wiki/index" in text
     assert "balatro_wiki_search" in text
     assert "no reference book" not in text.lower()
@@ -226,7 +227,7 @@ def test_run_once_passes_wiki_and_budget_and_ignores_stale_bench_env(
     assert env["BALATRO_BENCH_MAX_STEPS"] == "7"
     agents = (artifact.run_dir / "AGENTS.md").read_text(encoding="utf-8")
     assert "balatro_wiki_search" in agents
-    assert "7 moves at the table" in agents
+    assert "moves at the table" not in agents
 
 
 def test_run_once_gives_each_run_a_fresh_directory(tmp_path, fake_client) -> None:
