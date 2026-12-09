@@ -211,9 +211,11 @@ mkdir -p "$run_dir/workspace"
 # exit on the socket, so parallel projects would kill each other; start detached
 # and wait on this project's agent only.
 "${compose[@]}" up -d 2>&1 | tee "$run_dir/compose.log"
-"${compose[@]}" logs -f --no-color >> "$run_dir/compose.log" 2>&1 &
-logs_pid=$!
 agent_id="$("${compose[@]}" ps -q -a agent)"
+# Follow only this project's agent: podman's compose logs -f streams every
+# container on the socket, which mixes other models' tokens into this log.
+docker logs -f "$agent_id" >> "$run_dir/compose.log" 2>&1 &
+logs_pid=$!
 status=1
 while :; do
   state="$(docker inspect --format '{{.State.Status}}' "$agent_id" 2>/dev/null || echo gone)"
