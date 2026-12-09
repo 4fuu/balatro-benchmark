@@ -1,0 +1,8 @@
+# Talisman
+
+- **Effect:** Add a Gold Seal to 1 selected card in your hand
+- **Type:** Spectral
+- **Buy price:** $4
+- **Unlock:** Available from start.
+
+Talisman is a Spectral card that allows the player to set the seal on 1 selected card in hand to a Gold Seal.

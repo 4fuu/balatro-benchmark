@@ -12,9 +12,11 @@ derived from the Balatro Wiki at <https://balatrowiki.org>.
   resulting files are a modified adaptation and are distributed under the same
   CC BY-NC-SA 3.0 license.
 
-The fetched snapshot itself is not committed to this repository. `data/wiki/`
-is listed in `.gitignore`, so each user builds the snapshot locally from the
-source wiki.
+The snapshot is committed under `data/wiki/`, and `data/wiki/manifest.json`
+pins the exact revision of every page, so a checkout carries the same wiki
+without needing network access. Run `tools/fetch_wiki.py --out data/wiki
+--verify` to check it, or pass `--refresh` to build a new snapshot from the
+current wiki.
 
 Balatro is a game by LocalThunk, published by Playstack. This project is not
 affiliated with or endorsed by the Balatro Wiki, LocalThunk, or Playstack.
