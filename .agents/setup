@@ -12,8 +12,8 @@ step "Python interpreter"
 python3 --version
 python3 - <<'PY'
 import sys
-if sys.version_info < (3, 11):
-    raise SystemExit(f"Python 3.11 or newer is required, found {sys.version.split()[0]}")
+if sys.version_info < (3, 12):
+    raise SystemExit(f"Python 3.12 or newer is required, found {sys.version.split()[0]}")
 PY
 
 step "Virtual environment"
@@ -25,9 +25,9 @@ else
 fi
 
 step "Dependencies"
-# jackdaw ships prebuilt wheels on GitHub Releases, so pip installs it without a
-# Rust toolchain. The editable install also puts the balatro-bench entry point
-# in .venv/bin.
+# jackdaw installs from a prebuilt GitHub Releases wheel (abi3, Python 3.12+),
+# so pip needs no Rust toolchain. The editable install also puts the
+# balatro-bench entry point in .venv/bin.
 if [ -x .venv/bin/python ] && .venv/bin/python -c "import jackdaw, mcp, pytest" 2>/dev/null \
    && [ -x .venv/bin/balatro-bench ]; then
   echo "dependencies already present"
