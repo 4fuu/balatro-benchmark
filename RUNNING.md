@@ -80,11 +80,14 @@ Workspace semantics:
 
 ## Session history (optional)
 
-The dima image ships cairn, a read-only search CLI over agent sessions. With
-`HISTORY=1` the dima product home is a per-project volume, so earlier sessions
-stay on disk and the agent can query them itself; without it the home is
-ephemeral and only the current session exists. Nothing is written into the
-workspace or the briefing on the agent's behalf.
+The dima image ships cairn, a read-only search CLI over agent sessions, and
+dimcode stable, whose v2 store lives at `$HOME/.dimcode/v2/dimcode.sqlite`.
+With `HISTORY=1` the dima product home is a per-project volume, so earlier
+sessions stay on disk and the agent can query them itself; without it the home
+is ephemeral and only the current session exists. Nothing is written into the
+workspace or the briefing on the agent's behalf: the entrypoint only mentions
+earlier nights in the injected prompt when the store actually holds sessions,
+and cairn reports an empty store as skipped.
 
 ```bash
 export HISTORY=1

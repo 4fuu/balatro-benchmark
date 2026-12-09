@@ -1,23 +1,24 @@
 """dimcode (dima) agent adapter.
 
-Runs the dima CLI as the agent and lets it reach the benchmark through a
-standard MCP server entry imported with ``dima mcp import``. dima declares MCP
-tools to the model directly, so no codemode indirection is needed.
+Runs the dimcode CLI as the agent and lets it reach the benchmark through an
+MCP server entry added with ``dim mcp add-json``. dimcode stable keeps its
+sessions in a v2 SQLite store under ``$HOME/.dimcode/v2``, which cairn's
+DimAgent adapter reads, so earlier nights stay queryable when the home persists.
 
-The model connection is dima's development profile, which is entirely
-environment-driven:
+The model connection is a provider added from the environment:
 
-``BALATRO_BENCH_DIMA_BIN``        path to the ``dima`` executable (default: ``dima``)
-``BALATRO_BENCH_DIMA_MODEL``      model id, passed as ``DIM_MODEL``
-``BALATRO_BENCH_DIMA_BASE_URL``   API base URL, passed as ``DIM_BASE_URL``
-``BALATRO_BENCH_DIMA_API_FORMAT`` wire protocol (default: ``openai-chat``)
-``BALATRO_BENCH_DIMA_API_KEY``    one-off key, passed as ``DIM_API_KEY``
-``BALATRO_BENCH_DIMA_EFFORT``     reasoning effort, passed as ``DIM_EFFORT_LEVEL``
+``BALATRO_BENCH_DIMA_BIN``        path to the ``dim`` executable (default: ``dim``)
+``BALATRO_BENCH_DIMA_MODEL``      model id
+``BALATRO_BENCH_DIMA_BASE_URL``   API base URL for a custom endpoint
+``BALATRO_BENCH_DIMA_API_KEY``    one-off key, passed to ``dim provider add``
+``BALATRO_BENCH_DIMA_EFFORT``     reasoning effort, only when set: some providers
+                                 reject an explicit effort and already default
+                                 to their maximum
 ``BALATRO_BENCH_DIMA_TIMEOUT``    seconds before the run is abandoned
 ``BALATRO_BENCH_DIMA_HOME``       private product home (default: a temp directory)
 
 A caller-supplied configuration directory (``--client-config``) is copied into
-that home untouched; the adapter only imports the ``balatro-bench`` MCP entry.
+that home untouched; the adapter only adds the provider and the MCP entry.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ SERVER_KEY = "balatro-bench"
 
 
 class DimaConfigError(RuntimeError):
-    """The adapter is missing the environment it needs to start dima."""
+    """The adapter is missing the environment it needs to start dimcode."""
 
 
 def _required(name: str) -> str:
@@ -50,6 +51,12 @@ def _optional(name: str, default: str = "") -> str:
     return os.environ.get(name, "").strip() or default
 
 
+def _quiet(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> None:
+    subprocess.run(
+        list(argv), cwd=str(cwd), env=dict(env), capture_output=True, text=True, check=False
+    )
+
+
 def _prepare_home(
     root: Path,
     supplied: Path | None,
@@ -57,6 +64,9 @@ def _prepare_home(
     env: Mapping[str, str],
     cwd: Path,
     binary: str,
+    model: str,
+    base_url: str,
+    api_key: str,
 ) -> Path:
     home = root / "dima-home"
     if supplied is not None:
@@ -64,6 +74,14 @@ def _prepare_home(
     else:
         home.mkdir(parents=True)
     home.chmod(0o700)
+    child_env = {**os.environ, **env, "HOME": str(home)}
+
+    _quiet(
+        [binary, "provider", "add", "bench", "--api-key", api_key, "--base-url", base_url,
+         "--model", model, "--adapter", "openai"],
+        cwd, child_env,
+    )
+    _quiet([binary, "provider", "enable", "bench"], cwd, child_env)
 
     server_url = _optional("BALATRO_BENCH_SERVER_URL")
     if server_url:
@@ -76,30 +94,8 @@ def _prepare_home(
             "env": {str(key): str(value) for key, value in env.items()},
             "cwd": str(cwd),
         }
-    document = home / "balatro-mcp.json"
-    document.write_text(
-        json.dumps({"mcpServers": {SERVER_KEY: entry}}, indent=2) + "\n", encoding="utf-8"
-    )
-    imported = subprocess.run(
-        [binary, "--home", str(home), "mcp", "import", str(document), "--yes", "--source", "user"],
-        cwd=str(cwd),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if imported.returncode != 0:
-        tail = (imported.stderr or imported.stdout or "").strip()[-400:]
-        raise DimaConfigError(f"dima mcp import failed: {tail}")
-    enabled = subprocess.run(
-        [binary, "--home", str(home), "mcp", "enable", SERVER_KEY, "--source", "user"],
-        cwd=str(cwd),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if enabled.returncode != 0:
-        tail = (enabled.stderr or enabled.stdout or "").strip()[-400:]
-        raise DimaConfigError(f"dima mcp enable failed: {tail}")
+    _quiet([binary, "mcp", "add-json", SERVER_KEY, json.dumps(entry)], cwd, child_env)
+    _quiet([binary, "mcp", "toggle", SERVER_KEY, "--enabled", "true"], cwd, child_env)
     return home
 
 
@@ -119,9 +115,9 @@ def _events(stdout: str) -> list[dict[str, Any]]:
 
 
 def _collect(events: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
-    """Read dima's JSON-RPC stream: every tool call, its text, and its usage.
+    """Read the client's JSON stream: every tool call, its text, and its usage.
 
-    dima reaches MCP tools through its codemode tool, so the game calls appear
+    dimcode reaches MCP tools through its codemode tool, so the game calls appear
     inside codemode scripts; the server's own event log remains the authority.
     """
     text_parts: list[str] = []
@@ -159,10 +155,10 @@ def _collect(events: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]], d
 
 
 class DimaClient:
-    """The dima CLI, driven once per benchmark run."""
+    """The dimcode CLI, driven once per benchmark run."""
 
     name = "dima"
-    description = "dimcode agent CLI (dimcode-alpha) over its MCP client"
+    description = "dimcode agent CLI (dimcode stable, v2 session store) over its MCP client"
 
     def run(
         self,
@@ -175,12 +171,19 @@ class DimaClient:
         if not server_command:
             return Transcript(error="server_command must not be empty")
 
-        binary = _optional("BALATRO_BENCH_DIMA_BIN", "dima")
+        binary = _optional("BALATRO_BENCH_DIMA_BIN", "dim")
         timeout_raw = _optional("BALATRO_BENCH_DIMA_TIMEOUT", "3600")
         try:
             timeout = float(timeout_raw)
         except ValueError:
             return Transcript(error=f"BALATRO_BENCH_DIMA_TIMEOUT is not a number: {timeout_raw!r}")
+
+        try:
+            model = _required("BALATRO_BENCH_DIMA_MODEL")
+            base_url = _required("BALATRO_BENCH_DIMA_BASE_URL")
+            api_key = _required("BALATRO_BENCH_DIMA_API_KEY")
+        except DimaConfigError as exc:
+            return Transcript(error=str(exc))
 
         supplied = client_config or (
             Path(_optional("BALATRO_BENCH_DIMA_HOME"))
@@ -192,36 +195,26 @@ class DimaClient:
 
         with tempfile.TemporaryDirectory(prefix="balatro-bench-dima-") as root:
             try:
-                home = _prepare_home(Path(root), supplied, server_command, env, cwd, binary)
-            except (DimaConfigError, ValueError, OSError) as exc:
+                home = _prepare_home(
+                    Path(root), supplied, server_command, env, cwd, binary, model, base_url, api_key
+                )
+            except (ValueError, OSError) as exc:
                 return Transcript(error=f"could not prepare dima's home: {exc}")
 
-            child_env = dict(os.environ)
-            try:
-                child_env["DIM_MODEL"] = _required("BALATRO_BENCH_DIMA_MODEL")
-                child_env["DIM_BASE_URL"] = _required("BALATRO_BENCH_DIMA_BASE_URL")
-                child_env["DIM_API_KEY"] = _required("BALATRO_BENCH_DIMA_API_KEY")
-            except DimaConfigError as exc:
-                return Transcript(error=str(exc))
-            child_env["DIM_API_FORMAT"] = _optional("BALATRO_BENCH_DIMA_API_FORMAT", "openai-chat")
-            child_env["DIM_MAX_CONTEXT_TOKENS"] = _optional(
-                "BALATRO_BENCH_DIMA_MAX_CONTEXT_TOKENS", "131072"
-            )
-            child_env["DIM_MAX_OUTPUT_TOKENS"] = _optional(
-                "BALATRO_BENCH_DIMA_MAX_OUTPUT_TOKENS", "16384"
-            )
-            effort = _optional("BALATRO_BENCH_DIMA_EFFORT")
-            if effort:
-                child_env["DIM_EFFORT_LEVEL"] = effort
-
+            child_env = {**os.environ, "HOME": str(home)}
             argv = [
                 binary,
-                "--home", str(home),
-                "--json",
                 "exec",
-                "-p", prompt,
+                "--provider", "bench",
+                "--model", model,
                 "--permission", "full-access",
+                "--json",
             ]
+            effort = _optional("BALATRO_BENCH_DIMA_EFFORT")
+            if effort:
+                argv += ["--effort", effort]
+            argv.append(prompt)
+
             try:
                 completed = subprocess.run(
                     argv,
@@ -234,7 +227,7 @@ class DimaClient:
                 )
             except FileNotFoundError:
                 return Transcript(
-                    error=f"dima executable not found: {binary!r}; set BALATRO_BENCH_DIMA_BIN"
+                    error=f"dimcode executable not found: {binary!r}; set BALATRO_BENCH_DIMA_BIN"
                 )
             except subprocess.TimeoutExpired:
                 return Transcript(error=f"dima did not finish within {timeout:.0f}s")

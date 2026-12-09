@@ -9,21 +9,18 @@ import pytest
 
 from balatro_bench.dima_client import DimaClient, _collect
 
-FAKE_DIMA = f"""#!{sys.executable}
+FAKE_DIM = f"""#!{sys.executable}
 import json, os, sys
 from pathlib import Path
 argv = sys.argv[1:]
 with Path(os.environ["DIMA_LOG"]).open("a") as handle:
-    handle.write(json.dumps(argv) + "\\n")
-if "import" in argv:
-    doc = Path(argv[argv.index("import") + 1])
-    Path(os.environ["DIMA_IMPORT"]).write_text(doc.read_text())
-    print("Imported 1")
-elif "enable" in argv:
-    print("enabled")
+    handle.write(json.dumps({{"argv": argv, "home": os.environ.get("HOME", "")}}) + "\\n")
+if argv and argv[0] in ("provider", "mcp"):
+    if argv[0] == "mcp" and argv[1] == "add-json":
+        Path(os.environ["DIMA_MCP"]).write_text(argv[3])
+    print("ok")
 else:
-    dim = {{k: v for k, v in os.environ.items() if k.startswith("DIM_")}}
-    Path(os.environ["DIMA_DUMP"]).write_text(json.dumps({{"argv": argv, "dim": dim}}))
+    Path(os.environ["DIMA_DUMP"]).write_text(json.dumps({{"argv": argv, "home": os.environ.get("HOME", "")}}))
     print(json.dumps({{"jsonrpc": "2.0", "method": "session.event", "params": {{"event": {{"type": "step", "name": "tool-use", "data": {{"call": {{"id": "c1", "name": "codemode", "input": {{"code": "x"}}}}}}}}}}}}))
     print(json.dumps({{"jsonrpc": "2.0", "method": "session.event", "params": {{"event": {{"type": "step", "name": "tool-result", "data": {{"results": [{{"call_id": "c1", "result": {{"isError": False}}}}]}}}}}}}}))
     print(json.dumps({{"jsonrpc": "2.0", "method": "session.event", "params": {{"event": {{"type": "model", "name": "usage", "data": {{"usage": {{"totalTokens": 7}}}}}}}}}}))
@@ -35,17 +32,17 @@ SERVER_ENV = {"BALATRO_BENCH_SEED": "TESTSEED"}
 
 
 @pytest.fixture()
-def fake_dima(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def fake_dim(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for key in list(os.environ):
         if key.startswith("BALATRO_BENCH_DIMA_") or key == "BALATRO_BENCH_SERVER_URL":
             monkeypatch.delenv(key, raising=False)
-    binary = tmp_path / "fake-dima"
-    binary.write_text(FAKE_DIMA)
+    binary = tmp_path / "fake-dim"
+    binary.write_text(FAKE_DIM)
     binary.chmod(0o755)
     dump = tmp_path / "dump.json"
     monkeypatch.setenv("BALATRO_BENCH_DIMA_BIN", str(binary))
     monkeypatch.setenv("DIMA_DUMP", str(dump))
-    monkeypatch.setenv("DIMA_IMPORT", str(tmp_path / "import.json"))
+    monkeypatch.setenv("DIMA_MCP", str(tmp_path / "mcp.json"))
     monkeypatch.setenv("DIMA_LOG", str(tmp_path / "log.jsonl"))
     monkeypatch.setenv("BALATRO_BENCH_DIMA_MODEL", "group/test")
     monkeypatch.setenv("BALATRO_BENCH_DIMA_BASE_URL", "https://example.test/v1")
@@ -53,15 +50,15 @@ def fake_dima(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return dump
 
 
-def _invocations(tmp_path: Path) -> list[list[str]]:
+def _invocations(tmp_path: Path) -> list[dict]:
     return [
         json.loads(line)
         for line in (tmp_path / "log.jsonl").read_text(encoding="utf-8").splitlines()
     ]
 
 
-def test_http_entry_is_imported_enabled_and_model_comes_from_env(
-    fake_dima: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_http_entry_and_provider_are_wired_and_model_comes_from_env(
+    fake_dim: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("BALATRO_BENCH_SERVER_URL", "http://game:8000/mcp")
 
@@ -72,25 +69,24 @@ def test_http_entry_is_imported_enabled_and_model_comes_from_env(
     assert transcript.tool_calls == [{"name": "codemode", "arguments": {"code": "x"}, "ok": True}]
     assert transcript.usage == {"totalTokens": 7}
 
-    imported = json.loads((tmp_path / "import.json").read_text(encoding="utf-8"))
-    assert imported["mcpServers"]["balatro-bench"] == {
+    assert json.loads((tmp_path / "mcp.json").read_text(encoding="utf-8")) == {
         "type": "http",
         "url": "http://game:8000/mcp",
     }
     calls = _invocations(tmp_path)
-    assert any("enable" in argv for argv in calls)
+    provider_add = next(c for c in calls if c["argv"][:2] == ["provider", "add"])
+    assert "--api-key" in provider_add["argv"]
+    assert provider_add["argv"][provider_add["argv"].index("--api-key") + 1] == "test-key"
+    assert any(c["argv"][:2] == ["mcp", "toggle"] for c in calls)
 
-    record = json.loads(fake_dima.read_text(encoding="utf-8"))
-    assert "exec" in record["argv"]
-    assert record["dim"]["DIM_MODEL"] == "group/test"
-    assert record["dim"]["DIM_BASE_URL"] == "https://example.test/v1"
-    assert record["dim"]["DIM_API_KEY"] == "test-key"
-    assert record["dim"]["DIM_API_FORMAT"] == "openai-chat"
-    assert record["dim"]["DIM_MAX_CONTEXT_TOKENS"] == "131072"
+    record = json.loads(fake_dim.read_text(encoding="utf-8"))
+    assert record["argv"][0] == "exec"
+    assert "--provider" in record["argv"] and "bench" in record["argv"]
+    assert record["home"].endswith("dima-home")
 
 
 def test_missing_model_is_a_configuration_error(
-    fake_dima: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    fake_dim: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("BALATRO_BENCH_DIMA_MODEL")
 

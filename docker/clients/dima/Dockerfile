@@ -1,4 +1,4 @@
-# Agent image for the dima client: dima and nothing else.
+# Agent image for the dima client: dimcode (stable, v2 session store) and cairn.
 #
 # Deliberately without Python, the engine, the wiki, or any benchmark code. The
 # agent's only route to the game is the MCP server in the other container.
@@ -10,12 +10,12 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 
-# dima ships its Rust binary through the platform package npm pulls in.
-RUN npm install --global --prefix /opt/dima dimcode-alpha@0.1.0-alpha.29 \
- && ln -s /opt/dima/bin/dima /usr/local/bin/dima
+# dimcode stable writes the v2 session store cairn's DimAgent adapter reads.
+RUN npm install --global --prefix /opt/dima dimcode@0.5.38 \
+ && ln -s /opt/dima/bin/dimcode /usr/local/bin/dimcode \
+ && ln -s /opt/dima/bin/dim /usr/local/bin/dim
 
-# cairn: read-only search over the agent's own past sessions. It only becomes
-# useful with MEMORY=1, which persists the dima home across nights.
+# cairn: read-only search over the agent's own past sessions.
 RUN curl -fsSL https://github.com/4fuu/cairn/releases/download/v2026.1127.5/cairn-2026.1127.5-x86_64-unknown-linux-gnu.tar.gz -o /tmp/cairn.tar.gz \
  && tar -xzf /tmp/cairn.tar.gz -C /tmp ./cairn \
  && mv /tmp/cairn /usr/local/bin/cairn \

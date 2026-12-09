@@ -104,15 +104,15 @@ pi it is a directory holding `models.json` (see `pi-config.example/`); the
 adapter copies it and adds the game's MCP entry itself. Without a config, pi
 runs in a convenience mode driven by `BALATRO_BENCH_PI_*` environment variables.
 
-The `dima` adapter runs the dimcode CLI (`dimcode-alpha`). Its model connection
-is dima's environment-driven development profile, so `BALATRO_BENCH_DIMA_MODEL`,
-`_BASE_URL`, `_API_FORMAT` and `_API_KEY` become `DIM_MODEL`, `DIM_BASE_URL`,
-`DIM_API_FORMAT` and `DIM_API_KEY`; the key never lands in a file or on a command
-line. The adapter imports the game's MCP entry with `dima mcp import` and enables
-it, because imported entries start disabled. Both pi and dima reach MCP tools
-through their codemode tool rather than a declared tool list. The dima image
-also ships cairn for querying earlier sessions; with `HISTORY=1` the dima home
-persists per project, see [RUNNING.md](RUNNING.md).
+The `dima` adapter runs dimcode stable (`dimcode@0.5.38`), whose v2 session
+store (`$HOME/.dimcode/v2/dimcode.sqlite`) is what cairn's DimAgent adapter
+reads. `BALATRO_BENCH_DIMA_MODEL`, `_BASE_URL` and `_API_KEY` become a provider
+added with `dim provider add`; the key stays inside the agent container. The
+adapter adds the game's MCP entry with `dim mcp add-json` and enables it with
+`dim mcp toggle`. Both pi and dima reach MCP tools through their codemode tool
+rather than a declared tool list. The dima image also ships cairn for querying
+earlier sessions; with `HISTORY=1` the dima home persists per project, see
+[RUNNING.md](RUNNING.md).
 
 ### Adding a client
 
