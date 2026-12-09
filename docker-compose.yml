@@ -39,7 +39,9 @@ services:
     networks:
       - table
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; urllib.request.urlopen('http://127.0.0.1:8000/mcp', timeout=3)\" || exit 1"]
+      # MCP answers a plain GET with 406, so probe the listening socket: the
+      # server binds it only after the engine and wiki are loaded.
+      test: ["CMD-SHELL", "python -c \"import socket; socket.create_connection(('127.0.0.1', 8000), 3)\" || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 30
