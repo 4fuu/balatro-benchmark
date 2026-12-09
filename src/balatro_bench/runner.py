@@ -149,8 +149,15 @@ def run_once(config: RunConfig) -> RunArtifact:
     )
 
     result_path = run_root / "server-result.json"
+    events_path = run_root / "events.jsonl"
     transcript_path = run_root / "transcript.json"
-    env = _build_server_env(config, workspace=workspace, result_path=result_path, wiki_dir=wiki_dir)
+    env = _build_server_env(
+        config,
+        workspace=workspace,
+        result_path=result_path,
+        events_path=events_path,
+        wiki_dir=wiki_dir,
+    )
     command = (
         tuple(config.server_command)
         if config.server_command is not None
@@ -196,6 +203,8 @@ def run_once(config: RunConfig) -> RunArtifact:
         "run_dir": str(workspace),
         "wall_time_seconds": round(wall_time, 3),
         "transcript_path": str(transcript_path),
+        "events_path": str(events_path),
+        "usage": transcript.usage,
         "agent_files": agent_files,
     }
     merged_path = run_root / "result.json"
@@ -430,6 +439,7 @@ def _build_server_env(
     *,
     workspace: Path,
     result_path: Path,
+    events_path: Path,
     wiki_dir: Path | None,
 ) -> dict[str, str]:
     env = {key: value for key, value in os.environ.items() if not key.startswith("BALATRO_BENCH_")}
@@ -440,6 +450,7 @@ def _build_server_env(
             "BALATRO_BENCH_STAKE": str(config.stake),
             "BALATRO_BENCH_RUN_DIR": str(workspace),
             "BALATRO_BENCH_RESULT_PATH": str(result_path),
+            "BALATRO_BENCH_EVENTS_PATH": str(events_path),
         }
     )
     if config.max_steps is not None:

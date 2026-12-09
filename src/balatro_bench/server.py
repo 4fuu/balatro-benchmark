@@ -15,7 +15,9 @@ import logging
 import os
 import sys
 import threading
+import time
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, NoReturn, Sequence
 
@@ -40,6 +42,7 @@ class Config:
     wiki_dir: Path | None = None
     max_steps: int | None = None
     result_path: Path | None = None
+    events_path: Path | None = None
     auto_context: bool = True
 
     @classmethod
@@ -72,6 +75,7 @@ class Config:
 
         wiki_raw = os.environ.get("BALATRO_BENCH_WIKI_DIR", "").strip()
         result_raw = os.environ.get("BALATRO_BENCH_RESULT_PATH", "").strip()
+        events_raw = os.environ.get("BALATRO_BENCH_EVENTS_PATH", "").strip()
         return cls(
             seed=seed,
             run_dir=Path(run_dir),
@@ -80,6 +84,7 @@ class Config:
             wiki_dir=Path(wiki_raw) if wiki_raw else None,
             max_steps=max_steps,
             result_path=Path(result_raw) if result_raw else None,
+            events_path=Path(events_raw) if events_raw else None,
         )
 
 
@@ -123,6 +128,8 @@ class BenchServer:
         self._current_tool: str | None = None
         self._ended = False
         self._result_written = False
+        self._event_seq = 0
+        self._events_started = False
         self._lock = threading.RLock()
 
         self.mcp = MCPServer(
@@ -154,9 +161,81 @@ class BenchServer:
         @functools.wraps(fn)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             with self._lock:
-                return fn(*args, **kwargs)
+                started = time.perf_counter()
+                try:
+                    outcome = fn(*args, **kwargs)
+                except Exception as exc:
+                    self._record_event(fn, kwargs, False, f"{type(exc).__name__}: {exc}", started)
+                    raise
+                self._record_event(fn, kwargs, True, None, started)
+                return outcome
 
         return wrapper
+
+    # ------------------------------------------------------------------- log
+
+    def _events_path(self) -> Path | None:
+        if self.config.events_path is not None:
+            return self.config.events_path
+        if self.config.result_path is not None:
+            return self.config.result_path.parent / "events.jsonl"
+        return None
+
+    def _record_event(
+        self,
+        fn: Any,
+        arguments: Mapping[str, Any],
+        ok: bool,
+        error: str | None,
+        started: float,
+    ) -> None:
+        """Append one authoritative record per call, outside the agent's reach."""
+        path = self._events_path()
+        if path is None:
+            return
+        self._event_seq += 1
+        name = fn.__name__
+        event = {
+            "seq": self._event_seq,
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "kind": "tool" if name.startswith("balatro_") else "resource",
+            "name": name,
+            "arguments": dict(arguments),
+            "ok": ok,
+            "error": error,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+            "state": self._snapshot(),
+        }
+        line = json.dumps(event, ensure_ascii=False, default=str) + "\n"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            mode = "a" if self._events_started else "w"
+            with path.open(mode, encoding="utf-8") as handle:
+                handle.write(line)
+            self._events_started = True
+        except OSError as exc:
+            logger.warning("could not write the event log at %s: %s", path, exc)
+
+    def _snapshot(self) -> dict[str, Any]:
+        view = self.engine.view()
+        game = view.get("game") or {}
+        blind = view.get("blind") or {}
+        run = view.get("run") or {}
+        return {
+            "phase": self.engine.phase,
+            "ante": game.get("ante"),
+            "round": game.get("round"),
+            "dollars": game.get("dollars"),
+            "chips": game.get("chips"),
+            "hands_played": game.get("hands_played"),
+            "unused_discards": game.get("unused_discards"),
+            "blind": blind.get("key"),
+            "blind_target": blind.get("chips"),
+            "won": run.get("won"),
+            "steps": self.engine.steps,
+            "last_score": view.get("last_score"),
+            "state_hash": self.engine.state_hash(),
+        }
 
     def _register(self) -> None:
         @self.mcp.resource(
@@ -838,11 +917,14 @@ class BenchServer:
             "stake": result["stake"],
             "ended": self.ended_reason,
             "won": result["won"],
+            "phase": result["phase"],
             "max_ante": result["max_ante"],
             "rounds_played": result["rounds_played"],
             "best_hand": result["best_hand"],
             "best_hand_name": result["best_hand_name"],
             "hands_played": result["hands_played"],
+            "dollars": result["dollars"],
+            "blinds_seen": result["blinds_seen"],
             "steps": result["steps"],
             "tool_calls": self.tool_calls,
             "invalid_tool_calls": self.invalid_tool_calls,
@@ -866,7 +948,11 @@ class BenchServer:
                 temporary.unlink()
 
     def _excluded_note_paths(self) -> list[Path]:
-        return [self.config.result_path] if self.config.result_path is not None else []
+        paths = [self.config.result_path] if self.config.result_path is not None else []
+        events = self._events_path()
+        if events is not None:
+            paths.append(events)
+        return paths
 
 
 def main(argv: Sequence[str] | None = None) -> None:

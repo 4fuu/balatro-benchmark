@@ -195,11 +195,32 @@ briefing_flags="--workspace /run/agent --seed $SEED --deck $DECK --stake $STAKE"
 
 echo
 echo "running: client=$CLIENT seed=$SEED deck=$DECK stake=$STAKE"
-"${compose[@]}" up --abort-on-container-exit --exit-code-from agent
-status=$?
+run_dir="runs/$(date -u +%Y%m%d-%H%M%S)Z-${CLIENT}-$(printf '%s' "$SEED" | tr -c 'A-Za-z0-9._-' '-')"
+mkdir -p "$run_dir/workspace"
+# The agent's exit code is the run's outcome, but the artifacts are worth
+# keeping even when it fails, so do not let pipefail abort the copy below.
+set +e
+"${compose[@]}" up --abort-on-container-exit --exit-code-from agent 2>&1 | tee "$run_dir/compose.log"
+status=${PIPESTATUS[0]}
+set -e
+
+# The run only exists in the volumes; copy it out so the host can export it.
+# The agent never mounts the result volume, so this stays off its reach.
+game_id="$("${compose[@]}" ps -q -a game)"
+agent_id="$("${compose[@]}" ps -q -a agent)"
+if [ -n "$game_id" ]; then
+  docker cp "$game_id:/run/result/." "$run_dir/" \
+    || echo "warning: could not copy the result volume" >&2
+fi
+if [ -n "$agent_id" ]; then
+  docker cp "$agent_id:/run/agent/." "$run_dir/workspace/" \
+    || echo "warning: could not copy the agent workspace" >&2
+fi
 
 echo
 echo "result:"
-"${compose[@]}" run --rm --no-deps --entrypoint /bin/sh game \
-  -c 'cat /run/result/server-result.json 2>/dev/null' || echo "(the game server wrote no result)"
+cat "$run_dir/server-result.json" 2>/dev/null || echo "(the game server wrote no result)"
+echo
+echo "run artifacts: $run_dir"
+echo "export them with: balatro-bench export --runs-dir runs --out export"
 exit "$status"

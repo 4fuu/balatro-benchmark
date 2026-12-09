@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Sequence
 
 from .clients import adapter_names, list_adapters
+from .export import export_runs
 from .runner import RunArtifact, RunConfig, RunError, run_once
 
 
@@ -51,6 +52,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     listing = subparsers.add_parser("list-clients", help="list registered client adapters")
     listing.set_defaults(handler=_cmd_list_clients)
+
+    exporting = subparsers.add_parser(
+        "export",
+        help="export recorded runs as JSONL and CSV, with no aggregation",
+    )
+    exporting.add_argument(
+        "--runs-dir", type=Path, default=Path("runs"), help="directory holding recorded runs"
+    )
+    exporting.add_argument(
+        "--out", type=Path, required=True, help="directory to write the export into"
+    )
+    exporting.set_defaults(handler=_cmd_export)
     return parser
 
 
@@ -102,6 +115,14 @@ def _cmd_list_clients(args: argparse.Namespace) -> int:
     width = max(len(name) for name, _ in adapters)
     for name, description in adapters:
         print(f"{name.ljust(width)}  {description}".rstrip())
+    return 0
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    summary = export_runs(args.runs_dir, args.out)
+    print(f"exported to {summary.out_dir}")
+    for name, count in summary.counts.items():
+        print(f"  {name}: {count}")
     return 0
 
 

@@ -38,12 +38,49 @@ runs/<run-id>/
   transcript.json     # final text, tool calls, and any client error
   result.json         # self-contained result
   server-result.json  # the server's raw result, kept for audit
+  events.jsonl        # one authoritative record per tool and resource call
 ```
 
 `result.json` is the server's `balatro-bench/result/1` object plus the harness
-fields `client`, `run_dir`, `wall_time_seconds`, `transcript_path`, and
-`agent_files`. The runner validates the server result and fails without writing
-`result.json` if it is missing or malformed.
+fields `client`, `run_dir`, `wall_time_seconds`, `transcript_path`,
+`events_path`, `usage`, and `agent_files`. The runner validates the server
+result and fails without writing `result.json` if it is missing or malformed.
+
+`events.jsonl` is written by the server, outside the agent's directory, and is
+the game's own account of the run: every call in order with its arguments,
+whether it succeeded, the error when it did not, how long it took, and the
+engine state afterwards (ante, round, phase, dollars, blind, the last hand's
+score breakdown, and `state_hash`). Container runs write it into the result
+volume, which the agent never mounts.
+
+## Export
+
+`balatro-bench export` copies every recorded run into one directory for analysis
+outside the harness. It aggregates nothing: no scores, no averages, no ranking,
+no filtering. Each entity is one JSON object per line, with `run_id` on every
+row so they can be joined.
+
+```bash
+balatro-bench export --runs-dir runs --out export
+```
+
+```text
+export/
+  runs.jsonl        # one row per run: the full result, usage, and final text
+  events.jsonl      # one row per server-side call, with its state snapshot
+  calls.jsonl       # one row per tool call the client reported
+  raw_events.jsonl  # the client's own event stream, verbatim
+  notes.jsonl       # every file the agent wrote, plus compose.log
+  runs.csv          # the two flat entities again, for spreadsheets
+  events.csv
+  manifest.json     # counts, source directory, and the prompt used
+```
+
+Nested values stay objects in JSONL and become JSON strings in the CSV copies.
+Files that are not UTF-8 are exported as base64 with an `encoding` marker, so
+nothing is lost. Runs recorded by `run-bench.sh` in containers carry only
+`server-result.json`; export reads those too, and takes the agent's files from
+the copied `workspace/`.
 
 ## Clients
 

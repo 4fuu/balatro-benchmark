@@ -56,11 +56,14 @@ RESULT_KEYS = {
     "stake",
     "ended",
     "won",
+    "phase",
     "max_ante",
     "rounds_played",
     "best_hand",
     "best_hand_name",
     "hands_played",
+    "dollars",
+    "blinds_seen",
     "steps",
     "tool_calls",
     "invalid_tool_calls",
@@ -262,6 +265,9 @@ def test_step_budget_ends_the_run_and_freezes_the_result(tmp_path: Path) -> None
     assert payload["steps"] == 2
     assert payload["invalid_tool_calls"] == 0
     assert payload["hands_played"] == 1
+    assert payload["phase"] == "selecting_hand"
+    assert payload["dollars"] == 4
+    assert payload["blinds_seen"] == ["bl_small"]
     assert payload["state_hash"] == server.engine.state_hash()
     assert server.final_result == payload
 
@@ -610,3 +616,39 @@ def test_config_comes_from_the_environment(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setenv("BALATRO_BENCH_MAX_STEPS", "0")
     with pytest.raises(ValueError, match="positive"):
         Config.from_env()
+
+
+def test_event_log_records_every_call_with_authoritative_state(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+
+    async def scenario() -> None:
+        async with Client(server.mcp) as client:
+            await read(client, "balatro://turn")
+            await call(client, "balatro_select_blind")
+            hand_id = server.engine.view()["hand"][0]["id"]
+            await call(client, "balatro_play_hand", {"card_ids": [hand_id]})
+            await call(client, "balatro_play_hand", {"card_ids": [999]})
+
+    asyncio.run(scenario())
+
+    events = [
+        json.loads(line)
+        for line in (tmp_path / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
+    assert events[0]["kind"] == "resource"
+    assert events[0]["name"] == "turn"
+    assert events[0]["ok"] is True
+
+    played = [event for event in events if event["name"] == "balatro_play_hand"]
+    assert len(played) == 2
+    assert played[0]["ok"] is True
+    assert played[0]["arguments"]["card_ids"]
+    assert played[0]["state"]["blind"] == "bl_small"
+    assert played[0]["state"]["last_score"]["total"] > 0
+    assert played[1]["ok"] is False
+    assert "999" in played[1]["error"]
+    assert events[-1]["state"]["state_hash"] == server.engine.state_hash()
+
+    # The log belongs to the house, not to the agent's directory.
+    assert not (tmp_path / "run" / "events.jsonl").exists()
