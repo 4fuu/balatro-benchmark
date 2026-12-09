@@ -20,6 +20,7 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY tools ./tools
+COPY data/wiki ./data/wiki
 COPY NOTICE.md ./
 
 RUN python -m venv /opt/venv \

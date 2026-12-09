@@ -94,7 +94,8 @@ Nothing else changes: `docker-compose.yml` builds
 One run is two containers: `game` holds the engine, the wiki, and the seed and
 is the only writer of the result; `agent` holds one client CLI and reaches the
 game by URL over an internal network, with a second network for the model API
-only.
+only. The wiki snapshot ships inside the game image, so `game` needs no network
+access at all.
 
 ```sh
 # any client, with its own configuration directory
@@ -123,7 +124,7 @@ real engine, and writes the contracted result file.
 ## Offline wiki snapshot
 
 The MCP server reads game facts from a local, guidance-free copy of the
-Balatro Wiki. Build it with:
+Balatro Wiki, committed under `data/wiki/`. Refresh it with:
 
 ```bash
 python tools/fetch_wiki.py --out data/wiki
@@ -132,8 +133,9 @@ python tools/fetch_wiki.py --out data/wiki
 The script writes one curated Markdown file per non-redirect namespace-0
 article plus a `manifest.json` that pins every revision. Re-running with an
 existing manifest fetches the pinned revisions again; `--refresh` starts a new
-snapshot from the current wiki. The fetched snapshot is not committed; see
-`.gitignore` and `NOTICE.md`.
+snapshot from the current wiki. The snapshot is committed, so a checkout and
+the game image both carry it without network access; see `NOTICE.md` for
+attribution and licensing.
 
 The reader is offline:
 
