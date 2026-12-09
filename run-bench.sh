@@ -165,8 +165,8 @@ compose_files=(-f docker-compose.yml)
 if [ -f "docker/clients/$CLIENT/compose.yaml" ]; then
   compose_files+=(-f "docker/clients/$CLIENT/compose.yaml")
 fi
-if [ "${MEMORY:-0}" = "1" ] && [ -f "docker/clients/$CLIENT/memory.compose.yaml" ]; then
-  compose_files+=(-f "docker/clients/$CLIENT/memory.compose.yaml")
+if [ "${HISTORY:-0}" = "1" ] && [ -f "docker/clients/$CLIENT/history.compose.yaml" ]; then
+  compose_files+=(-f "docker/clients/$CLIENT/history.compose.yaml")
 fi
 compose=(docker compose "${compose_files[@]}")
 

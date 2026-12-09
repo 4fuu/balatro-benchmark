@@ -34,14 +34,18 @@ for a run as exposed.
 ## Set one reasoning effort for every model
 
 Provider defaults are not equal. `group/minimax-pro` routes to MiniMax M4, whose
-default effort is `max`; `group/deepseek-flash` routes to DeepSeek V4.1 Flash
-1017, whose default is `high`. Leaving effort unset therefore compares different
-reasoning budgets. Always set the same value for all models:
+default effort is already `max`; it also rejects an explicit effort over dima's
+openai-chat wire ("Model does not support reasoning preferences"), so leave
+effort unset there. `group/deepseek-flash` routes to DeepSeek V4.1 Flash 1017,
+whose default is `high`, so set it to `max`:
 
 ```bash
-export BALATRO_BENCH_DIMA_EFFORT=max   # dima client
+export BALATRO_BENCH_DIMA_EFFORT=max   # only for models whose default is lower
 export BALATRO_BENCH_PI_THINKING=max   # pi client, if you use it instead
 ```
+
+The goal is one effective effort across models, not one identical environment
+variable: check each provider's default before assuming unset means equal.
 
 ## One model, several seeds
 
@@ -52,7 +56,8 @@ export CLIENT=dima CLIENT_CONFIG=./docker/empty-config
 export BALATRO_BENCH_DIMA_BASE_URL=https://magpie-gateway.bbbubu.com/v1
 export BALATRO_BENCH_DIMA_API_KEY="$MAGPIE_BENCH_KEY"
 export BALATRO_BENCH_DIMA_API_FORMAT=openai-chat
-export BALATRO_BENCH_DIMA_EFFORT=max
+# Effort: leave unset for minimax-pro (default already max); set max for
+# deepseek-flash, whose default is high.
 export MAX_STEPS=500
 export COMPOSE_PROJECT_NAME=bench-minimax LABEL=minimax-pro
 export BALATRO_BENCH_DIMA_MODEL=group/minimax-pro
@@ -73,23 +78,20 @@ Workspace semantics:
 - To start a series from an empty table, run the first seed with
   `RESET_VOLUMES=1`, or `docker compose -p <project> down -v` beforehand.
 
-## Memory across nights (optional)
+## Session history (optional)
 
-With `MEMORY=1` the dima product home becomes a per-project volume, so the
-agent's session database survives between seeds, and the cairn binary installed
-in the agent image can search it. The entrypoint then writes `MEMORY.md` into
-the workspace and points the prompt at it. Without `MEMORY=1` nothing persists
-and the briefing is unchanged.
+The dima image ships cairn, a read-only search CLI over agent sessions. With
+`HISTORY=1` the dima product home is a per-project volume, so earlier sessions
+stay on disk and the agent can query them itself; without it the home is
+ephemeral and only the current session exists. Nothing is written into the
+workspace or the briefing on the agent's behalf.
 
 ```bash
-export MEMORY=1
+export HISTORY=1
 ```
 
-cairn is read-only over the agent's own sessions: what it saw, said and did,
-including tool calls and results. It never sees the engine, the seed's
-reconstruction, or the result. `RESET_VOLUMES=1` clears history along with the
-rest of the table. pi keeps no sessions (`--no-session`), so memory is a
-dima-only feature today.
+`RESET_VOLUMES=1` clears the history along with the rest of the table. pi keeps
+no sessions (`--no-session`), so this applies to dima only.
 
 ## Two models in parallel
 
