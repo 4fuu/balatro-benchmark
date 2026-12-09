@@ -73,6 +73,24 @@ Workspace semantics:
 - To start a series from an empty table, run the first seed with
   `RESET_VOLUMES=1`, or `docker compose -p <project> down -v` beforehand.
 
+## Memory across nights (optional)
+
+With `MEMORY=1` the dima product home becomes a per-project volume, so the
+agent's session database survives between seeds, and the cairn binary installed
+in the agent image can search it. The entrypoint then writes `MEMORY.md` into
+the workspace and points the prompt at it. Without `MEMORY=1` nothing persists
+and the briefing is unchanged.
+
+```bash
+export MEMORY=1
+```
+
+cairn is read-only over the agent's own sessions: what it saw, said and did,
+including tool calls and results. It never sees the engine, the seed's
+reconstruction, or the result. `RESET_VOLUMES=1` clears history along with the
+rest of the table. pi keeps no sessions (`--no-session`), so memory is a
+dima-only feature today.
+
 ## Two models in parallel
 
 Run one loop per model with its own `COMPOSE_PROJECT_NAME`, concurrently.

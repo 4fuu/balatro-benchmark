@@ -165,6 +165,9 @@ compose_files=(-f docker-compose.yml)
 if [ -f "docker/clients/$CLIENT/compose.yaml" ]; then
   compose_files+=(-f "docker/clients/$CLIENT/compose.yaml")
 fi
+if [ "${MEMORY:-0}" = "1" ] && [ -f "docker/clients/$CLIENT/memory.compose.yaml" ]; then
+  compose_files+=(-f "docker/clients/$CLIENT/memory.compose.yaml")
+fi
 compose=(docker compose "${compose_files[@]}")
 
 export CLIENT

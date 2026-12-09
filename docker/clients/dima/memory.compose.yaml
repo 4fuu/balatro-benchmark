@@ -1,0 +1,13 @@
+# Optional memory layer, added by run-bench.sh when MEMORY=1.
+# Persists the dima product home (its session database) across nights of one
+# series, so cairn can search the agent's own earlier play. One volume per
+# compose project, so models never share history.
+services:
+  agent:
+    environment:
+      MEMORY: "1"
+    volumes:
+      - dima-home:/run/dima-home
+
+volumes:
+  dima-home:

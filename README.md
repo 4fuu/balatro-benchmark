@@ -110,7 +110,9 @@ is dima's environment-driven development profile, so `BALATRO_BENCH_DIMA_MODEL`,
 `DIM_API_FORMAT` and `DIM_API_KEY`; the key never lands in a file or on a command
 line. The adapter imports the game's MCP entry with `dima mcp import` and enables
 it, because imported entries start disabled. Both pi and dima reach MCP tools
-through their codemode tool rather than a declared tool list.
+through their codemode tool rather than a declared tool list. With `MEMORY=1`
+the dima home persists per project and cairn, installed in the agent image,
+lets the agent search its own earlier nights; see [RUNNING.md](RUNNING.md).
 
 ### Adding a client
 
