@@ -1,6 +1,7 @@
 # Obsolete content
 
 Between scrapped content from demo versions and leftovers in the game files, there are various kinds of obsolete content in Balatro.
+
 - Unused, if it was never playable in a public version of Balatro, or
 - Removed, if it was playable in a previous public version, but is no longer present.
 
@@ -36,6 +37,7 @@ LocalThunk has stated that the Joker-esque stake was drawn "just for fun".
 | N/A | TEST | Big Blinds give no reward money Extra Hands no longer earn money Earn no Interest at end of round Daily Challenge! 1 attempt with set seed: SEEDEEDS Start with $100 1 discard per round 6 hands per round Rerolls start at $10 8 Joker slots 3 Consumable slots 5 Hand Size | 4x Egg Eternal, Foil Eternal Sigil Hieroglyph | Standard 52 card deck, all Glass | Banned Jokers:Joker, Egg Banned Tags: Garbage Tag, Handy Tag Banned Blinds: The Wall |
 
 In the code, the following properties appear as leftovers but are crossed out:
+
 - All Blinds give no reward money
 - All cards in deck are Foil
 - All cards in deck are Glass card

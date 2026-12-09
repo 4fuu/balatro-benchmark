@@ -57,6 +57,7 @@ Unlike jokers that increase hand size, when these jokers get sold in a round, th
 ## Forced cards
 
 It is possible to hold more or less cards than your hand size in certain situations. This can happen in multiple ways:
+
 - This can be done using Familiar, Grim, Incantation, or Cryptid.
 - Some Jokers, namely DNA and Certificate, can force cards into your hand.
 - Selling any Joker that increases hand size will also leave the extra cards in hand until they are played or discarded.

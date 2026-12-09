@@ -7,6 +7,7 @@ Most negative effects come from Boss Blinds.
 A debuffed card has its special properties and enhancements disabled. Cards with this effect are visually marked with a red "X".
 
 What a debuffed card loses:
+
 - Chips and multipliers: A debuffed card does not contribute its base chip or mult values, including those from enhanced versions like Bonus cards or bonus chips of Hiker.
 - Special card abilities: The unique effects of cards with Editions, Enhancements, Seals, by scoring, discarding, or holding these cards, are nullified.
   - Wild cards revert to the base suit. However, they are still debuffed by effects inflicted on any suits.
@@ -14,6 +15,7 @@ What a debuffed card loses:
 - Joker triggers from card effects: Jokers that trigger an effect when a card is played, discarded, or held will generally not activate from a debuffed card.
 
 What a debuffed card keeps:
+
 - Basic properties: A debuffed card still functions as a standard playing card, with its base suit and rank. It can still be used to form scoring hands (even if all played cards are debuffed), not affecting the base chip and mult of them.
 - Joker effects independent of specific card: Any Joker that does not apply to a specific card, such as those based on hands (like Zany Joker and Burnt Joker) or combinations of multiple cards (like Blackboard and Flower Pot), will still be effective.
 - Some special effects can still be applied to debuffed cards; for example, DNA can still create a copy of a debuffed card.
@@ -22,8 +24,6 @@ What a debuffed card keeps:
 If the debuff is applied to a specific rank or suit, using Tarot or Spectral cards to convert cards to another rank or suit will remove it. However, this does not apply to suit and rank changes, as well as Spectral cards that give editions (Aura) or seals (like Trance).
 
 Attempting to score a debuffed card will make Matador give $8.
-
-The debuff can be triggered by these Boss Blinds:
 
 ### Debuffed Jokers
 
@@ -48,8 +48,6 @@ Using Tarot or Spectral cards (for example, The Empress) to modify face-down car
 Face-down is card-bounded, which means using Strength to turn face cards into non-face ones during The Mark, or using Death to copy a face-down card to an upturned one will only briefly uncover it; conversely, turning a non-face card into a face card during The Mark won't make it face-down.
 
 If the player sees their deck when at least one card was drawn face down, all numbers will be in yellow with a text that says: "Numbers may be lower due to the X cards drawn face down".
-
-The face-down effect can be caused by these Boss Blinds:
 
 ### Face-down Jokers
 

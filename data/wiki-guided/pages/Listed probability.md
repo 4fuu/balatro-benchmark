@@ -11,6 +11,7 @@ Having the Oops! All 6s in hand will double the listed probabilities of Jokers, 
 ### Challenge decks
 
 The following are decks that have some sort of listed probability in their effect or an item that manipulates it:
+
 - X-ray Vision: this deck has a 1 in 4 chance of drawing a playing card face-down. All 6s.
 - Fragile: although it doesn't have a listed probability in its game modifiers, it has two Eternal, Negative Eternal, which will quadruple all listed probabilities.
 

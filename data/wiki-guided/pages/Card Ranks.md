@@ -31,14 +31,17 @@ In Balatro, the number cards provide chips equal to their value unless modified,
 ## Random Rank Jokers
 
 Some Jokers in Balatro act on a random rank each round:
+
 - Mail-In Rebate (chooses based on deck composition)
 - The Idol (chooses based on deck composition)
 
 ## Consumables
 
 The following Spectral cards can act on a rank:
+
 - Ouija (converts all cards in hand to a single, random rank)
 
 The following Tarot cards can interact with ranks:
+
 - Strength (increases rank of up to 2 selected cards by 1)
 - Death (copies the left card into the right card, which copies the rank)

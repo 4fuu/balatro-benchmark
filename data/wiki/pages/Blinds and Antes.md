@@ -15,6 +15,7 @@ Small and Big Blinds have no other effects and can be skipped to receive a Tag. 
 ### Boss Blind
 
 Boss Blinds are the last blind of an Ante, most of which require a score of 2x base chips. Boss Blinds have certain special effects that add difficulty to the round, for example:
+
 - Inflicting negative effects on certain cards, including debuffed, face-down, and force-selected.
 - Restricting the size or type of poker hand that can be played. Hands that don't meet the restriction can still be played but will not be scored or activate other effects.
 - Changing other values in the game, like hand/discard counts, hand size, and required score.
@@ -22,6 +23,7 @@ Boss Blinds are the last blind of an Ante, most of which require a score of 2x b
 Boss Blinds are randomly selected. Each Boss Blind has a minimum ante in which it can appear, with Ante 1 (including Antes lesser than 1) having only eight possible bosses. Only the Boss Blinds with the fewest appearances so far can be randomly selected. This means that no Boss Blind will reappear until all others have appeared at least once, by being defeated or rerolled.
 
 Boss Blinds cannot be skipped, but there are other ways to avoid them:
+
 - The vouchers Director's Cut and Retcon enable players to reroll Boss Blinds. Rerolling on Ante 8 (or a multiple of 8) will always roll a Showdown Blind, and other antes will always roll a normal Boss Blind.
 - Luchador and Chicot can disable the effect of Boss Blinds.
 

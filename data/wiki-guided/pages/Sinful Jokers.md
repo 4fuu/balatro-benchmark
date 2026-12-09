@@ -1,6 +1,7 @@
 # Sinful Jokers
 
 Sinful Jokers refers to these four Common Jokers, which give +3 Mult when specific suits are scored:
+
 - Greedy Joker, gives +3 Mult when Diamonds are scored.
 - Lusty Joker, gives +3 Mult when Hearts are scored.
 - Wrathful Joker, gives +3 Mult when Spades are scored.

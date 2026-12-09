@@ -36,10 +36,10 @@
 
 ### Challenge decks
 
-  - banned Crimson Heart, Verdant Leaf and Amber Acorn on Jokerless
-  - banned Verdant Leaf on Typecast
-  - banned Verdant Leaf on Non-Perishable
-  - banned The Plant on Mad World
+- banned Crimson Heart, Verdant Leaf and Amber Acorn on Jokerless
+- banned Verdant Leaf on Typecast
+- banned Verdant Leaf on Non-Perishable
+- banned The Plant on Mad World
 
 ### Planet cards
 

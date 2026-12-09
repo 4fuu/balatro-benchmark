@@ -5,6 +5,7 @@ Options is one of the several menus in Balatro.
 One of the ways to access this menu is by clicking the yellow "Options" button from the Main Menu, but another way to do so is by clicking that button on the bottom left corner during a run.
 
 There are two variants of the Options menu:
+
 - The variant from the main menu: Allows for the player to access some general options, such as settings and stats.
 - The variant from the run: Allows for the player to access other menus, like the Collection, or to restart a run.
 

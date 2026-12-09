@@ -11,6 +11,7 @@ Discovering every item in the collection rewards the Completionist achievement.
 It is possible for players to instantly unlock all 340 items in the collection, but at the cost of having achievements disabled for the selected profile. To unlock all of the items in the game, the player must click on the "Profile" button near the bottom left corner of the main menu, then click on the gray "Unlock All" button. Clicking on it once will warn the player about achievements being disabled, but clicking once more will make the player unlock everything in the collection.
 
 In a new profile, before playing any round, the following items are automatically discovered:
+
 - Joker;
 - Red Deck;
 - All Enhanced cards;

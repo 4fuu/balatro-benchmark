@@ -6,6 +6,7 @@
 Gold cards is an Enhancement modifier.
 
 Gold cards are Enhanced playing cards that give $3 if held in hand at the end of the round. There are a few ways to get Gold cards, including:
+
 - The Devil can make 1 playing card in your hand a Gold card.
 - Incantation, Familiar, and Grim can add Gold Number, Face, and Ace cards, respectively.
 - Standard Packs can contain Gold cards.

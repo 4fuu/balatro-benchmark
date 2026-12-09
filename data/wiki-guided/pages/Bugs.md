@@ -5,6 +5,7 @@ The bugs listed under "major bugs not documented on other pages on this wiki" mi
 Also, please keep in mind that Thunk is the sole developer of the game.
 
 Assumed to be bugs (and documented on this wiki):
+
 - Glass Joker does not scale when Spectral cards that destroy cards such as Immolate, Familiar, Grim, and Incantation are used.
 - Multiple copies of Chicot invert some Boss Blinds.
   - This will be undone after the Blind, unless used on The Manacle.
@@ -27,10 +28,12 @@ Assumed to be bugs (and documented on this wiki):
 - Rare Tag will "NOPE" if all Rare Jokers are owned, even if Showman is also owned.
 
 Could be intended (and documented on this wiki):
+
 - Seeing Double triggers on a High Card with a Club/Spade when holding Smeared Joker.
 - Crimson Heart sets Blind.triggered, but does not trigger Matador due to the timing - possibly intentional as this trigger is not caused by a "played hand".
 
 Major bugs not documented on other pages on this wiki:
+
 - Spawning Jokers:
   - When Madness destroys a Joker, Riff-Raff only spawns jokers up to (maximum joker slots - 1)
   - When Ceremonial Dagger destroys a Negative Joker, Riff-Raff spawns 1 joker too many

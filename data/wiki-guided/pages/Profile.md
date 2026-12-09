@@ -25,6 +25,7 @@ When the player creates a new profile, if no name was chosen, the default name t
 In a non-empty profile, there is a "Progress" box that is shown (which can also be found through the Stats menu. The first "Progress" bar indicates the total game progress of a player through that specific profile.
 
 The other Progress stats are:
+
 - Collection: How many, out of the 340 items, are obtained in the Collection.
 - Joker Stickers: How many Stake Stickers each Joker has.
 - Deck Stake Wins: How many times the player won on each Stake for each Deck.
@@ -38,15 +39,18 @@ In a non-empty profile, there is the total number of wins that the player obtain
 However, on all profiles, there are some action buttons.
 
 In the current profile, the following buttons are listed:
+
 - Current Profile (grayed out)
 - Reset Profile
 - Unlock All
 
 In an unloaded profile, the following buttons are listed:
+
 - Load Profile
 - Delete Profile
 
 In an empty profile, the following buttons are listed:
+
 - Delete Profile (grayed out)
 
 ## Loading another profile

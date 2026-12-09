@@ -6,12 +6,14 @@
 The Plasma Deck is an unlockable deck that changes the way score is calculated in exchange for higher base Blind sizes. It is unlocked by winning a run with any deck on Blue Stake or higher.
 
 For example, a Level 1 flush (10,8,7,6,4), would normally be calculated as
+
 - 70 × 4 = 280
 
 However, with the Plasma deck, the total Chips and total Mult are averaged together (or balanced) before they get multiplied.
-- 70 + 4 = 74
-- 74 / 2 = 37
-- 37 × 37 = 1,369
+
+1. 70 + 4 = 74
+1. 74 / 2 = 37
+1. 37 × 37 = 1,369
 
 In fact, the hand score will almost always be higher after balancing (see Mathematical Proofs).
 

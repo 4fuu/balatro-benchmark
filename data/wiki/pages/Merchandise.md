@@ -7,6 +7,7 @@ The Balatro Playing Card Deck, designed by Tony Kuchar, is a physical playing ca
 ## Balatro: Special Edition
 
 When Balatro was released as a physical edition on the Nintendo Switch, PlayStation 5 and Xbox One/Series X, the game disc or cartridge came with ten Balatro cards. These were the same for each system, and included:
+
 - Five Aces of Spades in Wild, Bonus, Mult, Steel and Gold editions
 - Five Jokers: Joker, Ice Cream, Hack, Abstract Joker and Throwback
 

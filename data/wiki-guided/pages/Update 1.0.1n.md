@@ -7,6 +7,7 @@ It has an associated trailer available on YouTube.
 ## Main changes
 
 Added even more customisation options, allowing you to replace the face cards in your deck with:
+
 - Spades: adds characters from Shovel Knight and Don't Starve
 - Hearts: adds characters from Cult of the Lamb and Divinity: Original Sin 2
 - Clubs: adds characters from Potion Craft and Warframe

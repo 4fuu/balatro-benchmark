@@ -15,7 +15,9 @@ Foil adds +$2 to the buy price of jokers and playing cards.
   - The chance to get a Foil can be increased with Hone & Glow Up by 2X and 4X respectively.
 - Ankh is able to duplicate Foil Jokers.
 - Invisible Joker can copy a Foil Joker, and the copy will keep the edition.
+
 - The Wheel of Fortune has a 50% chance of applying Foil to a random Joker if it activates.
+
 - Foil Tag applies Foil to the next base edition joker in the shop and makes it free.
 
 ### Playing Cards

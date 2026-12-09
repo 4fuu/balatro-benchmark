@@ -10,6 +10,7 @@ Negative adds +$5 to the buy price of jokers and consumables.
 ## Acquisition
 
 There are a few ways of acquiring a Joker with a Negative edition:
+
 - Jokers in the shop can naturally appear with the Negative edition, with a 0.3% chance of this happening.
 - Ectoplasm applies the Negative edition to a random Joker in the player's Joker slots at the cost of -1 hand size.
 - Negative Tag guarantees that the next Joker (without any other edition) in the shop has the Negative edition.

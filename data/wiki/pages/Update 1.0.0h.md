@@ -44,6 +44,7 @@ Update 1.0.0h was the very first public live version of Balatro. It was released
 In the full game, all additional language options will still be included and labeled as BETA.
 
 The languages in Beta are:
+
 - French
 - Dutch
 - German

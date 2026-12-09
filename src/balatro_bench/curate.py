@@ -229,6 +229,29 @@ CHALLENGE_DECKS = frozenset(
 
 SENTINEL = "\ufffd"
 
+#: A generated table that is omitted from the snapshot.  The sentence that
+#: introduced it has nothing left to introduce, so it is removed too.
+GENERATED_MARKER = "\x00G\x00"
+
+#: A sentence that announces a list or table but does not state anything.
+_LEAD_IN_RE = re.compile(
+    r"(?::|\b(?:such as|including|for example|e\.g\.|i\.e\.|the following|"
+    r"as follows|namely))$",
+    re.IGNORECASE,
+)
+
+#: Text that stands in for a section the wiki has not written yet.
+_PLACEHOLDER_RE = re.compile(
+    r"^(?:wip|tbd|tba|to be (?:added|determined|written|confirmed)|"
+    r"coming soon|under construction|work in progress)\.?$",
+    re.IGNORECASE,
+)
+
+#: A reference to a list the curation removed.
+_BROKEN_REFERENCE_RE = re.compile(
+    r"\b(?:not|isn't|aren't) listed (?:above|below)\b", re.IGNORECASE
+)
+
 _HEADING_RE = re.compile(r"^(={2,6})\s*(.+?)\s*\1\s*$", re.MULTILINE)
 _TABLE_RE = re.compile(r"(?ms)^[ \t]*\{\|.*?^[ \t]*\|\}[ \t]*$")
 
@@ -357,7 +380,9 @@ def _render_guide(wikitext: str, title: str) -> str:
 
     Recipe and worked-example sections go entirely; elsewhere keep headings and
     prose lines verbatim (inline links flattened), without the sentence-level
-    guidance trimming used for factual pages.
+    guidance trimming used for factual pages.  The tables on these pages are
+    card-by-card effect lists, so they are dropped with the lines that
+    introduced them.
     """
     recipe_sections = set(GUIDANCE_SECTIONS) | {
         "worked example",
@@ -367,7 +392,7 @@ def _render_guide(wikitext: str, title: str) -> str:
     }
     blocks: list[str] = []
     dropped_at: int | None = None
-    for section in _split_sections(wikitext):
+    for section in _split_sections(_drop_guide_tables(wikitext)):
         if section.level == 0:
             dropped_at = None
             heading, body = "", section.body
@@ -381,18 +406,182 @@ def _render_guide(wikitext: str, title: str) -> str:
                 dropped_at = section.level
                 continue
             body = section.body
-        lines = [
-            _render_inline(line, title).strip()
-            for line in body.splitlines()
-            if line.strip() and not line.strip().startswith(("{|", "|}", "!"))
-        ]
-        lines = [line for line in lines if line]
-        if not lines:
+        body = _render_guide_body(body, title)
+        if not body:
             continue
         if heading:
-            blocks.append(f"{'#' * (section.level + 1)} {heading}")
-        blocks.append("\n".join(lines))
+            blocks.append(f"{'#' * section.level} {heading}")
+        blocks.extend(body)
+    # Pruning a lead-in can empty a section, and emptying a section can leave
+    # the lead-in above it dangling, so the two passes alternate until stable.
+    for _ in range(2):
+        blocks = _prune_dangling_leads(blocks)
+        blocks = _normalise_guide_levels(blocks)
+        blocks = _drop_empty_sections(blocks)
     return "\n\n".join(blocks)
+
+
+def _normalise_guide_levels(blocks: list[str]) -> list[str]:
+    """Renumber headings so the shallowest section is ``##`` and steps are 1."""
+    levels = sorted(
+        {
+            len(block) - len(block.lstrip("#"))
+            for block in blocks
+            if block.startswith("#")
+        }
+    )
+    if not levels:
+        return blocks
+    mapping = {level: 2 + index for index, level in enumerate(levels)}
+    output: list[str] = []
+    for block in blocks:
+        if not block.startswith("#"):
+            output.append(block)
+            continue
+        level = len(block) - len(block.lstrip("#"))
+        output.append(f"{'#' * mapping[level]} {block.lstrip('#').strip()}")
+    return output
+
+
+def _prune_dangling_leads(blocks: list[str]) -> list[str]:
+    """Drop a lead-in whose list, table or subsection was removed.
+
+    Deleting recipe lines leaves "for example:" or "these Jokers can also
+    help:" with nothing after them.  A lead-in survives only when what it
+    introduces is still on the page.
+    """
+    parsed: list[tuple[str, int, list[str]]] = []
+    for block in blocks:
+        if block.startswith("#"):
+            level = len(block) - len(block.lstrip("#"))
+            parsed.append(("heading", level, [block]))
+        elif re.match(r"^(?: {2})*(?:- |1\. )", block):
+            parsed.append(("list", 0, block.splitlines()))
+        elif block.startswith("|"):
+            parsed.append(("table", 0, block.splitlines()))
+        else:
+            parsed.append(("para", 0, block.splitlines()))
+
+    output: list[str] = []
+    level = 1
+    for index, (kind, block_level, lines) in enumerate(parsed):
+        if kind == "heading":
+            level = block_level
+            output.append("\n".join(lines))
+            continue
+        following = parsed[index + 1] if index + 1 < len(parsed) else None
+        if kind == "para":
+            if _LEAD_IN_RE.search(lines[-1].strip()):
+                introduces = following is not None and (
+                    following[0] in {"list", "table"}
+                    or (following[0] == "heading" and following[1] > level)
+                )
+                if not introduces:
+                    continue
+            output.append("\n".join(lines))
+            continue
+        if kind == "list":
+            # Nesting is judged by indent order among the lines that survive,
+            # so a parent whose children are all removed still ends its list.
+            depths = [len(line) - len(line.lstrip(" ")) for line in lines]
+            items: list[tuple[int, str, str]] = []
+            for position, line in enumerate(lines):
+                depth = depths[position]
+                marker, _, body = line.lstrip(" ").partition(" ")
+                body = body.strip()
+                if _LEAD_IN_RE.search(body):
+                    deeper = any(later > depth for later in depths[position + 1 :])
+                    if not deeper:
+                        continue
+                items.append((depth, marker, body))
+            if items:
+                output.append(_format_list_block(items))
+            continue
+        output.append("\n".join(lines))
+    return output
+
+
+def _drop_guide_tables(wikitext: str) -> str:
+    """Drop wiki tables, leaving a marker so their lead-in can go too."""
+    return _TABLE_RE.sub(lambda match: f"\n\n{GENERATED_MARKER}\n\n", wikitext)
+
+
+def _render_guide_body(wikitext: str, title: str) -> list[str]:
+    """Render one guide section body as a list of Markdown blocks."""
+    lines: list[str] = []
+    paragraph: list[str] = []
+    items: list[tuple[int, str, str]] = []
+
+    def flush() -> None:
+        if paragraph:
+            joined = re.sub(r"\s+", " ", " ".join(paragraph)).strip()
+            paragraph.clear()
+            if joined and not _PLACEHOLDER_RE.match(joined):
+                lines.append(joined)
+        if items:
+            lines.append(_format_list_block(items))
+            items.clear()
+
+    for raw_line in wikitext.splitlines():
+        line = raw_line.strip()
+        if not line:
+            flush()
+            continue
+        if GENERATED_MARKER in line:
+            flush()
+            lines.append(GENERATED_MARKER)
+            continue
+        if line.startswith(("{|", "|}", "|", "!")):
+            continue
+        if re.fullmatch(r"[-_]{3,}", line) or line in {"__TOC__", "__NOTOC__"}:
+            flush()
+            continue
+        list_match = re.match(r"^([*#:;]+)\s*(.*)$", line)
+        if list_match:
+            if paragraph:
+                flush()
+            depth = min(len(list_match.group(1)), 4)
+            content = _render_inline(list_match.group(2), title).strip()
+            if not content:
+                continue
+            marker = "1." if list_match.group(1)[-1] == "#" else "-"
+            items.append((depth - 1, marker, content))
+            continue
+        if items:
+            flush()
+        # One wiki line is one paragraph: joining it with the next line would
+        # fuse a lead-in sentence with the paragraph that follows its list.
+        flush()
+        paragraph.append(_render_inline(line, title))
+    flush()
+
+    rendered = _drop_marked_leads(lines)
+    return [block for block in rendered if block.strip()]
+
+
+def _drop_empty_sections(blocks: list[str]) -> list[str]:
+    """Drop a heading that has no text of its own and no subsection under it."""
+    heading_at: list[int] = [
+        index for index, block in enumerate(blocks) if block.startswith("#")
+    ]
+    if not heading_at:
+        return blocks
+    kept = list(blocks)
+    for position, start in enumerate(heading_at):
+        end = heading_at[position + 1] if position + 1 < len(heading_at) else len(kept)
+        level = len(kept[start]) - len(kept[start].lstrip("#"))
+        own_text = any(
+            not kept[index].startswith("#") for index in range(start + 1, end)
+        )
+        own_sections = any(
+            kept[index].startswith("#")
+            and len(kept[index]) - len(kept[index].lstrip("#")) > level
+            for index in range(start + 1, end)
+        )
+        if own_text or own_sections:
+            continue
+        kept[start] = ""
+    return [block for block in kept if block]
 
 
 def _drop_card_recipes(wikitext: str, specific_titles: frozenset[str]) -> str:
@@ -405,7 +594,7 @@ def _drop_card_recipes(wikitext: str, specific_titles: frozenset[str]) -> str:
     kept = []
     specific_link = re.compile(r"\[\[([^\]|#]+)")
     recipe_template = re.compile(
-        r"\{\{(?:[JjCcTtSsPpVvDbB]|Joker|Tarot|Spectral|Planet|Consumable|Voucher|Deck|Tag|Blind|Edition)\|"
+        r"\{\{(?:[JjCcTtSsPpVvDdBb]|Joker|Tarot|Spectral|Planet|Consumable|Voucher|Deck|Tag|Blind|Edition)\|"
     )
     for line in wikitext.splitlines():
         if recipe_template.search(line):
@@ -609,9 +798,10 @@ def _render_article(wikitext: str, title: str) -> str:
             body = section.body
 
         rendered_sections.append(
-            (section.level, heading, _render_body(body, title))
+            (section.level, heading, _drop_broken_references(_render_body(body, title)))
         )
 
+    rendered_sections = _drop_dangling_tails(rendered_sections)
     keep = [bool(text) for _, _, text in rendered_sections]
     for index, (level, heading, text) in enumerate(rendered_sections):
         if text or not heading:
@@ -680,22 +870,170 @@ def _render_body(wikitext: str, title: str) -> str:
         return f"\n\n\x00T{len(tables) - 1}\x00\n\n"
 
     wikitext = _TABLE_RE.sub(table_repl, wikitext)
+    wikitext = _mark_generated_tables(wikitext)
     text = _render_inline(wikitext, title)
     blocks = _render_text_blocks(text)
+    blocks = _drop_marked_leads(blocks)
     for index, table in enumerate(tables):
         marker = f"\x00T{index}\x00"
         rendered = table.strip()
         blocks = [block.replace(marker, rendered) if marker in block else block for block in blocks]
     joined = "\n\n".join(block.strip("\n") for block in blocks if block.strip())
-    return re.sub(r"\n\n(?=(?:  )?- )", "\n", joined)
+    return joined
+
+
+def _mark_generated_tables(wikitext: str) -> str:
+    """Replace omitted generated tables with a marker for their lead-in."""
+    output: list[str] = []
+    index = 0
+    for start, end in _top_level_template_spans(wikitext):
+        name = _template_name(wikitext[start + 2 : end - 2])
+        generated = name in DROP_TABLE_TEMPLATES and name not in TABLE_PAGE_INDEX
+        if name.startswith("#dpl"):
+            generated = True
+        if not generated:
+            continue
+        output.append(wikitext[index:start])
+        output.append(GENERATED_MARKER)
+        index = end
+    output.append(wikitext[index:])
+    return "".join(output)
+
+
+def _drop_dangling_tails(entries: list[tuple[int, str, str]]) -> list[tuple[int, str, str]]:
+    """Strip a trailing lead-in from a section that ends without its list.
+
+    A sentence such as "There are 8 types of enhanced cards:" only means
+    something while the list it introduces is on the page.  When curation
+    removed that list and nothing else follows in the section, the sentence
+    goes too.  A lead-in that still has a list, a table or a subsection after
+    it is left alone.
+    """
+    result = list(entries)
+    for index, (level, heading, text) in enumerate(result):
+        if not text:
+            continue
+        following = result[index + 1] if index + 1 < len(result) else None
+        if following is None:
+            ends_section = True
+        elif not following[1]:
+            ends_section = False
+        else:
+            ends_section = level > 0 and following[0] <= level
+        if not ends_section:
+            continue
+        stripped = _strip_last_lead_in(text)
+        if stripped != text:
+            result[index] = (level, heading, stripped)
+    return result
+
+
+def _drop_marked_leads(blocks: list[str]) -> list[str]:
+    """Remove the sentence that introduced a generated table that is gone."""
+    output: list[str] = []
+    for block in blocks:
+        if GENERATED_MARKER not in block:
+            output.append(block)
+            continue
+        head, _, tail = block.partition(GENERATED_MARKER)
+        remainder = f"{head} {tail}".replace(GENERATED_MARKER, " ").strip()
+        if remainder:
+            remainder = _strip_last_lead_in(re.sub(r"\s+", " ", remainder))
+            if remainder:
+                output.append(remainder)
+            continue
+        if output:
+            stripped = _strip_last_lead_in(output[-1])
+            if stripped:
+                output[-1] = stripped
+            else:
+                output.pop()
+    return output
+
+
+def _strip_last_lead_in(block: str) -> str:
+    """Drop a trailing sentence that only announced a list or table."""
+    lines = block.splitlines()
+    if not lines:
+        return ""
+    if re.match(r"^(?: {2})*(?:- |1\. )", lines[-1]):
+        item = re.sub(r"^(?: {2})*(?:- |1\. )", "", lines[-1]).strip()
+        if _LEAD_IN_RE.search(item):
+            return "\n".join(lines[:-1]).strip()
+        return block
+    sentences = split_sentences(" ".join(line.strip() for line in lines))
+    if not sentences or not _LEAD_IN_RE.search(sentences[-1].strip()):
+        return block
+    return " ".join(sentences[:-1]).strip()
+
+
+def _drop_broken_references(text: str) -> str:
+    """Drop a sentence that points at a list the curation removed.
+
+    "All Tags not listed above can appear in any Ante" is true on the wiki,
+    where the list is generated by a template.  The list does not survive
+    curation, so the sentence now says something the page cannot show.
+    """
+    if not text:
+        return text
+    kept: list[str] = []
+    for block in text.split("\n\n"):
+        if block.startswith(("#", "|")):
+            kept.append(block)
+            continue
+        lines = block.splitlines()
+        if lines and re.match(r"^(?: {2})*(?:- |1\. )", lines[0]):
+            lines = [
+                line
+                for line in lines
+                if not _BROKEN_REFERENCE_RE.search(line)
+            ]
+            kept.append("\n".join(lines))
+            continue
+        sentences = [
+            sentence
+            for sentence in split_sentences(" ".join(lines))
+            if not _BROKEN_REFERENCE_RE.search(sentence)
+        ]
+        if sentences:
+            kept.append(" ".join(sentences))
+    return "\n\n".join(part for part in kept if part.strip())
+
+
+def _format_list_block(items: list[tuple[int, str, str]]) -> str:
+    return "\n".join(_format_list_items(items))
+
+
+def _format_list_items(items: list[tuple[int, str, str]]) -> list[str]:
+    """Render (raw depth, marker, text) items as one nested Markdown list.
+
+    Depth is normalised through a stack of the raw depths still open, so the
+    list starts at the top level, a level only ever deepens by one step, and a
+    parent whose children were filtered out no longer leaves an orphan indent.
+    """
+    stack: list[tuple[int, int, int]] = []
+    lines: list[str] = []
+    for raw_depth, marker, text in items:
+        if not text:
+            continue
+        while stack and raw_depth < stack[-1][0]:
+            stack.pop()
+        if not stack or raw_depth > stack[-1][0]:
+            indent = stack[-1][1] + stack[-1][2] if stack else 0
+            stack.append((raw_depth, indent, 0))
+        indent = stack[-1][1]
+        stack[-1] = (stack[-1][0], indent, 3 if marker == "1." else 2)
+        lines.append(" " * indent + f"{marker} {text}")
+    return lines
 
 
 def _render_text_blocks(text: str) -> list[str]:
     lines = text.split("\n")
     output: list[str] = []
     paragraph: list[str] = []
+    items: list[tuple[int, str, str]] = []
 
-    def flush() -> None:
+    def flush_paragraph() -> None:
         if not paragraph:
             return
         joined = re.sub(r"\s+", " ", " ".join(paragraph)).strip()
@@ -704,12 +1042,28 @@ def _render_text_blocks(text: str) -> list[str]:
         if filtered:
             output.append(filtered)
 
+    def flush_list() -> None:
+        if not items:
+            return
+        output.append(_format_list_block(items))
+        items.clear()
+
+    def flush() -> None:
+        # A paragraph and the list after it are separate blocks, so Markdown
+        # keeps the list as a list instead of folding it into the paragraph.
+        flush_paragraph()
+        flush_list()
+
     for raw_line in lines:
         line = raw_line.strip()
         if not line:
             flush()
             continue
         if line.startswith("\x00T") and line.endswith("\x00"):
+            flush()
+            output.append(line)
+            continue
+        if GENERATED_MARKER in line:
             flush()
             output.append(line)
             continue
@@ -721,15 +1075,17 @@ def _render_text_blocks(text: str) -> list[str]:
             continue
         list_match = re.match(r"^([*#:;]+)\s*(.*)$", line)
         if list_match:
-            flush()
+            flush_paragraph()
             depth = min(len(list_match.group(1)), 4)
             content = list_match.group(2).strip()
             if not content:
                 continue
             filtered = _filter_paragraph(content)
             if filtered:
-                output.append("  " * (depth - 1) + "- " + filtered)
+                marker = "1." if list_match.group(1)[-1] == "#" else "-"
+                items.append((depth - 1, marker, filtered))
             continue
+        flush_list()
         paragraph.append(line)
     flush()
     return output
@@ -1243,6 +1599,14 @@ def _render_wikilinks(text: str, title: str) -> str:
             break
         output.append(text[index:start])
         inner = text[start + 2 : end - 2]
+        target = _split_top(inner, "|")[0].strip().lstrip(":")
+        if (
+            target.split(":", 1)[0].strip().casefold() in {"file", "image", "media"}
+            and text[end : end + 1] == "]"
+        ):
+            # A caption with an external link ends the wikitext with "]]]".
+            # The image is dropped, so its stray closing bracket goes too.
+            end += 1
         output.append(_render_wikilink(inner, title))
         index = end
     return "".join(output)
@@ -1325,6 +1689,13 @@ def _strip_references(text: str) -> str:
     text = re.sub(r"<ref[^>]*/>", "", text, flags=re.IGNORECASE)
     text = re.sub(
         r"<gallery[^>]*>.*?</gallery>", "", text, flags=re.DOTALL | re.IGNORECASE
+    )
+    # Extension tags whose body is wiki query parameters or raw HTML, not prose.
+    text = re.sub(
+        r"<dpl\b[^>]*>.*?</dpl\s*>", "", text, flags=re.DOTALL | re.IGNORECASE
+    )
+    text = re.sub(
+        r"<table\b[^>]*>.*?</table\s*>", "", text, flags=re.DOTALL | re.IGNORECASE
     )
     return text
 

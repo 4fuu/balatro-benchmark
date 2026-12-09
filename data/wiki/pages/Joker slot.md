@@ -36,6 +36,7 @@ If a Joker Debuffed by Crimson Heart becomes Negative and then sold after it's n
 When the player has more Jokers than slots available, (e.g. 6/5), Negative Jokers cannot be bought without selling an owned Joker.
 
 There are 2 ways to bypass the Joker slot limit:
+
 - Selling a Negative Invisible Joker when it is active while having the maximum amount of Jokers.
 - Riff-Raff can spawn one Joker too many if Ceremonial Dagger destroys a Negative Joker when the slots are full.
 

@@ -1,6 +1,7 @@
 # Consumable slot
 
 Consumable slot is a gameplay mechanic in Balatro which, by default, can hold up to 2 consumables at once. Consumables that can be held include:
+
 - Tarot cards
 - Planet cards
 - Spectral cards

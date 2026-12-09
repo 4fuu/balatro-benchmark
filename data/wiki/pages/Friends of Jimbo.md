@@ -15,12 +15,14 @@ Face cards in the Spades suit can be replaced with characters from The Witcher 3
 ### The Witcher III: Wild Hunt
 
 This is listed in the in-game options as "The Continent" in non-desktop versions of the game.
+
 - The Jack is Dandelion the bard, world famous bard and secondary protagonist in the series.
 - The King is Geralt of Rivia, the main character of the series.
 
 ### Cyberpunk 2077
 
 This is listed in the in-game options as "Night City" in non-desktop versions of the game.
+
 - The Queen is Rogue Amendiares, the owner of the Afterlife bar.
 - The King is Johnny Silverhand, the game's deuteragonist and a legendary figure in Night City's history.
 
@@ -33,6 +35,7 @@ This is listed in the in-game options as "Night City" in non-desktop versions of
 ### Don't Starve
 
 This is listed in the in-game options as "Nightmare Throne" in non-desktop versions of the game.
+
 - The Jack is Wilson, the first available playable character.
 - The Queen is Charlie, the one who kills players if they stay in the dark.
 - The King is Maxwell, the antagonist of the base game.
@@ -40,6 +43,7 @@ This is listed in the in-game options as "Nightmare Throne" in non-desktop versi
 ### Assassin's Creed
 
 This is listed in the in-game options as "Ezio and Friends" in non-desktop versions of the game.
+
 - The Jack is Sir Jacob Frye, an assassin during Britain's Victorian era and one of the protagonists of Assassin's Creed: Syndicate.
 - The Queen is Fujibayashi Naoe, an assassin during Japan's Sengoku era and the protagonist of Assassin's Creed: Shadows.
 - The King is Ezio Auditore da Firenze, an assassin during the Italian Renaissance and the protagonist of Assassin's Creed 2, Brotherhood and Revelations; collectively known as the Ezio Trilogy.
@@ -47,6 +51,7 @@ This is listed in the in-game options as "Ezio and Friends" in non-desktop versi
 ### Slay the Princess
 
 This is listed in the in-game options as "A Path in the Woods" in non-desktop versions of the game.
+
 - The Jack is The Narrator, embodied as an image on a shattered mirror.
 - The Queen is the Princess, potential world-ender.
 - The King is The Player, the Hero of the story.
@@ -62,6 +67,7 @@ This is listed in the in-game options as "A Path in the Woods" in non-desktop ve
 ### The Binding of Isaac
 
 This is listed in the in-game options as "Bible Thump" in non-desktop versions of the game.
+
 - The Jack is Guppy, Isaac's deceased pet cat, whose body parts are collectible items in the game, with his head, collar, paw, body, and tail being featured on the card.
 - The Queen is Isaac's mom, the primary antagonist of the game, who commonly appears in game as a dismembered leg stomping on the map.
 - The King is Isaac, the main character of the series, holding his signature item, The D6.
@@ -69,12 +75,14 @@ This is listed in the in-game options as "Bible Thump" in non-desktop versions o
 ### Cult of the Lamb
 
 This is listed in the in-game options as "Lambs in a Cult" in non-desktop versions of the game.
+
 - The Queen is the Goat, the deuteragonist (and mirror image) of the Lamb holding the Traitor's Razor.
 - The King is the Lamb, the main protagonist of the game holding the Crusader's Blade.
 
 ### Divinity: Original Sin 2
 
 This is listed in the in-game options as "Rivellon Pack" in non-desktop versions of the game.
+
 - The Jack is Fane, an eternal scholar.
 - The Queen is Lohse, a human bard.
 - The King is the Red Prince, a red-skinned lizard prince.
@@ -98,6 +106,7 @@ Face cards in the Clubs suit can be replaced with characters from Vampire Surviv
 ### Vampire Survivors
 
 This is listed in the in-game options as "Survivors" in non-desktop versions of the game.
+
 - The Jack is Poe Ratcho, an elderly vampire slayer who wields garlic.
 - The Queen is Queen Sigma, a vampire slayer who wields the Victory Sword.
 - The King is Bisconte Draculó, a vampire lord who antagonizes the Belpaese family.
@@ -116,6 +125,7 @@ This is listed in the in-game options as "Survivors" in non-desktop versions of 
 ### Warframe
 
 This is listed in the in-game options as "Tenno Awakening" in non-desktop versions of the game.
+
 - The Jack is Volt, a warframe with focus on electricity.
 - The Queen is Mag, a warframe based around magnetism.
 - The King is Excalibur, a sword-themed warframe.
@@ -123,6 +133,7 @@ This is listed in the in-game options as "Tenno Awakening" in non-desktop versio
 ### Dead by Daylight
 
 This is listed in the in-game options as "The Fog" in non-desktop versions of the game.
+
 - The Jack is The Legion, a serial killer composed of four separate people who carry the same mask and hunting knife.
 - The Queen is Anna, also known as The Huntress, a serial killer raised in the wild who wields a giant axe.
 - The King is Evan MacMillan, also known as The Trapper, a serial killer known for targeting his prey with bear traps.
@@ -130,6 +141,7 @@ This is listed in the in-game options as "The Fog" in non-desktop versions of th
 ### Fallout
 
 This is listed in the in-game options as "Vault-Tec" for all versions of the game.
+
 - The Jack is a suit of T-60 power armor, an advanced model of power armor.
 - The Queen is a deathclaw, a ferocious government experiment.
 - The King is Vault Boy, the mascot of Vault-Tec.
@@ -153,6 +165,7 @@ Face cards in the Diamonds suit can be replaced with characters from Dave the Di
 ### Enter the Gungeon
 
 This is listed in the in-game options as "Bullet Kin" in non-desktop versions of the game.
+
 - The Jack is a Bullet Kin, one of the most common enemies.
 - The Queen is a Shotgun Kin enemy, probably the most basic red variant.
 - The King is a Sniper Shell enemy.
@@ -160,6 +173,7 @@ This is listed in the in-game options as "Bullet Kin" in non-desktop versions of
 ### 1000xRESIST
 
 This is listed in the in-game options as "Hekki Grace" in non-desktop versions of the game.
+
 - The Jack is Watcher, the protagonist.
 - The Queen is Iris, the ALLMOTHER.
 - The King is Principal, the administrative sister.
@@ -173,6 +187,7 @@ This is listed in the in-game options as "Hekki Grace" in non-desktop versions o
 ### Rust
 
 This is listed in the in-game options as "Facepunch Survivors" in non-desktop versions of the game.
+
 - The Jack is the main player character, nearly naked, at the beginning of a game.
 - The Queen is a player character equipped with a Bone Helmet and Armor and a Salvaged Sword.
 - The King is a player character equipped with a Hazmat Suit and an Assault Rifle.

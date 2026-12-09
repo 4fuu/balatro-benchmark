@@ -7,6 +7,7 @@ It has an associated trailer available on YouTube.
 ## Main changes
 
 Added more customisation options, allowing you to replace the face cards in your deck with:
+
 - Spades: adds characters from Cyberpunk 2077
 - Hearts: adds characters from The Binding of Isaac
 - Clubs: adds characters from Slay the Spire

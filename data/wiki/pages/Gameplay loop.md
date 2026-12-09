@@ -1,6 +1,7 @@
 # Gameplay loop
 
 Balatro has a repeating gameplay loop, in which each run has multiple rounds of boss blinds that have to be defeated by achieving a certain score through playing various poker hands.
+
 - Information below is based on the latest version of Balatro (1.0.1o-FULL) unless otherwise stated.
 
 ## Pre-run
@@ -32,6 +33,7 @@ During gameplay, various parts of the game will be unlocked through special cond
 ### Run Info
 
 During a run, the player can click on the red "Run Info" button to view some specific information about their current run. This interface has three (four when playing Red Stake or above) tabs:
+
 - Specific secret poker hands will appear in this list once they are played during the run.
 - Blinds: It indicates the list of blinds in the current ante in a similar fashion to the blind selection menu, with the blind name, looks, effect (if it is a boss blind), stake, score requirement, reward in money, and skip reward (if it is not a boss blind), all being listed. Each blind also has a listed status:
   - Current: It is the current blind that the player has to face.

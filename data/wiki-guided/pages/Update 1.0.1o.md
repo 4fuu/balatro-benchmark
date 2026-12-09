@@ -7,6 +7,7 @@ It has an associated trailer available on YouTube.
 ## Main changes
 
 Added even more customisation options, allowing you to replace the face cards in your deck with:
+
 - Spades: adds characters from Assassin's Creed and Slay the Princess
 - Hearts: adds characters from Bugsnax and Critical Role
 - Clubs: adds characters from Dead by Daylight and Fallout

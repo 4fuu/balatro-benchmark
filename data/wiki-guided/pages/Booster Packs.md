@@ -1,6 +1,7 @@
 # Booster Packs
 
 Two new Booster Packs are always offered in each Shop, often but not always of two different types. Booster Packs do not refresh when rerolling the Shop. They come in five categories:
+
 - Arcana Packs, containing Tarot cards for immediate use.
 - Celestial Packs, containing Planet cards for immediate use.
 - Standard Packs, containing Playing cards (often with Enhancements, Seals and/or Editions) that are added into your deck.

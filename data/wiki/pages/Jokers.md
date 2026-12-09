@@ -13,6 +13,7 @@ After winning a run by beating the Boss blind of ante 8, the Jokers the player h
 ## Modifiers
 
 All Jokers start at the Base Edition, which can then be enhanced with one of the four different editions, resulting in higher shop costs but adding an additional effect listed below:
+
 - Base (standard card)
 - Foil (+50 Chips)
 - Holographic (+10 Mult)
@@ -52,5 +53,3 @@ The Balatro Wiki sorts Jokers into seven types, depending on their function. In 
 | --- | --- | --- | --- |
 | +c Chips Jokers | +m Additive Mult Jokers | Xm Multiplicative Mult Jokers | ++ Chips & Additive Mult Jokers |
 | !! Effect Jokers | ... Retrigger Jokers | +$ Economy Jokers |  |
-
-allowcachedresults = true category = Jokers by number notcategory = Unknown Jokers namespace = titleregexp = ^[:alpha:]+$ uses = Template:Joker info include = {Joker info}:number:image:effect:buyprice:rarity:unlock:type:activation table = class="wikitable sortable" style="text-align:center",-, Nr, Joker, Effect, data-sort-type="currency"|Cost, Rarity, Unlock Requirement, Type, Act tablerow = %%, %TITLE%, \n%%, , data-sort-value=""| %%, \n, , data-sort-value=""| tablesortcol = 1

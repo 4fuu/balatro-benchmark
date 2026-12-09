@@ -18,31 +18,15 @@ Debuffed cards and Jokers have all modifier effects disabled except for Negative
 
 The "Pinned" effect, which cannot be acquired in a normal run, is documented on the On a Knife's Edge page.
 
-## Enhancements
-
-There are 8 types of enhanced cards:
-
-## Seals
-
-There are 4 types of seals:
-
-## Editions
-
-There are 5 types of editions:
-
 ## Stickers
 
 Balatro has 11 Stickers that can be applied to Jokers or Decks. They are separated into two categories: in-run Stickers, which have a direct effect on the Joker during the run, and Stake Stickers, which are cosmetic and indicate previous wins with this Joker or Deck.
-
-There are 3 types of in-run Stickers:
 
 All Jokers are compatible with the Rental Sticker.
 
 There are 8 different stake Stickers. As they are fully cosmetic and do not directly impact gameplay during a run, they are not listed here.
 
 ## Pricing
-
-Some of the modifiers (such as Editions) can influence the buy cost and sell value of a card:
 
 Similarly, the rental Sticker sets the price of the card it is on to $1.
 

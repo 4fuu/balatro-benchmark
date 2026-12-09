@@ -3,22 +3,26 @@
 The Shop is the location where Jokers, Consumables, and Vouchers can be acquired by spending money. The Shop is only accessible after defeating a Small Blind, Big Blind, or Boss Blind.
 
 By default, the shop sells:
+
 - 2 random Booster Packs (except for the first visit to any Shop in a run, where one normal Buffoon Pack is guaranteed)
 - 1 Voucher
 
 ## Weights
 
 Weights determine how likely a card is to appear in the given set. The higher the weight, the more it appears. The random cards sold are drawn with the default weights:
+
 - Joker: 20
 - Tarot: 4
 - Planet: 4
 
 This can be rewritten to the approximate chances of each card appearing as following (note that these are rounded):
+
 - Joker: 71.4%
 - Tarot: 14.3%
 - Planet: 14.3%
 
 In addition, when a Joker is generated, the different rarities have specific weights as well. The default values for these are:
+
 - Common: 70%
 - Uncommon: 25%
 - Rare: 5%
@@ -71,6 +75,7 @@ Jokers can have Editions, which raises their price in the shop and their sell va
 ### Discounts
 
 After purchasing the Clearance Sale and Liquidation Vouchers, a 25% or 50% discount is applied to the buy cost of all items in the shop. This also indirectly affects the sell value of all items.
+
 - Clearance Sale (25% off) effectively sets discount_percent = 0.75
 - Liquidation (50% off) effectively sets discount_percent = 0.5
 
@@ -85,16 +90,16 @@ After purchasing the Clearance Sale and Liquidation Vouchers, a 25% or 50% disco
 
 ### Calculating buy cost
 
-- Add up the item's:
-  - Base cost.
-  - Edition cost (if it has an Edition).
-- Multiply this total by the discount_percent from the discount vouchers.
-- Round half down (for example, 8.5 is rounded to 8).
-- If the buy price after rounding is $0 or lower, set it to $1.
+1. Add up the item's:
+   1. Base cost.
+   1. Edition cost (if it has an Edition).
+1. Multiply this total by the discount_percent from the discount vouchers.
+1. Round half down (for example, 8.5 is rounded to 8).
+1. If the buy price after rounding is $0 or lower, set it to $1.
 
 ### Calculating sell value
 
-- Recalculate the item's total buy cost (applying any vouchers bought in-between, any special case that changes the buy cost, etc.).
-- Divide the total buy cost by 2.
-- Floor the result of the division (for example, 3.75 is rounded to 3).
-- If the sell value after flooring is $0 or lower, set it to $1.
+1. Recalculate the item's total buy cost (applying any vouchers bought in-between, any special case that changes the buy cost, etc.).
+1. Divide the total buy cost by 2.
+1. Floor the result of the division (for example, 3.75 is rounded to 3).
+1. If the sell value after flooring is $0 or lower, set it to $1.

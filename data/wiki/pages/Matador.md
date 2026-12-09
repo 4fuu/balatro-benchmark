@@ -15,6 +15,7 @@ Matador is an Uncommon Economy Joker.
 As a general rule, any hand that contains a debuffed card, or will not score, will trigger Matador.
 
 Blinds that can trigger Matador:
+
 - Suit-debuffing Blinds:
   - The Window (Diamonds)
   - The Head (Hearts)

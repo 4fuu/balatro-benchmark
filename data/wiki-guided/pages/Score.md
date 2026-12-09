@@ -7,6 +7,9 @@ Failure to obtain enough score to beat the blind almost always results in an ins
 ## Achievements & Unlocks
 
 Some items/achievements in the game are unlocked with achieving certain scores:
+
 - 10K/Oops! All 6s - Score 10,000 Chips in a single hand.
+
 - 1,000K/The Idol - Score 1,000,000 Chips in a single hand.
+
 - 100,000K/Stuntman - Score 100,000,000 Chips in a single hand.

@@ -25,10 +25,6 @@ The most common way to earn money is by successfully defeating the Blinds in eac
 | Investment Tag | $25 for Boss Blinds Will be redeemed even if a blind was saved by Mr. Bones. |
 | Interest | $1 for every $5 held With a cap of $5 each round (any money over $25 won't generate interest), which can be enhanced by certain Jokers or Vouchers (See Interest). Green Deck, The Omelette and Mad World earn no interest. |
 
-### Special effects
-
-A wide variety of other effects can grant money directly:
-
 ## Spending Money
 
 Players can use money in these ways to meet their needs:
@@ -52,13 +48,10 @@ These effects will deduct money forcibly:
 | The Ox | Playing a (most played hand) sets money to $0 |
 | Lose $3 at end of round |  |
 
-## Money-related effects
-
-Most of the time, money does not directly affect any other game mechanics, except for the following effects:
-
 ## Achievements & Unlocks
 
 Some items/achievements in the game are unlocked with the use of money.
+
 - Satellite/Nest Egg is unlocked by having $400 in one run.
 - Overstock Plus is unlocked by spending $2500 at the shop.
 

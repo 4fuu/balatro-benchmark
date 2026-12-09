@@ -9,6 +9,7 @@ Some card-generators are unaffected by card blocking, such as Telescope and Blue
 ## Fallback
 
 If all types of a card are blocked, then the game falls back to a predetermined card of that type:
+
 - The fallback for Tarot cards is Strength
 - The fallback for Spectral cards is Incantation
 - The fallback for Planet cards is Pluto

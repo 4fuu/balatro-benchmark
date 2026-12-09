@@ -370,3 +370,225 @@ def test_guidance_mode_keeps_directions_and_drops_recipes() -> None:
     assert "Runner" not in guided
     assert "Baron" not in guided
     assert "passive income" in guided
+
+
+def test_lead_in_for_a_dropped_generated_table_goes_with_it() -> None:
+    raw = """There are 8 types of enhanced cards:
+{{Modifier Table|Enhancements|images=1}}
+
+== Seals ==
+Seals are applied to playing cards.
+"""
+    out = curate_page("Card modifiers", raw)
+
+    assert "8 types of enhanced cards" not in out
+    assert "Seals are applied to playing cards." in out
+
+
+def test_section_ending_in_a_lead_in_loses_only_that_sentence() -> None:
+    raw = """== Enhancements ==
+There are 8 types of enhanced cards:
+{{Modifier Table|Enhancements|images=1}}
+
+== Seals ==
+There are 4 types of seals:
+{{Modifier Table|Seals|images=1}}
+"""
+    out = curate_page("Card modifiers", raw)
+
+    assert "types of enhanced cards" not in out
+    assert "types of seals" not in out
+    assert "## Enhancements" not in out
+    assert "## Seals" not in out
+
+
+def test_lead_in_that_still_has_its_list_is_kept() -> None:
+    raw = """Booster Packs come in five categories:
+* Arcana Packs, containing Tarot cards.
+* Celestial Packs, containing Planet cards.
+"""
+    out = curate_page("Booster Packs", raw)
+
+    assert "come in five categories:" in out
+    assert "- Arcana Packs" in out
+
+
+def test_list_item_lead_in_without_children_is_dropped() -> None:
+    raw = """Chips can be increased using:
+* Modified cards:
+** Bonus cards — +30 Chips
+* Jokers:
+{{Joker Table|Chips Jokers}}
+"""
+    out = curate_page("Chips", raw)
+
+    assert "- Modified cards:" in out
+    assert "  - Bonus cards" in out
+    assert "Jokers:" not in out
+
+
+def test_surviving_list_items_are_reindented_after_a_dropped_parent() -> None:
+    raw = """Some Blinds are now banned on Challenge runs:
+** banned Crimson Heart on Jokerless
+** banned The Plant on Mad World
+"""
+    out = curate_page("Update", raw)
+
+    assert "- banned Crimson Heart on Jokerless" in out
+    assert "- banned The Plant on Mad World" in out
+    assert "  - banned" not in out
+
+
+def test_numbered_wiki_list_becomes_a_markdown_ordered_list() -> None:
+    raw = """== Calculating buy cost ==
+# Add up the item's:
+## Base cost.
+## Edition cost.
+# Multiply this total by the discount.
+"""
+    out = curate_page("The Shop", raw)
+
+    assert "1. Add up the item's:" in out
+    assert "   1. Base cost." in out
+    assert "1. Multiply this total by the discount." in out
+
+
+def test_a_paragraph_before_a_list_stays_separate_from_it() -> None:
+    raw = """By default, the shop sells:
+* 2 random Booster Packs
+* 1 Voucher
+"""
+    out = curate_page("The Shop", raw)
+
+    assert "By default, the shop sells:\n\n- 2 random Booster Packs" in out
+
+
+def test_broken_reference_to_a_removed_list_is_dropped() -> None:
+    raw = """== Tags ==
+All Tags not listed above can appear in any Ante.
+"""
+    out = curate_page("Spawn condition", raw)
+
+    assert "not listed above" not in out
+    assert "## Tags" not in out
+
+
+def test_dpl_and_html_table_markup_is_removed() -> None:
+    raw = """'''Jokers''' are the face of Balatro.
+
+<dpl>
+ allowcachedresults = true
+ category = Jokers by number
+</dpl>
+"""
+    out = curate_page("Jokers", raw)
+
+    assert "Jokers are the face of Balatro." in out
+    assert "allowcachedresults" not in out
+
+
+def test_image_caption_bracket_does_not_leak() -> None:
+    raw = """[[File:Set-up.png|none|thumb|780x780px|Captured from [https://example.com Calculator]]]
+This method requires a specific deck.
+"""
+    out = curate_page("Guide: Test", raw, guidance=True)
+
+    assert "]" not in out
+    assert "This method requires a specific deck." in out
+
+
+def test_guide_nested_list_becomes_nested_markdown() -> None:
+    wikitext = (
+        "== Early game ==\n"
+        "* Prepare your main scoring method:\n"
+        "** Focus on purchasing Planet cards.\n"
+        "*** Also buy Planet cards for fallback hands.\n"
+        "* Work on interest.\n"
+    )
+    out = curate_page("Guide: Test", wikitext, guidance=True)
+
+    assert "- Prepare your main scoring method:" in out
+    assert "  - Focus on purchasing Planet cards." in out
+    assert "    - Also buy Planet cards for fallback hands." in out
+    assert "- Work on interest." in out
+
+
+def test_guide_drops_a_lead_in_whose_list_was_removed() -> None:
+    wikitext = (
+        "== Mid Game ==\n"
+        "Scaling Jokers are the best choice, for example:\n"
+        "* {{J|Cavendish}}: X3 Mult\n"
+        "Always keep your money above {{Money|25}}.\n"
+    )
+    out = curate_page(
+        "Guide: Test", wikitext, guidance=True, card_titles=frozenset({"cavendish"})
+    )
+
+    assert "for example:" not in out
+    assert "Cavendish" not in out
+    assert "Always keep your money above $25." in out
+
+
+def test_guide_drops_a_placeholder_section() -> None:
+    wikitext = (
+        "== Mid Game ==\n"
+        "Keep your money above {{Money|25}}.\n"
+        "== Late Game (Ante 7-8) ==\n"
+        "WIP\n"
+    )
+    out = curate_page("Guide: Test", wikitext, guidance=True)
+
+    assert "WIP" not in out
+    assert "Late Game" not in out
+    assert "Keep your money above $25." in out
+
+
+def test_guide_headings_use_the_page_heading_level() -> None:
+    wikitext = (
+        "== Early game ==\n"
+        "Shape your deck's focus.\n"
+        "=== Skipping ===\n"
+        "Do not skip early blinds.\n"
+    )
+    out = curate_page("Guide: Test", wikitext, guidance=True)
+
+    assert "## Early game" in out
+    assert "### Skipping" in out
+    assert "#### Skipping" not in out
+
+
+def test_guide_drops_wiki_tables_and_their_lead_in() -> None:
+    wikitext = (
+        "== Card Addition ==\n"
+        "These are the effects that add cards:\n"
+        '{| class="wikitable"\n'
+        "|+Determined\n"
+        "!Name\n"
+        "!Effect\n"
+        "|-\n"
+        "|{{Spectral|Cryptid}}\n"
+        "|2 copies of the selected card\n"
+        "|}\n"
+        "== Card Removal ==\n"
+        "Glass cards have a 1 in 4 chance to be destroyed.\n"
+    )
+    out = curate_page("Guide: Test", wikitext, guidance=True)
+
+    assert "{|" not in out
+    assert "|-" not in out
+    assert "|+Determined" not in out
+    assert "Cryptid" not in out
+    assert "These are the effects that add cards:" not in out
+    assert "## Card Removal" in out
+    assert "Glass cards have a 1 in 4 chance to be destroyed." in out
+
+
+def test_guide_keeps_a_cross_reference_to_a_guide_page() -> None:
+    wikitext = (
+        "== Deck Manipulation ==\n"
+        "Tarot and Spectral cards modify your deck.\n"
+        "See [[Guide: Deck Manipulation]] for more information.\n"
+    )
+    out = curate_page("Guide: Scaling", wikitext, guidance=True)
+
+    assert "See Guide: Deck Manipulation for more information." in out

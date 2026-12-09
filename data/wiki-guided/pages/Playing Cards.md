@@ -7,12 +7,14 @@ The full contents of a deck (all of the currently available playing cards) can b
 ## Using playing cards
 
 When a playing card is used (and not discarded or remaining in the player's hand), there are mainly two states for playing cards:
+
 - Being played: a playing card that is used, but is not included in the overall score (except if Splash is used.) They are the extraneous cards that cannot be picked up through specific poker hands.
 - Being scored: a playing card that is used and is counted through the overall score, due to it being picked up by a specific Poker Hand. These cards are indicated by a small animation that elevates these cards before they get scored.
 
 ## Sorting
 
 There are two ways a hand is sorted:
+
 - By Rank: Being the default sorting of playing cards, a sort by ranking means that, from left to right, playing cards with the Ace rank would be in the leftmost position, then to their right, there would be face cards that would include Kings, Queens, and Jacks. After face cards, there would be number cards descending from 10 to 2.
   - Within cards of the same rank, there would be an internal sort by suit.
 - By Suit: a sort by suit means that playing cards with the Spades suit would be in the leftmost position, then ones with a Heart suit next to them, then Clubs, and then Diamonds in the rightmost position.
@@ -25,6 +27,7 @@ The following is a list of items (including decks) that modify playing cards or 
 ### Jokers
 
 The following Jokers can permanently manipulate the contents of a deck. Most of them only modify a small part of a deck for each time they are used.
+
 - Marble Joker: adds a Stone card to the deck each time a blind is selected.
 - DNA: adds a copy of a played card into the deck, as long as the first hand has a single card.
 - Sixth Sense: if first hand is a single played card with a rank of 6, it will be destroyed and have a Spectral card created.
@@ -39,6 +42,7 @@ The effects of some jokers, such as the Blue Joker, Hologram, Erosion, Glass Jok
 ### Decks
 
 There are a few decks that do not start as the standard 52-card deck. These decks include:
+
 - The Abandoned Deck: contains 40 playing cards at the start of the game, since it excludes the 12 face cards.
 - The Checkered Deck: contains 26 playing cards with the Spades suit and another 26 playing cards with the Hearts suit at the start of the game. It also does not start with any playing card with a Diamond or Club suit.
 - The Erratic Deck: the suits and ranks of this deck are randomized.
@@ -46,10 +50,12 @@ There are a few decks that do not start as the standard 52-card deck. These deck
 ### Challenge decks
 
 Furthermore, some of them may also have Jokers or other items that can manipulate the deck:
+
 - 15 Minute City has a single copy for each face card, but has Aces, 2s, and 3s excluded.
 - Mad World has only 32 cards, consisting only of cards between 2 and 9 (or, in other words, the player starts with no Aces, no face cards, and no cards with a rank of 10).
 - Medusa has the face cards replaced with Stone cards.
 - Double or Nothing adds a Red Seal on all playing cards, but permanently debuffs a playing card once it is scored.
+
 - Bram Poker has an Eternal Eternal (which gains X0.1 Mult at the cost of the removal of a scored playing card's enhancement).
 - Monolith has an Eternal, Negative Eternal, which adds one Stone card every time a blind is selected.
 
@@ -115,6 +121,7 @@ The contents of a deck can be modified with the addition of playing cards from S
 ## Settings
 
 When a new player starts Balatro, there are two default settings for playing cards:
+
 - All of the face cards are set to the default face cards;
 - High contrast mode is disabled.
 

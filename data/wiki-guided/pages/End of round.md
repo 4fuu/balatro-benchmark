@@ -5,8 +5,10 @@ When the player reaches the Cash Out screen, they are presented with the Blind r
 ## Decks
 
 There are currently only 2 regular Decks with end of round effects:
+
 - Green Deck earns the player $2 for each remaining Hand and $1 for each remaining Discard on Cash Out, at the cost of removing Interest.
 - Anaglyph Deck earns the player a Double Tag upon defeating a Boss Blind.
+
 - The Omelette does not earn reward money from Blinds, extra Hands or Interest.
 - Rich get Richer starts with Seed Money, Money Tree, and $100, thus earning $20 in Interest by default.
 - Mad World does not earn Money from extra Hands or Interest.
@@ -19,6 +21,7 @@ Several Jokers have end of round effects.
 ### Economy Jokers
 
 The following activate on Cash out:
+
 - Delayed Gratification earns the player $2 per discard, if no discards were used during the Blind.
 - Cloud 9 earns the player $1 per 9 in the Deck.
 - Rocket earns the player $1, which increases by $2 upon defeating a Boss Blind.
@@ -33,4 +36,5 @@ The following activate on Cash out:
 ## Tags
 
 Currently, only one Tag in the game has an end of round effect:
+
 - Investment Tag earns the player $25 upon defeating a Boss Blind.
