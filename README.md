@@ -17,6 +17,9 @@ The runner starts the MCP server as `python -m balatro_bench.server`.
 
 ## Run
 
+For a clean-start checklist (credentials, one reasoning effort for all models,
+parallel projects, workspace reuse, export) see [RUNNING.md](RUNNING.md).
+
 ```bash
 balatro-bench list-clients
 balatro-bench run --client scripted --seed BENCHMRK
@@ -100,6 +103,14 @@ configuration through untouched; each adapter decides what the path means. For
 pi it is a directory holding `models.json` (see `pi-config.example/`); the
 adapter copies it and adds the game's MCP entry itself. Without a config, pi
 runs in a convenience mode driven by `BALATRO_BENCH_PI_*` environment variables.
+
+The `dima` adapter runs the dimcode CLI (`dimcode-alpha`). Its model connection
+is dima's environment-driven development profile, so `BALATRO_BENCH_DIMA_MODEL`,
+`_BASE_URL`, `_API_FORMAT` and `_API_KEY` become `DIM_MODEL`, `DIM_BASE_URL`,
+`DIM_API_FORMAT` and `DIM_API_KEY`; the key never lands in a file or on a command
+line. The adapter imports the game's MCP entry with `dima mcp import` and enables
+it, because imported entries start disabled. Both pi and dima reach MCP tools
+through their codemode tool rather than a declared tool list.
 
 ### Adding a client
 

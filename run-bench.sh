@@ -183,6 +183,12 @@ if [ "$quick" = "1" ]; then
 fi
 
 echo "building the images (first run takes a few minutes)"
+# A series reuses its workspace on purpose (notes carry between nights); set
+# RESET_VOLUMES=1 to start from an empty table instead. Separate models must use
+# separate COMPOSE_PROJECT_NAME so their volumes never mix.
+if [ "${RESET_VOLUMES:-0}" = "1" ]; then
+  "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+fi
 "${compose[@]}" build --quiet
 
 # The briefing belongs in the agent's workspace before the client starts. The
@@ -195,14 +201,27 @@ briefing_flags="--workspace /run/agent --seed $SEED --deck $DECK --stake $STAKE"
 
 echo
 echo "running: client=$CLIENT seed=$SEED deck=$DECK stake=$STAKE"
-run_dir="runs/$(date -u +%Y%m%d-%H%M%S)Z-${CLIENT}-$(printf '%s' "$SEED" | tr -c 'A-Za-z0-9._-' '-')"
+run_dir="runs/$(date -u +%Y%m%d-%H%M%S)Z-${LABEL:-$CLIENT}-$(printf '%s' "$SEED" | tr -c 'A-Za-z0-9._-' '-')"
 mkdir -p "$run_dir/workspace"
 # The agent's exit code is the run's outcome, but the artifacts are worth
-# keeping even when it fails, so do not let pipefail abort the copy below.
-set +e
-"${compose[@]}" up --abort-on-container-exit --exit-code-from agent 2>&1 | tee "$run_dir/compose.log"
-status=${PIPESTATUS[0]}
-set -e
+# keeping even when it fails. podman's compose provider aborts on ANY container
+# exit on the socket, so parallel projects would kill each other; start detached
+# and wait on this project's agent only.
+"${compose[@]}" up -d 2>&1 | tee "$run_dir/compose.log"
+"${compose[@]}" logs -f --no-color >> "$run_dir/compose.log" 2>&1 &
+logs_pid=$!
+agent_id="$("${compose[@]}" ps -q -a agent)"
+status=1
+while :; do
+  state="$(docker inspect --format '{{.State.Status}}' "$agent_id" 2>/dev/null || echo gone)"
+  if [ "$state" != "running" ]; then
+    status="$(docker inspect --format '{{.State.ExitCode}}' "$agent_id" 2>/dev/null || echo 1)"
+    break
+  fi
+  sleep 5
+done
+kill "$logs_pid" 2>/dev/null || true
+wait "$logs_pid" 2>/dev/null || true
 
 # The run only exists in the volumes; copy it out so the host can export it.
 # The agent never mounts the result volume, so this stays off its reach.
@@ -216,6 +235,9 @@ if [ -n "$agent_id" ]; then
   docker cp "$agent_id:/run/agent/." "$run_dir/workspace/" \
     || echo "warning: could not copy the agent workspace" >&2
 fi
+# Stop this project's containers but keep its volumes: a series reuses the
+# workspace on purpose.
+"${compose[@]}" down --remove-orphans >/dev/null 2>&1 || true
 
 echo
 echo "result:"

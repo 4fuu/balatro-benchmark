@@ -286,6 +286,16 @@ The table is an MCP server named `balatro-bench`, attached to this session. Its
 tools begin with `balatro_`; its resources begin with `balatro://`. Reach it only
 through your MCP client: find the server's tools and call them.
 
+Your harness reaches this server through codemode, so the balatro tools are not
+in your built-in tool list. Write a codemode script and call them as
+`tools.mcp__balatro_bench__<tool>(args)`, for example
+`tools.mcp__balatro_bench__balatro_select_blind({{}})`. Discover and inspect them
+with `searchTools()`, `describeTool()`, or `describeNamespace("balatro-bench")`.
+Read the table with
+`tools.read_mcp_resource({{server: "balatro-bench", uri: "balatro://turn"}})`.
+Only the script's output reaches you, so return the state you need from each
+script instead of printing everything.
+
 - `balatro://turn` is the table. Read it before every move. It shows the phase,
   the blind you face, the chips you still need, and what you are allowed to do.
 - `balatro://hand`, `balatro://jokers`, `balatro://consumables`,
@@ -307,6 +317,9 @@ This directory is yours for the night. Write in it whenever it helps: what you
 tried and what it scored, which jokers you bought and whether they paid off,
 mistakes you made and would not make again, a plan for the next ante, a policy
 you want to follow. Trial and error is the point; record it.
+
+Self-written scripts are allowed: odds, play ranking, state tracking. Moves
+still go through MCP; only the house's record counts.
 
 Keep whatever you like here: notes, plans, scripts, a policy. If you are invited
 back, this is what you will still have with you, so anything worth remembering
