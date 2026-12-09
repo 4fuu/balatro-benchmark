@@ -187,6 +187,13 @@ snapshot from the current wiki. The snapshot is committed, so a checkout and
 the game image both carry it without network access; see `NOTICE.md` for
 attribution and licensing.
 
+A second snapshot variant keeps gameplay-level guidance: `tools/fetch_wiki.py
+--guidance --out data/wiki-guided` retains the strategy guides' big directions
+(interest discipline, hand focus, scaling principles) while dropping loadout
+recipes, specific card/tag/blind lines and worked examples. Runs select it with
+`GUIDANCE=1` (container: `WIKI_DIR=/app/data/wiki-guided`); the default snapshot
+stays guidance-free, so the two variants can be A/B compared.
+
 The reader is offline:
 
 ```python

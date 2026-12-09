@@ -29,10 +29,10 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 try:
-    from balatro_bench.curate import curate_page, is_omitted
+    from balatro_bench.curate import curate_page, is_omitted, extract_infobox, OMITTED_PAGE_PREFIXES, OMITTED_PAGE_TITLES
 except ModuleNotFoundError:  # running from a checkout without an editable install
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-    from balatro_bench.curate import curate_page, is_omitted
+    from balatro_bench.curate import curate_page, is_omitted, extract_infobox, OMITTED_PAGE_PREFIXES, OMITTED_PAGE_TITLES
 
 API_URL = "https://balatrowiki.org/api.php"
 WIKI_URL = "https://balatrowiki.org/wiki/"
@@ -219,6 +219,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"snapshot complete: {len(entries)} pages, "
                 f"{redirect_count} redirects skipped, nothing to fetch"
             )
+            if args.guidance:
+                _apply_guidance(client, out, entries, manifest_path, redirect_count)
             return 0
         print(f"refreshing {len(targets)} pinned pages")
         ok = _fetch_pinned(
@@ -303,7 +305,58 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.verify:
         return _verify(_read_manifest(manifest_path), out)
+    if args.guidance:
+        _apply_guidance(client, out, entries, manifest_path, redirect_count)
     return 0
+
+
+def _apply_guidance(
+    client: WikiAPI,
+    out: Path,
+    entries: dict[str, dict[str, Any]],
+    manifest_path: Path,
+    redirect_count: int,
+) -> None:
+    """Rewrite the strategy guides keeping only big-direction gameplay prose.
+
+    Specific cards, tags and blinds are identified from the definition sentence
+    of their already-curated pages, so any guide line linking to one is a
+    loadout or counter recipe and is dropped.
+    """
+    specific: set[str] = set()
+    card_templates = {
+        "joker info", "consumable info", "voucher info", "deck info",
+        "tag info", "blind info", "challenge info", "modifier info",
+    }
+    raws = client.fetch_by_titles(list(entries))
+    for title, found in raws.items():
+        raw = found["revisions"][0]["slots"]["main"]["content"]
+        infobox, _ = extract_infobox(raw)
+        if infobox is not None and infobox.template in card_templates:
+            specific.add(title.casefold())
+    guides = [
+        title
+        for title in entries
+        if title.casefold().startswith(OMITTED_PAGE_PREFIXES)
+        and title.casefold() not in OMITTED_PAGE_TITLES
+    ]
+    if not guides:
+        return
+    found = client.fetch_by_revids([entries[title]["revid"] for title in guides])
+    for title in guides:
+        revision = found.get(entries[title]["revid"])
+        if revision is None:
+            continue
+        raw = revision["revision"]["slots"]["main"]["content"]
+        markdown = curate_page(title, raw, guidance=True, card_titles=frozenset(specific))
+        _write_atomic(out / entries[title]["file"], markdown)
+        entries[title]["curated_chars"] = len(markdown)
+        entries[title]["curated_sha256"] = _sha256(markdown)
+    _write_manifest(manifest_path, entries, redirect_count=redirect_count, complete=True)
+    manifest = _read_manifest(manifest_path)
+    manifest["guidance"] = True
+    _write_atomic(manifest_path, json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + "\n")
+    print(f"guidance pass: {len(guides)} guides kept as gameplay directions", file=sys.stderr)
 
 
 def _fetch_current(
@@ -506,6 +559,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--out",
         default="data/wiki",
         help="target directory (default: data/wiki)",
+    )
+    parser.add_argument(
+        "--guidance",
+        action="store_true",
+        help="keep strategy guides as big-direction gameplay prose (no loadout recipes)",
     )
     parser.add_argument(
         "--refresh",

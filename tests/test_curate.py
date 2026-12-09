@@ -347,3 +347,26 @@ def test_a_table_without_per_row_pages_stays_dropped() -> None:
 
     assert "Jokers are the face of Balatro." in out
     assert "has its own page" not in out
+
+
+def test_guidance_mode_keeps_directions_and_drops_recipes() -> None:
+    from balatro_bench.curate import curate_page
+
+    wikitext = (
+        "== Early game ==\n"
+        "* Work on building up your interest by holding up to at least {{Money|25}}.\n"
+        "* Obtain scaling through jokers like {{J|Runner}} or {{J|Green Joker}}.\n"
+        "== Builds and Synergies ==\n"
+        "Pair Baron with Mime for a steel king build.\n"
+        "== Mid Game ==\n"
+        "Keep your money above {{Money|25}} for passive income.\n"
+    )
+    plain = curate_page("Guide: Test", wikitext)
+    guided = curate_page(
+        "Guide: Test", wikitext, guidance=True, card_titles=frozenset({"runner", "green joker"})
+    )
+    assert "interest" not in plain
+    assert "interest" in guided
+    assert "Runner" not in guided
+    assert "Baron" not in guided
+    assert "passive income" in guided

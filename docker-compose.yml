@@ -31,7 +31,7 @@ services:
       BALATRO_BENCH_MAX_STEPS: ${BALATRO_BENCH_MAX_STEPS:-}
       BALATRO_BENCH_PORT: "8000"
       BALATRO_BENCH_RUN_DIR: /run/agent
-      BALATRO_BENCH_WIKI_DIR: /app/data/wiki
+      BALATRO_BENCH_WIKI_DIR: ${WIKI_DIR:-/app/data/wiki}
       BALATRO_BENCH_RESULT_PATH: /run/result/server-result.json
     volumes:
       - agent-workspace:/run/agent

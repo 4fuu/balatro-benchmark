@@ -352,10 +352,94 @@ class Section:
     body: str
 
 
-def curate_page(title: str, wikitext: str) -> str:
-    """Return the guidance-free Markdown for one page."""
+def _render_guide(wikitext: str, title: str) -> str:
+    """Render a strategy guide as big-direction prose only.
+
+    Recipe and worked-example sections go entirely; elsewhere keep headings and
+    prose lines verbatim (inline links flattened), without the sentence-level
+    guidance trimming used for factual pages.
+    """
+    recipe_sections = set(GUIDANCE_SECTIONS) | {
+        "worked example",
+        "beating the first blind",
+        "general consumables tips",
+        "utilizing consumables and the inventory",
+    }
+    blocks: list[str] = []
+    dropped_at: int | None = None
+    for section in _split_sections(wikitext):
+        if section.level == 0:
+            dropped_at = None
+            heading, body = "", section.body
+        else:
+            if dropped_at is not None:
+                if section.level > dropped_at:
+                    continue
+                dropped_at = None
+            heading = _normalise_heading(_render_inline(section.heading, title))
+            if heading.casefold() in recipe_sections:
+                dropped_at = section.level
+                continue
+            body = section.body
+        lines = [
+            _render_inline(line, title).strip()
+            for line in body.splitlines()
+            if line.strip() and not line.strip().startswith(("{|", "|}", "!"))
+        ]
+        lines = [line for line in lines if line]
+        if not lines:
+            continue
+        if heading:
+            blocks.append(f"{'#' * (section.level + 1)} {heading}")
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def _drop_card_recipes(wikitext: str, specific_titles: frozenset[str]) -> str:
+    """Keep only big-direction prose: drop lines pointing at specific cards.
+
+    A line naming a specific joker, consumable, voucher, deck, tag or blind is
+    a loadout or counter recipe, not a gameplay direction, so it goes. Lines
+    whose links are mechanics pages (money, hands, antes, shops) survive.
+    """
+    kept = []
+    specific_link = re.compile(r"\[\[([^\]|#]+)")
+    recipe_template = re.compile(
+        r"\{\{(?:[JjCcTtSsPpVvDbB]|Joker|Tarot|Spectral|Planet|Consumable|Voucher|Deck|Tag|Blind|Edition)\|"
+    )
+    for line in wikitext.splitlines():
+        if recipe_template.search(line):
+            continue
+        targets = [m.group(1).strip() for m in specific_link.finditer(line)]
+        if any(t.casefold() in specific_titles for t in targets):
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
+def curate_page(
+    title: str,
+    wikitext: str,
+    *,
+    guidance: bool = False,
+    card_titles: frozenset[str] = frozenset(),
+) -> str:
+    """Return the guidance-free Markdown for one page.
+
+    With ``guidance=True`` the general strategy guides are kept, but only their
+    gameplay-level prose: lines recommending specific cards (links to joker,
+    consumable, voucher or deck pages) are dropped, so mechanics advice such as
+    interest discipline or scaling survives while loadout recipes do not.
+    """
     wikitext = _strip_comments(wikitext)
-    if is_omitted(title, wikitext):
+    guide_page = (
+        title.casefold().startswith(OMITTED_PAGE_PREFIXES)
+        and title.casefold() not in OMITTED_PAGE_TITLES
+    )
+    if guidance and guide_page:
+        wikitext = _drop_card_recipes(wikitext, card_titles)
+        return f"# {title}\n\n" + _render_guide(wikitext, title) + "\n"
+    elif is_omitted(title, wikitext):
         return f"# {title}\n"
 
     infobox, body = extract_infobox(wikitext)

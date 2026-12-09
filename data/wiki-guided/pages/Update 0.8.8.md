@@ -1,0 +1,71 @@
+# Update 0.8.8
+
+## Changes
+
+- Added new Arcana Pack to replace tarot reading, with 3 different versions
+  - Arcana Pack (default) gives 1 of 2 random tarot cards to be used immediately
+  - Jumbo Arcana Pack gives 1 of 3 random tarot cards to be used immediately
+  - Mega Arcana Pack gives 1 of 4 random tarot cards to be used immediately
+  - The Charm Tag now gives a Mega Arcana Pack
+  - Crystal Ball now upgrades Arcana pack to Jumbo Arcana Pack
+  - Omen Globe now upgrades Jumbo Arcana Pack to Mega Arcana Pack
+- Added new Celestial Pack to replace planetarium, with 3 different versions
+  - Celestial Pack (default) gives 1 of 2 random planet cards to be used immediately
+  - Jumbo Celestial Pack gives 1 of 3 random planet cards to be used immediately
+  - Mega Celestial Pack gives 1 of 4 random planet cards to be used immediately
+  - The Meteor Tag now gives a Mega Celestial Pack
+  - Telescope now upgrades Celestial pack to Jumbo Celestial Pack
+  - Observatory now upgrades Jumbo Celestial Pack to Mega Celestial Pack
+- All normal packs have 4 unique pack arts (4 for celestial and 4 for arcana)
+- All Jumbo and mega packs each have 2 unique pack arts (2 for celestial and arcana jumbo, another 2 each for mega)
+- Updated tutorial
+- Added new separate area for consumable cards only (tarots and planets), up to 2 cards
+- reduced base Joker slots to 5 for base game
+- Changed Steel cards - now they give +5 Mult when held in hand. No longer gives any XMult (same as old Glass cards)
+- Changed Glass cards - now they give +10 Mult with a 1 in 5 chance to be destroyed when played
+- Changed Steel Joker - now gives extra +10 Mult for Steel cards held in hand
+- Changed Glass Joker - now gains X.5 Mult for every Glass cards that is destroyed (starts at X1 Mult)
+- Changed Joker Stencil - now gives X1 Mult per empty joker slot (Stencil counts as empty)
+- Changed Marble Joker - now gives 1 Stone card per round
+- Changed Certificate - now swaps running tally of Chips and Mult when Gold Seal card is played and scores
+- Changed Throwback - now it gives X1 Mult + X.25 Mult for every skipped blind
+- Wee Joker now gains 10 Chips per 2 instead of 20 Chips
+- Hit the Road now gives X.5 Mult mult per discarded jack instead of X1 Mult
+- Satellite now give $3 per planet used instead of $4
+- Updated all Joker rarities to be more representative of their quality
+  - 84% chance for common
+  - 12% chance for Uncommon
+  - 4% chance per rare
+- Buffed level up bonus for most planet cards
+- Nerfed many Tarot cards
+  - The Emperor spawns 2 instead of 3 cards
+  - The Hermit doubles money up to $20 from $25
+  - The Wheel of Fortune now 1 in 6 instead of 1 in 4
+  - The Hanged Man now destroys up to 2 instead of 3 cards
+  - Death now only converts 1 card into a rightmost card instead of 2
+  - The Star, The Moon, The Sun and The World cards all convert 2 instead of 3 cards to their respective suggestions
+- Changed ability of the The Fool card - it now gives you a copy of the most recent planet or tarot card used in the current run, The Fool excluded
+- Buffed various Tags
+  - Increased odds of Negative Tag, Foil Tag, Holographic Tag, Polychrome Tag by 1
+  - Increased Handy Tag from 2 to 3 hands
+  - Increased Garbage Tag from 2 to 3 discards
+  - Gold seal tag and enhanced tag both now create $1 cards in shop
+- Increased game difficulty (Ante scales chips more)
+- Modified Steel Joker to be unlocked by default
+- Modified Smeared Joker to be unlocked when your deck has 3 Wild cards instead of 8
+- Added description text to show the playing card enhancement for debuffed cards
+- Adjusted cost of tarot cards from $5 to $4
+- Adjusted cost of planet cards from $3 to $4
+
+## Bugfixes
+
+- Fixed a bug where defeating a final boss was not discovering it in your collection
+- Fixed a bug where vouchers were showing up in the shop multiple times with the Voucher Tag
+- Fixed a bug where debuffed jacks being discarded were still giving Hit the Road bonus XMult
+- Fixed a bug where duplicated Wee Joker and duplicated Half Joker were very long
+- Fixed a bug where resetting profile was still causing many unlocks to occur
+- Fixed a bug where resetting profile was not also resetting the deck selection memory
+- Potentially fixed a bug where some shop cards were showing up twice even without ring master (now Showman)
+- Fixed a bug where Wee Joker was sliding all the way to the right of the joker area with 28+ jokers
+- Fixed a bug where boss can still be selected before reroll tag (now Boss Tag) applies
+- Fixed a bug where card was randomly floating in the middle of screen - debuffed Gold Seal

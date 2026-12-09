@@ -126,11 +126,13 @@ if [ "$MODE" = "local" ]; then
     echo "run .agents/setup first, or drop --local to use containers" >&2
     exit 2
   fi
-  if [ "$WIKI" = "1" ] && [ ! -f data/wiki/manifest.json ]; then
-    .venv/bin/python tools/fetch_wiki.py --out data/wiki --sleep 0.2
+  wiki_dir="data/wiki"
+  [ "${GUIDANCE:-0}" = "1" ] && wiki_dir="data/wiki-guided"
+  if [ "$WIKI" = "1" ] && [ ! -f "$wiki_dir/manifest.json" ]; then
+    .venv/bin/python tools/fetch_wiki.py --out "$wiki_dir" --sleep 0.2
   fi
   wiki_args=()
-  [ "$WIKI" = "1" ] && wiki_args=(--wiki-dir data/wiki)
+  [ "$WIKI" = "1" ] && wiki_args=(--wiki-dir "$wiki_dir")
   steps_args=()
   [ -n "$MAX_STEPS" ] && steps_args=(--max-steps "$MAX_STEPS")
   config_args=()
@@ -172,6 +174,8 @@ compose=(docker compose "${compose_files[@]}")
 
 export CLIENT
 export CLIENT_CONFIG="${CLIENT_CONFIG:-$repo_root/docker/empty-config}"
+export WIKI_DIR="/app/data/wiki"
+[ "${GUIDANCE:-0}" = "1" ] && export WIKI_DIR="/app/data/wiki-guided"
 export BALATRO_BENCH_SEED="$SEED"
 export BALATRO_BENCH_DECK="$DECK"
 export BALATRO_BENCH_STAKE="$STAKE"

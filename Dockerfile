@@ -21,6 +21,7 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 COPY tools ./tools
 COPY data/wiki ./data/wiki
+COPY data/wiki-guided ./data/wiki-guided
 COPY NOTICE.md ./
 
 RUN python -m venv /opt/venv \
