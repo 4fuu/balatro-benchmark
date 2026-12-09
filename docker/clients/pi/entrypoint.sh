@@ -80,7 +80,7 @@ if [ -n "${BALATRO_BENCH_PI_PROVIDER:-}" ] && [ -n "${BALATRO_BENCH_PI_MODEL:-}"
   model_flags=(--provider "$BALATRO_BENCH_PI_PROVIDER" --model "$BALATRO_BENCH_PI_MODEL")
 fi
 
-prompt='Read AGENTS.md in this directory and do what it says. Play the whole night by calling the balatro MCP server tools from codemode scripts and reading its balatro:// resources, and stop when the night ends.'
+prompt='Read AGENTS.md in this directory and do what it says. Play the whole night by calling the balatro MCP server tools and reading its balatro:// resources, and stop when the night ends.'
 
 exec pi \
   --print \
