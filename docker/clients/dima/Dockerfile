@@ -2,7 +2,8 @@
 #
 # Deliberately without Python, the engine, the wiki, or any benchmark code. The
 # agent's only route to the game is the MCP server in the other container.
-FROM node:22-slim
+# trixie: cairn's release binary needs glibc >= 2.38, bookworm has 2.36.
+FROM node:22-trixie-slim
 
 ENV NODE_ENV=production
 
