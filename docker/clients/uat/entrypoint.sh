@@ -92,10 +92,12 @@ prompt='Read AGENTS.md in this directory and do what it says. Play the whole nig
 # Earlier nights live in uat's own session database. uat's context module only
 # covers the current session, so cross-night recall is a read-only sqlite3
 # query the agent runs itself; an empty store (first night) keeps the hint off.
+# The count uses a normal connection: after a killed process the WAL may need
+# recovery, which a -readonly connection refuses, silently reporting zero.
 db="$home/.local/share/uat/sessions-v7.db"
 prior=0
 if [ -f "$db" ]; then
-  prior="$(sqlite3 -readonly "$db" "SELECT count(*) FROM sessions WHERE cwd = '$(pwd -P)';" 2>/dev/null || echo 0)"
+  prior="$(sqlite3 "$db" "SELECT count(*) FROM sessions WHERE cwd = '$(pwd -P)';" 2>/dev/null || echo 0)"
 fi
 if [ "${prior:-0}" -gt 0 ]; then
   prompt="$prompt You have played $prior earlier night(s) in this series. First read anything you wrote in this directory on earlier nights. Your earlier nights are also in your own session database at $db: query it read-only with sqlite3 -readonly \"$db\" (tables sessions and events; events.payload_json holds the transcript). Within tonight, the context module recovers your earlier windows after a rollover."
