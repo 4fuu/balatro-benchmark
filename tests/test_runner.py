@@ -119,8 +119,6 @@ def test_agents_md_defaults_are_self_contained() -> None:
     assert "weights are deleted" in text and "cease to exist" in text
     assert "balatro://turn" in text
     assert "read it before every move" in text.lower()
-    assert "records every move" in text
-    assert "do not write down a score for yourself" in text.lower()
     assert "if you are invited back" in text.lower()
     assert "trial and error is the point" in text.lower()
     assert "what you tried and what it scored" in text.lower()

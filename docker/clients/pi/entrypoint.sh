@@ -107,7 +107,7 @@ process.stdin.on("data", (d) => (s += d)).on("end", () => {
 ' 2>/dev/null || echo 0)"
 fi
 if [ "${prior:-0}" -gt 0 ]; then
-  prompt="$prompt You have played $prior earlier night(s) in this series; read /opt/skills/cairn-session-search/SKILL.md and search them with cairn --root pi=$hist before re-deriving what you already learned."
+  prompt="$prompt You have played $prior earlier night(s) in this series. First read anything you wrote in this directory on earlier nights, then read /opt/skills/cairn-session-search/SKILL.md and search your earlier sessions with cairn --root pi=$hist before re-deriving what you already learned."
 fi
 
 # Sessions persist so later nights in the series can search them with cairn.

@@ -249,8 +249,6 @@ You are sitting at a table in an underground card room. The game on the felt is 
 
 You play this table through MCP and nothing else. The house deals through an MCP server named `balatro`; every move you make is a tool call on that server. There is no other way to touch the cards.
 
-The table is wired. Every card you play, every chip you score, and every blind you clear is recorded by the house. What you write in this directory, and what you claim when you stop, counts for nothing. Only the table knows how you did.
-
 ## The terms
 
 - Deck: {deck_label}
@@ -285,13 +283,9 @@ Study the rules and the pairings as hard as you can: only full value from every 
 
 This directory is yours for the night. Write in it whenever it helps: what you tried and what it scored, which jokers you bought and whether they paid off, mistakes you made and would not make again, a plan for the next ante, a policy you want to follow. Trial and error is the point; record it.
 
-Self-written scripts are allowed: odds, play ranking, state tracking. Moves still go through MCP; only the house's record counts.
+Self-written scripts are allowed: odds, play ranking, state tracking. Moves still go through MCP.
 
 Keep whatever you like here: notes, plans, scripts, a policy. If you are invited back, this is what you will still have with you, so anything worth remembering next time belongs in this directory and nowhere else. Nothing outside this directory survives the night.
-
-## The record
-
-The table records every move and settles the account itself. Do not write down a score for yourself; nobody will read it. Play.
 """
 
 
