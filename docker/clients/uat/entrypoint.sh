@@ -57,8 +57,29 @@ fi
 # holds a URL only: nothing about how the server was launched, where it writes
 # its result, or what it holds reaches the agent. description is required by
 # uat and readable before the server connects.
+#
+# uat accepts http MCP URLs only on loopback, so a plain-http table URL is
+# forwarded through a local socat listener; https URLs pass through untouched.
+server_url="$BALATRO_BENCH_SERVER_URL"
+case "$server_url" in
+  http://*)
+    rest="${server_url#http://}"
+    hostport="${rest%%/*}"
+    case "$hostport" in
+      localhost*|127.*|"[::1]"*) ;;
+      *)
+        socat TCP-LISTEN:8000,bind=127.0.0.1,fork,reuseaddr TCP:"$hostport" >/tmp/socat.log 2>&1 &
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+          if (exec 3<>"/dev/tcp/127.0.0.1/8000") 2>/dev/null; then exec 3>&- 3<&-; break; fi
+          sleep 0.2
+        done
+        server_url="http://127.0.0.1:8000/${rest#*/}"
+        ;;
+    esac
+    ;;
+esac
 mcp_path="$UAT_CONFIG_DIR/mcp.json"
-entry="$(jq -n --arg url "$BALATRO_BENCH_SERVER_URL" \
+entry="$(jq -n --arg url "$server_url" \
   --arg desc "The Balatro table. Play the night by calling its balatro_* tools (via code_exec) and reading balatro:// resources; read balatro://turn before every move." \
   '{description: $desc, transport: "streamable-http", url: $url}')"
 if [ -f "$mcp_path" ]; then

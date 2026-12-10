@@ -7,11 +7,12 @@
 #
 # sqlite3 is the agent's own read-only query path over its session database
 # (uat's context module only covers the current session); jq wires the MCP
-# entry. trixie: the release binary is built against a recent glibc.
+# entry; socat forwards a plain-http table URL to loopback, the only http
+# origin uat accepts. trixie: the release binary is built against a recent glibc.
 FROM debian:trixie-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl jq sqlite3 \
+ && apt-get install -y --no-install-recommends ca-certificates curl jq sqlite3 socat \
  && rm -rf /var/lib/apt/lists/*
 
 # uat, outside any directory the agent works in. The tarball carries a bundled
