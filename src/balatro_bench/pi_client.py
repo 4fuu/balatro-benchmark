@@ -245,12 +245,10 @@ class PiClient:
                 binary,
                 "--print",
                 "--mode", "json",
-                "--no-session",
                 "--agent-dir", str(agent_dir),
                 "--no-skills",
                 "--no-prompt-templates",
                 "--no-themes",
-                "--no-extensions",
                 "--approve",
             ]
             if thinking:

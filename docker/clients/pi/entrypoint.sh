@@ -88,10 +88,35 @@ fi
 
 prompt='Read AGENTS.md in this directory and do what it says. Play the whole night by calling the balatro MCP server tools and reading its balatro:// resources, and stop when the night ends.'
 
+# Earlier nights live in pi's own session store under the agent dir; cairn's pi
+# adapter reads it read-only. An empty store (first night) keeps the hint off.
+hist="$agent_dir/sessions"
+prior=0
+if [ -d "$hist" ]; then
+  prior="$(cairn --db /tmp/cairn-count.sqlite --root pi="$hist" sessions --limit 50 --json 2>/dev/null | node -e '
+let s = "";
+process.stdin.on("data", (d) => (s += d)).on("end", () => {
+  try {
+    const d = JSON.parse(s);
+    const a = Array.isArray(d) ? d : d.sessions || [];
+    console.log(a.length);
+  } catch {
+    console.log(0);
+  }
+});
+' 2>/dev/null || echo 0)"
+fi
+if [ "${prior:-0}" -gt 0 ]; then
+  prompt="$prompt You have played $prior earlier night(s) in this series; they are searchable with cairn --root pi=$hist search \"<phrase>\" --json, then cairn --root pi=$hist show <session-id>. Recall what you already learned before re-deriving it."
+fi
+
+# Sessions persist so later nights in the series can search them with cairn.
+# The remaining --no-* flags only skip pi's bundled skills, prompt templates,
+# and themes, keeping the environment comparable across clients; they take no
+# capability away from the table.
 exec pi \
   --print \
   --mode json \
-  --no-session \
   --agent-dir "$agent_dir" \
   "${model_flags[@]}" \
   --thinking "${BALATRO_BENCH_PI_THINKING:-high}" \

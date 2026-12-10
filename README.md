@@ -109,10 +109,9 @@ store (`$HOME/.dimcode/v2/dimcode.sqlite`) is what cairn's DimAgent adapter
 reads. `BALATRO_BENCH_DIMA_MODEL`, `_BASE_URL` and `_API_KEY` become a provider
 added with `dim provider add`; the key stays inside the agent container. The
 adapter adds the game's MCP entry with `dim mcp add-json` and enables it with
-`dim mcp toggle`. Both pi and dima reach MCP tools through their codemode tool
-rather than a declared tool list. The dima image also ships cairn for querying
-earlier sessions; with `HISTORY=1` the dima home persists per project, see
-[RUNNING.md](RUNNING.md).
+`dim mcp toggle`. Both images ship cairn for querying earlier sessions; with
+`HISTORY=1` the client's session home (dima's product home, pi's agent dir)
+persists per project, see [RUNNING.md](RUNNING.md).
 
 ### Adding a client
 
