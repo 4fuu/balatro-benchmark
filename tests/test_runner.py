@@ -110,7 +110,7 @@ def test_agents_md_defaults_are_self_contained() -> None:
     )
 
     assert "# The House: one night, one seat" in text
-    assert "`BENCHMRK`" in text
+    assert "`BENCHMRK`" not in text
     assert "Red Deck" in text and "`b_red`" in text
     assert "White Stake (1)" in text
     assert "clearing Ante 8" in text

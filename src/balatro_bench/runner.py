@@ -259,7 +259,6 @@ you claim when you stop, counts for nothing. Only the table knows how you did.
 
 ## The terms
 
-- Table seed: `{seed}`
 - Deck: {deck_label}
 - Stake: {stake_label}
 - What wins you the night: clearing Ante 8.
