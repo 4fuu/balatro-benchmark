@@ -121,6 +121,13 @@ become native modules inside its `code_exec` tool, so the game is reached as
 session database and needs no cairn: earlier nights are a read-only sqlite3
 query the agent runs itself.
 
+The convenience catalog at `docker/clients/uat/models.json` carries entries
+copied from models.dev / pi.dev; only the gateway base URL and transport are
+bench-specific. `reasoning: true` is essential: without it uat skips the
+thinking parameters entirely, whatever `UAT_THINKING` says. A requested `max`
+is clamped to each model's highest supported effort (qwen4-max's catalog
+ceiling is `xhigh`).
+
 ### Adding a client
 
 The benchmark core never names a client. To add one:

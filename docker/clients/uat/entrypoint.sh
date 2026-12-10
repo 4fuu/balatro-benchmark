@@ -33,24 +33,16 @@ if [ -n "$config_dir" ] && [ -d "$config_dir" ] && [ -n "$(ls -A "$config_dir" 2
 fi
 
 if [ ! -f "$UAT_CONFIG_DIR/models.json" ]; then
-  : "${BALATRO_BENCH_UAT_PROVIDER:?no models.json in the config; set BALATRO_BENCH_UAT_PROVIDER or mount a uat config directory}"
   : "${BALATRO_BENCH_UAT_MODEL:?no models.json in the config; set BALATRO_BENCH_UAT_MODEL or mount a uat config directory}"
   : "${BALATRO_BENCH_UAT_API_KEY:?no models.json in the config; set BALATRO_BENCH_UAT_API_KEY or mount a uat config directory}"
-  base_url_line=""
+  # The shipped catalog carries the models.dev / pi.dev entries for the bench
+  # models, including their reasoning caps; only the transport is ours.
+  cp /opt/uat-models/models.json "$UAT_CONFIG_DIR/models.json"
   if [ -n "${BALATRO_BENCH_UAT_BASE_URL:-}" ]; then
-    base_url_line="\"baseUrl\": \"$BALATRO_BENCH_UAT_BASE_URL\","
+    jq --arg url "$BALATRO_BENCH_UAT_BASE_URL" '.providers.bench.baseUrl = $url' \
+      "$UAT_CONFIG_DIR/models.json" > "$UAT_CONFIG_DIR/models.json.tmp" \
+      && mv "$UAT_CONFIG_DIR/models.json.tmp" "$UAT_CONFIG_DIR/models.json"
   fi
-  cat > "$UAT_CONFIG_DIR/models.json" <<EOF
-{
-  "providers": {
-    "$BALATRO_BENCH_UAT_PROVIDER": {
-      "api": "openai-completions",
-      $base_url_line
-      "models": [{ "id": "$BALATRO_BENCH_UAT_MODEL", "name": "$BALATRO_BENCH_UAT_MODEL" }]
-    }
-  }
-}
-EOF
 fi
 
 # Merge the bench server into whatever mcp.json the caller brought. The entry
@@ -92,7 +84,7 @@ fi
 export UAT_OFFLINE=1
 export UAT_API_KEY="${BALATRO_BENCH_UAT_API_KEY:-}"
 export UAT_THINKING="${BALATRO_BENCH_UAT_THINKING:-max}"
-if [ -n "${BALATRO_BENCH_UAT_PROVIDER:-}" ]; then export UAT_PROVIDER="$BALATRO_BENCH_UAT_PROVIDER"; fi
+export UAT_PROVIDER="${BALATRO_BENCH_UAT_PROVIDER:-bench}"
 if [ -n "${BALATRO_BENCH_UAT_MODEL:-}" ]; then export UAT_MODEL="$BALATRO_BENCH_UAT_MODEL"; fi
 
 prompt='Read AGENTS.md in this directory and do what it says. Play the whole night by calling the balatro MCP server tools and reading its balatro:// resources, and stop when the night ends.'

@@ -79,17 +79,16 @@ def _api_key() -> str:
 
 
 def _write_models_json(config_dir: Path) -> None:
-    """Convenience mode only: a one-model catalog generated from the environment."""
-    provider = _required("BALATRO_BENCH_UAT_PROVIDER")
-    model = _required("BALATRO_BENCH_UAT_MODEL")
-    entry: dict[str, Any] = {
-        "api": "openai-completions",
-        "models": [{"id": model, "name": model}],
-    }
+    """Convenience mode only: the shipped catalog, with our transport on top.
+
+    The entries come from models.dev / pi.dev (see docker/clients/uat/models.json);
+    the adapter never invents model metadata. Only the base URL is ours.
+    """
+    catalog_path = Path(__file__).resolve().parents[2] / "docker" / "clients" / "uat" / "models.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     base_url = _optional("BALATRO_BENCH_UAT_BASE_URL")
     if base_url:
-        entry["baseUrl"] = base_url
-    catalog = {"providers": {provider: entry}}
+        catalog["providers"]["bench"]["baseUrl"] = base_url
     (config_dir / "models.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
 
 
@@ -236,10 +235,9 @@ class UatClient:
             child_env["UAT_THINKING"] = thinking
 
             argv = [binary, "--offline", "--jsonl", "-x", prompt]
-            provider = _optional("BALATRO_BENCH_UAT_PROVIDER")
             model = _optional("BALATRO_BENCH_UAT_MODEL")
-            if provider and model:
-                argv += ["--provider", provider, "--model", model]
+            if model:
+                argv += ["--provider", _optional("BALATRO_BENCH_UAT_PROVIDER", "bench"), "--model", model]
             if supplied is None:
                 child_env["UAT_API_KEY"] = _api_key()
 

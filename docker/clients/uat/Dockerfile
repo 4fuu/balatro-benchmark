@@ -25,6 +25,7 @@ RUN curl -fsSL https://github.com/4fuu/uri-agent/releases/download/v2026.1210.1/
  && ln -s /opt/uat/uat /usr/local/bin/uat \
  && rm /tmp/uat.tar.gz
 
+COPY docker/clients/uat/models.json /opt/uat-models/models.json
 COPY docker/clients/uat/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 

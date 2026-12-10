@@ -74,7 +74,7 @@ def test_supplied_config_is_copied_and_wired(fake_uat: Path, tmp_path: Path, mon
 
 def test_convenience_catalog_and_key_never_touch_disk(fake_uat: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BALATRO_BENCH_UAT_PROVIDER", "bench")
-    monkeypatch.setenv("BALATRO_BENCH_UAT_MODEL", "some-model")
+    monkeypatch.setenv("BALATRO_BENCH_UAT_MODEL", "group/deepseek-flash")
     monkeypatch.setenv("BALATRO_BENCH_UAT_BASE_URL", "https://gateway.example/v1")
     monkeypatch.setenv("BALATRO_BENCH_UAT_API_KEY", "secret-key")
 
@@ -83,16 +83,20 @@ def test_convenience_catalog_and_key_never_touch_disk(fake_uat: Path, tmp_path: 
     assert transcript.error is None
     dump = json.loads(fake_uat.read_text())
     catalog = json.loads(dump["files"]["models.json"])
-    entry = catalog["providers"]["bench"]
-    assert entry["baseUrl"] == "https://gateway.example/v1"
-    assert entry["models"] == [{"id": "some-model", "name": "some-model"}]
-    assert "apiKey" not in entry
-    assert "secret-key" not in dump["files"]["models.json"]
+    bench = catalog["providers"]["bench"]
+    assert bench["baseUrl"] == "https://gateway.example/v1"
+    entry = next(m for m in bench["models"] if m["id"] == "group/deepseek-flash")
+    # Metadata comes from the shipped models.dev / pi.dev catalog, not invented.
+    assert entry["reasoning"] is True
+    assert entry["thinkingLevelMap"]["max"] == "max"
+    assert entry["contextWindow"] == 1000000
+    assert "apiKey" not in dump["files"]["models.json"]
     assert dump["key"] == "secret-key"
     assert dump["offline"] == "1"
     assert dump["thinking"] == "max"
     assert "--jsonl" in dump["argv"] and "-x" in dump["argv"]
-    assert dump["argv"][dump["argv"].index("--model") + 1] == "some-model"
+    assert dump["argv"][dump["argv"].index("--model") + 1] == "group/deepseek-flash"
+    assert dump["argv"][dump["argv"].index("--provider") + 1] == "bench"
 
 
 def test_stdio_server_gets_environment_mapping(fake_uat: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
