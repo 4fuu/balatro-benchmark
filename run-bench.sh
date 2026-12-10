@@ -264,6 +264,22 @@ if [ -n "$agent_id" ]; then
   docker cp "$agent_id:/run/agent/." "$run_dir/workspace/" \
     || echo "warning: could not copy the agent workspace" >&2
 fi
+# Agent-side record: the session database (usage, reasoning, tool calls) and a
+# transcript rebuilt from the captured stdout, so a container run exports the
+# same shape as a local one. The backup runs inside the agent so the WAL is
+# checkpointed into the copy.
+if [ "$CLIENT" = "uat" ] && [ -n "$agent_id" ]; then
+  docker exec "$agent_id" sh -c \
+    'sqlite3 /run/uat-home/.local/share/uat/sessions-v7.db ".backup /tmp/agent-sessions.sqlite"' \
+    >/dev/null 2>&1 \
+    && docker cp "$agent_id:/tmp/agent-sessions.sqlite" "$run_dir/agent-sessions.sqlite" \
+    || echo "warning: could not copy the agent session database" >&2
+fi
+if [ "$CLIENT" = "uat" ] && [ -x .venv/bin/python ] && [ -f "$run_dir/compose.log" ]; then
+  .venv/bin/python -m balatro_bench.agent_transcript \
+    --log "$run_dir/compose.log" --out "$run_dir/transcript.json" --client "$CLIENT" \
+    >/dev/null 2>&1 || echo "warning: could not rebuild the transcript" >&2
+fi
 # Stop this project's containers but keep its volumes: a series reuses the
 # workspace on purpose.
 "${compose[@]}" down --remove-orphans >/dev/null 2>&1 || true
