@@ -160,6 +160,34 @@
           "contextWindow": 1000000,
           "maxTokens": 65536,
           "type": "chat"
+        },
+        {
+          "id": "group/hy-flash",
+          "name": "Hy4 Flash (Tencent Cloud)",
+          "api": "openai-completions",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": "none",
+            "minimal": "minimal",
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "max"
+          },
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.07,
+            "output": 0.281,
+            "cacheRead": 0.003,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1000000,
+          "maxTokens": 65536,
+          "type": "chat"
         }
       ]
     }
