@@ -33,7 +33,7 @@ from typing import Any, Mapping, Sequence
 
 from .clients import Transcript, register_adapter
 
-SERVER_KEY = "balatro-bench"
+SERVER_KEY = "balatro"
 
 
 class DimaConfigError(RuntimeError):

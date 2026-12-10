@@ -38,8 +38,8 @@ dim provider add bench \
   --model "$BALATRO_BENCH_DIMA_MODEL" \
   --adapter openai >/dev/null 2>&1 || true
 dim provider enable bench >/dev/null 2>&1 || true
-dim mcp add-json balatro-bench "{\"type\":\"http\",\"url\":\"$BALATRO_BENCH_SERVER_URL\"}" >/dev/null 2>&1 || true
-dim mcp toggle balatro-bench --enabled true >/dev/null 2>&1 || true
+dim mcp add-json balatro "{\"type\":\"http\",\"url\":\"$BALATRO_BENCH_SERVER_URL\"}" >/dev/null 2>&1 || true
+dim mcp toggle balatro --enabled true >/dev/null 2>&1 || true
 
 # Earlier nights live in the v2 session store; cairn reads it read-only. An
 # empty store (first night) is reported as skipped, so the hint below stays off.

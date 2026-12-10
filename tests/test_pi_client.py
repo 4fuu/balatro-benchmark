@@ -53,7 +53,7 @@ def test_supplied_config_is_copied_and_wired(fake_pi: Path, tmp_path: Path) -> N
     assert dump["files"]["models.json"] == models
     mcp = json.loads(dump["files"]["mcp.json"])
     assert mcp["mcpServers"]["other"] == {"url": "http://other"}
-    bench = mcp["mcpServers"]["balatro-bench"]
+    bench = mcp["mcpServers"]["balatro"]
     assert bench["command"] == "python"
     assert bench["args"] == ["-m", "balatro_bench.server"]
     assert bench["env"] == SERVER_ENV
@@ -75,7 +75,9 @@ def test_server_url_replaces_the_stdio_entry(fake_pi: Path, tmp_path: Path, monk
     assert transcript.error is None
     dump = json.loads(fake_pi.read_text())
     mcp = json.loads(dump["files"]["mcp.json"])
-    assert mcp["mcpServers"]["balatro-bench"] == {"url": "http://game:8000/mcp"}
+    entry = mcp["mcpServers"]["balatro"]
+    assert entry["url"] == "http://game:8000/mcp"
+    assert entry["description"]
     assert not (config / "mcp.json").exists()
 
 

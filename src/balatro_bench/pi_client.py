@@ -7,7 +7,7 @@ the agent reads ``balatro://`` resources with ``read_mcp_resource``.
 
 A caller-supplied configuration directory (``--client-config``) is copied into
 a private agent directory; ``models.json`` is never read or rewritten. The
-adapter only merges the ``balatro-bench`` entry into ``mcp.json``, because
+adapter only merges the ``balatro`` entry into ``mcp.json``, because
 wiring pi to the game server is the adapter's job, not the caller's.
 
 Without a supplied configuration, a one-model catalog is generated from the
@@ -38,8 +38,8 @@ from typing import Any, Mapping, Sequence
 
 from .clients import Transcript, register_adapter
 
-SERVER_NAME = "balatro-bench"
-SERVER_KEY = "balatro-bench"
+SERVER_NAME = "balatro"
+SERVER_KEY = "balatro"
 TOOL_PREFIX = f"mcp__{SERVER_KEY}__"
 RESOURCE_TOOLS = frozenset({"read_mcp_resource", "list_mcp_resources", "list_mcp_resource_templates"})
 
@@ -111,7 +111,7 @@ def _prepare_agent_dir(
 
     A supplied configuration is copied in untouched, so pi never writes into
     the caller's directory. The only file the adapter edits is ``mcp.json``:
-    the ``balatro-bench`` entry is merged in, keeping any other servers the
+    the ``balatro`` entry is merged in, keeping any other servers the
     caller configured.
     """
     agent_dir = root / "pi-agent"
@@ -125,7 +125,14 @@ def _prepare_agent_dir(
     # URL, so nothing about how it was launched reaches the agent.
     server_url = _optional("BALATRO_BENCH_SERVER_URL")
     if server_url:
-        bench_entry: dict[str, Any] = {"url": server_url}
+        bench_entry: dict[str, Any] = {
+            "url": server_url,
+            "description": (
+                "The Balatro table. Play the night by calling its balatro_* tools "
+                "(via codemode) and reading balatro:// resources; read balatro://turn "
+                "before every move."
+            ),
+        }
     else:
         command, *arguments = (str(part) for part in server_command)
         bench_entry = {

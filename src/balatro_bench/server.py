@@ -133,7 +133,7 @@ class BenchServer:
         self._lock = threading.RLock()
 
         self.mcp = MCPServer(
-            "balatro-bench",
+            "balatro",
             version="0.1.0",
             instructions=(
                 "Play one run of Balatro through the balatro_* tools. The card ids in "

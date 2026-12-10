@@ -20,7 +20,7 @@ cd "$BALATRO_BENCH_RUN_DIR"
 
 # pi's private config directory lives outside the agent's working directory.
 # The caller's config is copied in, never written to; the adapter only adds the
-# balatro-bench MCP entry, and models.json stays exactly what the caller wrote.
+# balatro MCP entry, and models.json stays exactly what the caller wrote.
 agent_dir="${BALATRO_BENCH_PI_AGENT_DIR:-/run/pi-agent}"
 mkdir -p "$agent_dir"
 
@@ -47,7 +47,13 @@ const mcpPath = path.join(agentDir, "mcp.json");
 let mcp = {};
 if (fs.existsSync(mcpPath)) mcp = JSON.parse(fs.readFileSync(mcpPath, "utf8"));
 mcp.mcpServers = mcp.mcpServers || {};
-mcp.mcpServers["balatro-bench"] = { url: serverUrl };
+// description is readable before the server connects, so the pi system prompt
+// can list the server and how to reach its tools on the very first request.
+mcp.mcpServers["balatro"] = {
+  url: serverUrl,
+  description:
+    "The Balatro table. Play the night by calling its balatro_* tools (via codemode) and reading balatro:// resources; read balatro://turn before every move.",
+};
 fs.writeFileSync(mcpPath, JSON.stringify(mcp, null, 2) + "\n");
 
 // Convenience mode only: a catalog generated from the environment. The key is
