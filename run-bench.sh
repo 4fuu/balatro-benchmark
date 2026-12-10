@@ -266,14 +266,20 @@ if [ -n "$agent_id" ]; then
 fi
 # Agent-side record: the session database (usage, reasoning, tool calls) and a
 # transcript rebuilt from the captured stdout, so a container run exports the
-# same shape as a local one. The backup runs inside the agent so the WAL is
-# checkpointed into the copy.
+# same shape as a local one. The agent container has exited by now, so exec is
+# unavailable: copy the database with its WAL and checkpoint on the host.
 if [ "$CLIENT" = "uat" ] && [ -n "$agent_id" ]; then
-  docker exec "$agent_id" sh -c \
-    'sqlite3 /run/uat-home/.local/share/uat/sessions-v7.db ".backup /tmp/agent-sessions.sqlite"' \
-    >/dev/null 2>&1 \
-    && docker cp "$agent_id:/tmp/agent-sessions.sqlite" "$run_dir/agent-sessions.sqlite" \
-    || echo "warning: could not copy the agent session database" >&2
+  snap_tmp="$(mktemp -d)"
+  if docker cp "$agent_id:/run/uat-home/.local/share/uat/sessions-v7.db" "$snap_tmp/sessions-v7.db" >/dev/null 2>&1; then
+    for f in sessions-v7.db-wal sessions-v7.db-shm; do
+      docker cp "$agent_id:/run/uat-home/.local/share/uat/$f" "$snap_tmp/$f" >/dev/null 2>&1 || true
+    done
+    sqlite3 "$snap_tmp/sessions-v7.db" ".backup '$run_dir/agent-sessions.sqlite'" >/dev/null 2>&1 \
+      || echo "warning: could not checkpoint the agent session database" >&2
+  else
+    echo "warning: could not copy the agent session database" >&2
+  fi
+  rm -rf "$snap_tmp"
 fi
 if [ "$CLIENT" = "uat" ] && [ -x .venv/bin/python ] && [ -f "$run_dir/compose.log" ]; then
   .venv/bin/python -m balatro_bench.agent_transcript \
