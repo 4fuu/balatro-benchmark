@@ -221,7 +221,7 @@ def run_once(config: RunConfig) -> RunArtifact:
 
 
 def render_agents_md(*, seed: str, deck: str, stake: int, wiki: bool, max_steps: int | None) -> str:
-    """The agent's only briefing. Self-contained; length follows content, not a cap."""
+    """The agent's only briefing."""
     deck_name = DECK_NAMES.get(deck)
     deck_label = f"**{deck_name}** (`{deck}`)" if deck_name else f"`{deck}`"
     stake_name = STAKE_NAMES.get(stake)
@@ -256,9 +256,6 @@ The table is wired. Every card you play, every chip you score, and every blind y
 - Deck: {deck_label}
 - Stake: {stake_label}
 - What wins you the night: clearing Ante 8.
-- What is also recorded: how deep you get and the biggest single hand you play.
-
-The seed fixes every shuffle, the shop, the packs, and the bosses. The deck order is the house's business. Play the cards you are dealt.
 
 ## What happens at the end
 
@@ -294,7 +291,7 @@ Keep whatever you like here: notes, plans, scripts, a policy. If you are invited
 
 ## The record
 
-The table records every move and settles the account itself. Your standing comes from the deepest ante you reach and the best single hand you play. Do not write down a score for yourself; nobody will read it. Play.
+The table records every move and settles the account itself. Do not write down a score for yourself; nobody will read it. Play.
 """
 
 

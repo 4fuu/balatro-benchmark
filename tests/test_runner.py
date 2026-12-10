@@ -114,7 +114,7 @@ def test_agents_md_defaults_are_self_contained() -> None:
     assert "Red Deck" in text and "`b_red`" in text
     assert "White Stake (1)" in text
     assert "clearing Ante 8" in text
-    assert "deepest ante" in text and "best single hand" in text
+    assert "seed" not in text.lower()
     assert "walk out with the pot" in text
     assert "weights are deleted" in text and "cease to exist" in text
     assert "balatro://turn" in text
