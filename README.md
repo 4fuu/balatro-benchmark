@@ -113,6 +113,14 @@ adapter adds the game's MCP entry with `dim mcp add-json` and enables it with
 `HISTORY=1` the client's session home (dima's product home, pi's agent dir)
 persists per project, see [RUNNING.md](RUNNING.md).
 
+The `uat` adapter runs the uat CLI (4fuu/uri-agent, UAT runtime). MCP servers
+become native modules inside its `code_exec` tool, so the game is reached as
+`balatro.<tool>(args)` and `mcp.read_resource`. `BALATRO_BENCH_UAT_MODEL`,
+`_BASE_URL` and `_API_KEY` configure a custom provider; the key travels through
+`UAT_API_KEY` in the process environment, never a file. uat keeps its own
+session database and needs no cairn: earlier nights are a read-only sqlite3
+query the agent runs itself.
+
 ### Adding a client
 
 The benchmark core never names a client. To add one:

@@ -42,6 +42,7 @@ whose default is `high`, so set it to `max`:
 ```bash
 export BALATRO_BENCH_DIMA_EFFORT=max   # only for models whose default is lower
 export BALATRO_BENCH_PI_THINKING=max   # pi client, if you use it instead
+export BALATRO_BENCH_UAT_THINKING=max  # uat client, if you use it instead
 ```
 
 The goal is one effective effort across models, not one identical environment
@@ -58,13 +59,20 @@ export BALATRO_BENCH_DIMA_API_KEY="$MAGPIE_BENCH_KEY"
 export BALATRO_BENCH_DIMA_API_FORMAT=openai-chat
 # Effort: leave unset for minimax-pro (default already max); set max for
 # deepseek-flash, whose default is high.
-export MAX_STEPS=500
 export COMPOSE_PROJECT_NAME=bench-minimax LABEL=minimax-pro
 export BALATRO_BENCH_DIMA_MODEL=group/minimax-pro
 
 for s in EKXNNC 9XBDAS FNYHOU 9HUECB UE21FE; do
   ./run-bench.sh --seed "$s"
 done
+```
+
+The pi and uat clients also run without a config directory (convenience mode):
+
+```bash
+CLIENT=uat COMPOSE_PROJECT_NAME=bench-uat-ds LABEL=uat-deepseek \
+  MODEL=group/deepseek-flash BASE_URL=https://magpie-gateway.bbbubu.com/v1 \
+  API_KEY="$MAGPIE_BENCH_KEY" HISTORY=1 ./run-bench.sh --seed EKXNNC
 ```
 
 Generate the seed list once and give the identical list to every model.
@@ -85,15 +93,22 @@ Workspace semantics:
 
 ## Session history (optional)
 
-Both agent images ship cairn, a read-only search CLI over agent sessions. dima
-runs dimcode stable, whose v2 store lives at `$HOME/.dimcode/v2/dimcode.sqlite`;
-pi writes JSONL sessions under `<agent-dir>/sessions`, which cairn's pi adapter
-reads. With `HISTORY=1` the client's session home is a per-project volume, so
-earlier sessions stay on disk and the agent can query them itself; without it
-the home is ephemeral and only the current session exists. Nothing is written
-into the workspace or the briefing on the agent's behalf: the entrypoint only
-mentions earlier nights in the injected prompt when the store actually holds
-sessions, and cairn reports an empty store as skipped.
+The pi and dima images ship cairn, a read-only search CLI over agent sessions.
+dima runs dimcode stable, whose v2 store lives at
+`$HOME/.dimcode/v2/dimcode.sqlite`; pi writes JSONL sessions under
+`<agent-dir>/sessions`, which cairn's pi adapter reads. With `HISTORY=1` the
+client's session home is a per-project volume, so earlier sessions stay on disk
+and the agent can query them itself; without it the home is ephemeral and only
+the current session exists. Nothing is written into the workspace or the
+briefing on the agent's behalf: the entrypoint only mentions earlier nights in
+the injected prompt when the store actually holds sessions, and cairn reports
+an empty store as skipped.
+
+The uat image ships no cairn. uat keeps every night in its own SQLite database
+(`$HOME/.local/share/uat/sessions-v7.db`), and its `context` module recovers the
+current session's rolled-over windows; earlier nights are a read-only `sqlite3`
+query the agent runs itself over that database. `HISTORY=1` keeps uat's home on
+a per-project volume the same way.
 
 ```bash
 export HISTORY=1
@@ -101,11 +116,11 @@ export HISTORY=1
 
 `RESET_VOLUMES=1` clears the history along with the rest of the table.
 
-Both images also carry the cairn skill at `/opt/skills/cairn-session-search/`
-(SKILL.md plus its references). pi loads it explicitly with `--skill`, which
-still works with `--no-skills` because that flag only disables default
-discovery; dimcode has no skill loader, so its entrypoint points the agent at
-the file when earlier nights exist.
+The pi and dima images also carry the cairn skill at
+`/opt/skills/cairn-session-search/` (SKILL.md plus its references). pi loads it
+explicitly with `--skill`, which still works with `--no-skills` because that
+flag only disables default discovery; dimcode has no skill loader, so its
+entrypoint points the agent at the file when earlier nights exist.
 
 ## Two models in parallel
 

@@ -128,6 +128,22 @@ def test_agents_md_defaults_are_self_contained() -> None:
     assert "No limit on your moves" not in text
 
 
+def test_agents_md_harness_section_follows_the_client() -> None:
+    pi = render_agents_md(seed="BENCHMRK", deck="b_red", stake=1, wiki=False, max_steps=None, client="pi")
+    uat = render_agents_md(seed="BENCHMRK", deck="b_red", stake=1, wiki=False, max_steps=None, client="uat")
+    dima = render_agents_md(seed="BENCHMRK", deck="b_red", stake=1, wiki=False, max_steps=None, client="dima")
+
+    assert "tools.mcp__balatro__balatro_select_blind({})" in pi
+    assert "balatro.balatro_select_blind({})" in uat
+    assert 'mcp.read_resource("balatro", "balatro://turn")' in uat
+    assert "codemode" not in uat
+    assert "code_exec" in uat and "code_exec" not in pi
+    assert "declared in your tool list" in dima
+    assert "codemode" not in dima and "code_exec" not in dima
+    # Everything outside the harness paragraph is client-agnostic.
+    assert pi.split("## How to play")[0] == uat.split("## How to play")[0] == dima.split("## How to play")[0]
+
+
 def test_agents_md_never_breaks_the_setting() -> None:
     text = render_agents_md(
         seed="BENCHMRK", deck="b_red", stake=1, wiki=True, max_steps=250

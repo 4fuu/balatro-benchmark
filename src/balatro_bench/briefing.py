@@ -22,6 +22,7 @@ def write_briefing(
     stake: int = 1,
     wiki: bool = False,
     max_steps: int | None = None,
+    client: str = "pi",
 ) -> Path:
     workspace.mkdir(parents=True, exist_ok=True)
     path = workspace / "AGENTS.md"
@@ -32,6 +33,7 @@ def write_briefing(
             stake=stake,
             wiki=wiki,
             max_steps=max_steps,
+            client=client,
         ),
         encoding="utf-8",
     )
@@ -49,6 +51,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--stake", type=int, default=1)
     parser.add_argument("--wiki", action="store_true")
     parser.add_argument("--max-steps", type=int)
+    parser.add_argument("--client", default="pi")
     args = parser.parse_args(argv)
 
     path = write_briefing(
@@ -58,6 +61,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         stake=args.stake,
         wiki=args.wiki,
         max_steps=args.max_steps,
+        client=args.client,
     )
     print(path)
     return 0

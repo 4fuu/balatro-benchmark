@@ -144,6 +144,7 @@ def run_once(config: RunConfig) -> RunArtifact:
             stake=config.stake,
             wiki=wiki_dir is not None,
             max_steps=config.max_steps,
+            client=config.client,
         ),
         encoding="utf-8",
     )
@@ -220,7 +221,9 @@ def run_once(config: RunConfig) -> RunArtifact:
     )
 
 
-def render_agents_md(*, seed: str, deck: str, stake: int, wiki: bool, max_steps: int | None) -> str:
+def render_agents_md(
+    *, seed: str, deck: str, stake: int, wiki: bool, max_steps: int | None, client: str = "pi"
+) -> str:
     """The agent's only briefing."""
     deck_name = DECK_NAMES.get(deck)
     deck_label = f"**{deck_name}** (`{deck}`)" if deck_name else f"`{deck}`"
@@ -242,6 +245,31 @@ def render_agents_md(*, seed: str, deck: str, stake: int, wiki: bool, max_steps:
             "There is no reference book at this table. Play from the cards in front "
             "of you and whatever you remember."
         )
+
+    # How the harness reaches MCP differs per client; the rest of the briefing
+    # is client-agnostic. Unknown clients get the pi wording.
+    harness_sections = {
+        "pi": (
+            "Your harness reaches this server through codemode, so the balatro tools are not in your built-in tool list. "
+            "Write a codemode script and call them as `tools.mcp__balatro__<tool>(args)`, for example "
+            "`tools.mcp__balatro__balatro_select_blind({})`. Discover and inspect them with `searchTools()`, "
+            "`describeTool()`, or `describeNamespace(\"balatro\")`. Read the table with "
+            "`tools.read_mcp_resource({server: \"balatro\", uri: \"balatro://turn\"})`. Only the script's output "
+            "reaches you, so return the state you need from each script instead of printing everything."
+        ),
+        "uat": (
+            "Your harness reaches this server through code_exec, so the balatro tools are not in your built-in tool list. "
+            "Write a code_exec script and call them as `balatro.<tool>(args)`, for example "
+            "`balatro.balatro_select_blind({})`. Discover and inspect them with `tool_search(\"balatro\")` and "
+            "`tool_describe(\"balatro.<tool>\")`. Read the table with `mcp.read_resource(\"balatro\", \"balatro://turn\")`. "
+            "Only the script's output reaches you, so return the state you need from each script instead of printing everything."
+        ),
+        "dima": (
+            "The balatro tools are declared in your tool list as `balatro_*`; call them directly. Each tool result "
+            "carries the table state after the move, so read it before choosing the next one."
+        ),
+    }
+    harness_section = harness_sections.get(client, harness_sections["pi"])
 
     return f"""# The House: one night, one seat
 
@@ -265,7 +293,7 @@ Fail to clear it and the night is over. There is no buy-in, no second attempt, a
 
 The table is an MCP server named `balatro`, attached to this session. Its tools begin with `balatro_`; its resources begin with `balatro://`. Reach it only through your MCP client: find the server's tools and call them.
 
-Your harness reaches this server through codemode, so the balatro tools are not in your built-in tool list. Write a codemode script and call them as `tools.mcp__balatro__<tool>(args)`, for example `tools.mcp__balatro__balatro_select_blind({{}})`. Discover and inspect them with `searchTools()`, `describeTool()`, or `describeNamespace("balatro")`. Read the table with `tools.read_mcp_resource({{server: "balatro", uri: "balatro://turn"}})`. Only the script's output reaches you, so return the state you need from each script instead of printing everything.
+{harness_section}
 
 - `balatro://turn` is the table. Read it before every move. It shows the phase, the blind you face, the chips you still need, and what you are allowed to do.
 - `balatro://hand`, `balatro://jokers`, `balatro://consumables`, `balatro://shop`, `balatro://pack`, `balatro://deck`, `balatro://ante`, `balatro://run`, and `balatro://notes` show the rest of the game.

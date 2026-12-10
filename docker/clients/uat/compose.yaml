@@ -1,0 +1,16 @@
+# uat-specific environment, layered over the client-agnostic docker-compose.yml.
+# These only feed uat's convenience mode (no models.json mounted); a caller who
+# mounts their own uat config directory can leave them all unset.
+services:
+  game:
+    environment:
+      # uat reaches tools through code_exec scripts, which fetch their own
+      # state; appending a snapshot to every tool result would be redundant.
+      BALATRO_BENCH_AUTO_CONTEXT: "0"
+  agent:
+    environment:
+      BALATRO_BENCH_UAT_PROVIDER: ${BALATRO_BENCH_UAT_PROVIDER:-}
+      BALATRO_BENCH_UAT_MODEL: ${BALATRO_BENCH_UAT_MODEL:-}
+      BALATRO_BENCH_UAT_BASE_URL: ${BALATRO_BENCH_UAT_BASE_URL:-}
+      BALATRO_BENCH_UAT_API_KEY: ${BALATRO_BENCH_UAT_API_KEY:-}
+      BALATRO_BENCH_UAT_THINKING: ${BALATRO_BENCH_UAT_THINKING:-max}
