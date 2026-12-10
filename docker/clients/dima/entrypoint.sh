@@ -63,7 +63,7 @@ fi
 
 prompt='Read AGENTS.md in this directory and do what it says. Play the whole night by calling the balatro MCP server tools and reading its balatro:// resources, and stop when the night ends.'
 if [ "${prior:-0}" -gt 0 ]; then
-  prompt="$prompt You have played $prior earlier night(s) in this series; they are searchable with cairn --root dimagent=$hist search \"<phrase>\" --json, then cairn show <session-id>. Recall what you already learned before re-deriving it."
+  prompt="$prompt You have played $prior earlier night(s) in this series; read /opt/skills/cairn-session-search/SKILL.md and search them with cairn --root dimagent=$hist before re-deriving what you already learned."
 fi
 
 effort=()

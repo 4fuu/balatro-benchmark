@@ -25,6 +25,10 @@ RUN curl -fsSL https://github.com/4fuu/cairn/releases/download/v2026.1127.5/cair
  && chmod +x /usr/local/bin/cairn \
  && rm /tmp/cairn.tar.gz
 
+# The cairn skill, loaded explicitly through --skill. --no-skills keeps pi's
+# default discovery off, so this is the only skill in the environment.
+COPY docker/skills /opt/skills
+
 COPY docker/clients/pi/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 

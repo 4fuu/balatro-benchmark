@@ -101,6 +101,12 @@ export HISTORY=1
 
 `RESET_VOLUMES=1` clears the history along with the rest of the table.
 
+Both images also carry the cairn skill at `/opt/skills/cairn-session-search/`
+(SKILL.md plus its references). pi loads it explicitly with `--skill`, which
+still works with `--no-skills` because that flag only disables default
+discovery; dimcode has no skill loader, so its entrypoint points the agent at
+the file when earlier nights exist.
+
 ## Two models in parallel
 
 Run one loop per model with its own `COMPOSE_PROJECT_NAME`, concurrently.

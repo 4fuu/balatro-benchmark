@@ -107,13 +107,14 @@ process.stdin.on("data", (d) => (s += d)).on("end", () => {
 ' 2>/dev/null || echo 0)"
 fi
 if [ "${prior:-0}" -gt 0 ]; then
-  prompt="$prompt You have played $prior earlier night(s) in this series; they are searchable with cairn --root pi=$hist search \"<phrase>\" --json, then cairn --root pi=$hist show <session-id>. Recall what you already learned before re-deriving it."
+  prompt="$prompt You have played $prior earlier night(s) in this series; read /opt/skills/cairn-session-search/SKILL.md and search them with cairn --root pi=$hist before re-deriving what you already learned."
 fi
 
 # Sessions persist so later nights in the series can search them with cairn.
-# The remaining --no-* flags only skip pi's bundled skills, prompt templates,
-# and themes, keeping the environment comparable across clients; they take no
-# capability away from the table.
+# --no-skills turns off pi's default skill discovery; --skill loads exactly
+# the cairn skill and nothing else. The remaining --no-* flags only skip pi's
+# bundled prompt templates and themes, keeping the environment comparable
+# across clients; they take no capability away from the table.
 exec pi \
   --print \
   --mode json \
@@ -121,6 +122,7 @@ exec pi \
   "${model_flags[@]}" \
   --thinking "${BALATRO_BENCH_PI_THINKING:-high}" \
   --no-skills \
+  --skill /opt/skills/cairn-session-search \
   --no-prompt-templates \
   --no-themes \
   --approve \
