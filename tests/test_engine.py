@@ -114,3 +114,14 @@ def test_build_action_rejects_unknown_and_debug_actions() -> None:
         except ValueError:
             continue
         raise AssertionError(f"{name} should not build")
+
+
+def test_win_settles_at_the_ante_boundary_even_in_endless_phase() -> None:
+    engine = Engine("BENCHMRK", view_key=1)
+    assert not engine.finished
+    # jackdaw continues endless mode past the Ante 8 boss: the phase stays a
+    # playing phase while the ante boundary records the cleared win.
+    engine._max_ante = 9
+    assert engine.phase not in ("game_over", "won")
+    assert engine.finished
+    assert engine.result()["max_ante"] == 9

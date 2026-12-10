@@ -901,7 +901,8 @@ class BenchServer:
         if self._ended:
             return
         if self.engine.finished:
-            self.ended_reason = "won" if self.engine.result()["won"] else "game_over"
+            result = self.engine.result()
+            self.ended_reason = "won" if result["won"] or result["max_ante"] > 8 else "game_over"
         elif self.config.max_steps is not None and self.tool_calls >= self.config.max_steps:
             self.ended_reason = "step_budget"
         else:

@@ -98,7 +98,10 @@ class Engine:
 
     @property
     def finished(self) -> bool:
-        return self.phase in TERMINAL_PHASES
+        # jackdaw keeps playing endless mode after the Ante 8 boss falls, so the
+        # phase alone never reports the win; the ante boundary and the engine's
+        # own won flag settle the night here.
+        return self.phase in TERMINAL_PHASES or bool(self._game.won) or self._max_ante > 8
 
     @property
     def steps(self) -> int:
