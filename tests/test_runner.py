@@ -128,7 +128,6 @@ def test_agents_md_defaults_are_self_contained() -> None:
     assert "balatro_wiki_search" not in text
     assert "moves at the table" not in text
     assert "No limit on your moves" not in text
-    assert len(text.split()) < 700
 
 
 def test_agents_md_never_breaks_the_setting() -> None:

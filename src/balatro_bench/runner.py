@@ -221,7 +221,7 @@ def run_once(config: RunConfig) -> RunArtifact:
 
 
 def render_agents_md(*, seed: str, deck: str, stake: int, wiki: bool, max_steps: int | None) -> str:
-    """The agent's only briefing. Keep it self-contained and about one page."""
+    """The agent's only briefing. Self-contained; length follows content, not a cap."""
     deck_name = DECK_NAMES.get(deck)
     deck_label = f"**{deck_name}** (`{deck}`)" if deck_name else f"`{deck}`"
     stake_name = STAKE_NAMES.get(stake)
@@ -285,8 +285,8 @@ through your MCP client: find the server's tools and call them.
 
 Your harness reaches this server through codemode, so the balatro tools are not
 in your built-in tool list. Write a codemode script and call them as
-`tools.mcp__balatro_bench__<tool>(args)`, for example
-`tools.mcp__balatro_bench__balatro_select_blind({{}})`. Discover and inspect them
+`tools.mcp__balatro__<tool>(args)`, for example
+`tools.mcp__balatro__balatro_select_blind({{}})`. Discover and inspect them
 with `searchTools()`, `describeTool()`, or `describeNamespace("balatro")`.
 Read the table with
 `tools.read_mcp_resource({{server: "balatro", uri: "balatro://turn"}})`.
@@ -307,6 +307,9 @@ go again. Stop when the night ends.
 ## The reference book
 
 {wiki_section}
+
+Study the rules and the pairings as hard as you can: only full value from every
+hand carries you through the night.
 
 ## Your side of the table
 
