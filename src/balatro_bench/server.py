@@ -76,6 +76,7 @@ class Config:
         wiki_raw = os.environ.get("BALATRO_BENCH_WIKI_DIR", "").strip()
         result_raw = os.environ.get("BALATRO_BENCH_RESULT_PATH", "").strip()
         events_raw = os.environ.get("BALATRO_BENCH_EVENTS_PATH", "").strip()
+        auto_context = os.environ.get("BALATRO_BENCH_AUTO_CONTEXT", "1").strip().lower()
         return cls(
             seed=seed,
             run_dir=Path(run_dir),
@@ -85,6 +86,7 @@ class Config:
             max_steps=max_steps,
             result_path=Path(result_raw) if result_raw else None,
             events_path=Path(events_raw) if events_raw else None,
+            auto_context=auto_context not in ("0", "false", "no"),
         )
 
 
@@ -972,7 +974,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--port", type=int, default=8000, help="HTTP port.")
     args = parser.parse_args(argv)
     try:
-        config = replace(Config.from_env(), auto_context=not args.no_auto_context)
+        config = Config.from_env()
+        if args.no_auto_context:
+            config = replace(config, auto_context=False)
         server = BenchServer(config)
     except Exception as exc:
         print(f"balatro-bench: {exc}", file=sys.stderr)

@@ -652,3 +652,14 @@ def test_event_log_records_every_call_with_authoritative_state(tmp_path: Path) -
 
     # The log belongs to the house, not to the agent's directory.
     assert not (tmp_path / "run" / "events.jsonl").exists()
+
+
+def test_auto_context_env_switch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("BALATRO_BENCH_SEED", "ENVSEED")
+    monkeypatch.setenv("BALATRO_BENCH_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("BALATRO_BENCH_AUTO_CONTEXT", "0")
+    assert Config.from_env().auto_context is False
+    monkeypatch.setenv("BALATRO_BENCH_AUTO_CONTEXT", "1")
+    assert Config.from_env().auto_context is True
+    monkeypatch.delenv("BALATRO_BENCH_AUTO_CONTEXT")
+    assert Config.from_env().auto_context is True
