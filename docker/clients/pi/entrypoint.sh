@@ -98,6 +98,5 @@ exec pi \
   --no-skills \
   --no-prompt-templates \
   --no-themes \
-  --no-extensions \
   --approve \
   "$prompt"
