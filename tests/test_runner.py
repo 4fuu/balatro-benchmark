@@ -135,7 +135,7 @@ def test_agents_md_harness_section_follows_the_client() -> None:
 
     assert "tools.mcp__balatro__balatro_select_blind({})" in pi
     assert "balatro.balatro_select_blind({})" in uat
-    assert 'mcp.read_resource("balatro", "balatro://turn")' in uat
+    assert 'balatro.resources.get("balatro://turn")' in uat
     assert "codemode" not in uat
     assert "code_exec" in uat and "code_exec" not in pi
     assert "declared in your tool list" in dima

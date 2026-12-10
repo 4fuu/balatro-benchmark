@@ -261,8 +261,9 @@ def render_agents_md(
             "Your harness reaches this server through code_exec, so the balatro tools are not in your built-in tool list. "
             "Write a code_exec script and call them as `balatro.<tool>(args)`, for example "
             "`balatro.balatro_select_blind({})`. Discover and inspect them with `tool_search(\"balatro\")` and "
-            "`tool_describe(\"balatro.<tool>\")`. Read the table with `mcp.read_resource(\"balatro\", \"balatro://turn\")`. "
-            "Only the script's output reaches you, so return the state you need from each script instead of printing everything."
+            "`tool_describe(\"balatro.<tool>\")`. Read the table with `balatro.resources.get(\"balatro://turn\")`, "
+            "which returns the page text in `.text`. Only the script's output reaches you, so return the state you need "
+            "from each script instead of printing everything."
         ),
         "dima": (
             "The balatro tools are declared in your tool list as `balatro_*`; call them directly. Each tool result "

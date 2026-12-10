@@ -18,7 +18,7 @@ RUN apt-get update \
 # uat, outside any directory the agent works in. The tarball carries a bundled
 # libzvec_c_api.so and retrieval assets next to the binary, so keep the tree
 # intact and symlink the executable.
-RUN curl -fsSL https://github.com/4fuu/uri-agent/releases/download/v2026.1210.0/uat-2026.1210.0-x86_64-unknown-linux-gnu.tar.gz -o /tmp/uat.tar.gz \
+RUN curl -fsSL https://github.com/4fuu/uri-agent/releases/download/v2026.1210.1/uat-2026.1210.1-x86_64-unknown-linux-gnu.tar.gz -o /tmp/uat.tar.gz \
  && mkdir -p /opt/uat \
  && tar -xzf /tmp/uat.tar.gz -C /opt/uat \
  && chmod +x /opt/uat/uat \

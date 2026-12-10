@@ -4,7 +4,7 @@ Runs the uat CLI (github.com/4fuu/uri-agent, UAT runtime) as the agent and lets
 it reach the benchmark through a uat MCP server entry. uat exposes MCP servers
 as native modules inside ``code_exec``, so the game tools stay behind
 ``balatro.<tool>(args)`` and the agent reads ``balatro://`` resources with
-``mcp.read_resource``.
+``balatro.resources.get``.
 
 A caller-supplied configuration directory (``--client-config``) is copied into
 a private config directory; ``models.json`` is never read or rewritten. The
