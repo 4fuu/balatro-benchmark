@@ -158,8 +158,6 @@ export const RunsPage: Component<Props> = props => {
     });
   };
 
-  const count = createMemo(() => (view() === 'matrix' ? props.seeds.length : rows().length));
-
   return (
     <main ref={el => (root = el)} class="shell relative z-10 pt-[96px] pb-8">
       <header class="flex flex-wrap items-end justify-between gap-4">
@@ -168,7 +166,18 @@ export const RunsPage: Component<Props> = props => {
             {t(COPY.runs.title)}
           </h1>
           <p data-reveal class="num mt-2 text-[12px] text-ink-3">
-            <span class="text-ink-2">{count()}</span> {t(COPY.runs.count)}
+            <Show
+              when={view() === 'matrix'}
+              fallback={
+                <>
+                  <span class="text-ink-2">{rows().length}</span> {t(COPY.runs.count)}
+                </>
+              }
+            >
+              <span class="text-ink-2">{props.seeds.length}</span> {t(COPY.meta.seeds)}
+              <span class="mx-2 opacity-40">·</span>
+              <span class="text-ink-2">{props.runs.length}</span> {t(COPY.runs.count)}
+            </Show>
           </p>
         </div>
 
