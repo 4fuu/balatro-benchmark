@@ -1,22 +1,28 @@
+/**
+ * Procedural card art. Faces stay matte obsidian; every gold line, emblem and
+ * letter is painted into a second canvas that is used as the metalness map, so
+ * only the foil work reflects the studio light.
+ */
+
 export type Suit = 'spade' | 'heart' | 'diamond' | 'club';
 
 export interface FaceSpec {
   rank: string;
   suit: Suit;
-  /** Polychrome foil intensity 0..1 */
-  foil: number;
 }
 
-export interface BackSpec {
-  /** centre emblem */
-  emblem: 'diamond' | 'joker';
+export interface JokerSpec {
+  /** 0..1 prism intensity */
   foil: number;
 }
 
 const GOLD = '#E6C27A';
-const GOLD_SOFT = 'rgba(230, 194, 122, 0.55)';
+const GOLD_SOFT = 'rgba(230, 194, 122, 0.62)';
 const INK = '#F5F2EB';
 const CRIMSON = '#E5484D';
+const PAPER = '#0B0D14';
+
+type Ctx = CanvasRenderingContext2D;
 
 function makeCanvas(w: number, h: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -25,14 +31,7 @@ function makeCanvas(w: number, h: number): HTMLCanvasElement {
   return canvas;
 }
 
-function roundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
+function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -42,41 +41,48 @@ function roundRect(
   ctx.closePath();
 }
 
-function paper(ctx: CanvasRenderingContext2D, w: number, h: number, seed: number): void {
-  const base = ctx.createLinearGradient(0, 0, w, h);
-  base.addColorStop(0, '#12141B');
-  base.addColorStop(0.55, '#0B0D12');
-  base.addColorStop(1, '#08090D');
-  ctx.fillStyle = base;
+function mulberry(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Matte obsidian stock: flat, cool, never brown. */
+function paper(ctx: Ctx, w: number, h: number, seed: number): void {
+  ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, w, h);
 
-  // fine matte tooth
-  let s = seed * 9301 + 49297;
-  const rand = () => {
-    s = (s * 9301 + 49297) % 233280;
-    return s / 233280;
-  };
-  ctx.save();
-  for (let i = 0; i < 5200; i++) {
+  const rand = mulberry(seed);
+  for (let i = 0; i < 9000; i++) {
     const x = rand() * w;
     const y = rand() * h;
-    const a = rand() * 0.05;
-    ctx.fillStyle = rand() > 0.5 ? `rgba(245,242,235,${a})` : `rgba(0,0,0,${a * 1.6})`;
-    ctx.fillRect(x, y, 1.4, 1.4);
+    const a = rand() * 0.045;
+    ctx.fillStyle = rand() > 0.5 ? `rgba(245, 242, 235, ${a})` : `rgba(0, 0, 0, ${a * 1.8})`;
+    ctx.fillRect(x, y, 1.5, 1.5);
   }
-  ctx.restore();
 
-  // soft vignette
-  const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.78);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(0,0,0,0.5)');
+  const vig = ctx.createRadialGradient(
+    w / 2,
+    h / 2,
+    Math.min(w, h) * 0.25,
+    w / 2,
+    h / 2,
+    Math.max(w, h) * 0.8,
+  );
+  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vig.addColorStop(1, 'rgba(0, 0, 0, 0.42)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, w, h);
 }
 
-/** Guilloche-style linework: a rosette of rotated ellipses. */
+/** A rosette of rotated ellipses: guilloche-style security linework. */
 function rosette(
-  ctx: CanvasRenderingContext2D,
+  ctx: Ctx,
   cx: number,
   cy: number,
   rx: number,
@@ -87,7 +93,7 @@ function rosette(
   ctx.save();
   ctx.translate(cx, cy);
   ctx.strokeStyle = `rgba(230, 194, 122, ${alpha})`;
-  ctx.lineWidth = 1.15;
+  ctx.lineWidth = 1.2;
   for (let i = 0; i < turns; i++) {
     ctx.rotate(Math.PI / turns);
     ctx.beginPath();
@@ -98,7 +104,7 @@ function rosette(
 }
 
 export function drawSuit(
-  ctx: CanvasRenderingContext2D,
+  ctx: Ctx,
   suit: Suit,
   cx: number,
   cy: number,
@@ -134,7 +140,7 @@ export function drawSuit(
       break;
     case 'club':
       ctx.arc(0, -s * 0.46, s * 0.42, 0, Math.PI * 2);
-      ctx.moveTo(s * 0.44, s * 0.12);
+      ctx.moveTo(s * 0.94, s * 0.16);
       ctx.arc(s * 0.5, s * 0.16, s * 0.42, 0, Math.PI * 2);
       ctx.moveTo(-s * 0.08, s * 0.16);
       ctx.arc(-s * 0.5, s * 0.16, s * 0.42, 0, Math.PI * 2);
@@ -148,26 +154,46 @@ export function drawSuit(
   ctx.restore();
 }
 
-function frame(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const m = w * 0.062;
+/** A four-point prism star. */
+function prismStar(ctx: Ctx, cx: number, cy: number, r: number, color: string): void {
   ctx.save();
-  ctx.strokeStyle = GOLD_SOFT;
-  ctx.lineWidth = 1.5;
-  roundRect(ctx, m, m, w - m * 2, h - m * 2, w * 0.045);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(230, 194, 122, 0.22)';
-  ctx.lineWidth = 1;
-  roundRect(ctx, m + w * 0.018, m + w * 0.018, w - (m + w * 0.018) * 2, h - (m + w * 0.018) * 2, w * 0.034);
+  ctx.translate(cx, cy);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  const k = 0.16;
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2 - Math.PI / 2;
+    const radius = i % 2 === 0 ? r : r * k;
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function frame(ctx: Ctx, w: number, h: number, alpha = 1): void {
+  const m = w * 0.058;
+  ctx.save();
+  ctx.strokeStyle = `rgba(230, 194, 122, ${0.7 * alpha})`;
+  ctx.lineWidth = 2;
+  roundRect(ctx, m, m, w - m * 2, h - m * 2, w * 0.046);
   ctx.stroke();
 
-  // corner ticks
-  ctx.fillStyle = GOLD;
-  const t = w * 0.012;
+  ctx.strokeStyle = `rgba(230, 194, 122, ${0.3 * alpha})`;
+  ctx.lineWidth = 1;
+  roundRect(ctx, m + w * 0.02, m + w * 0.02, w - (m + w * 0.02) * 2, h - (m + w * 0.02) * 2, w * 0.034);
+  ctx.stroke();
+
+  ctx.fillStyle = `rgba(230, 194, 122, ${0.95 * alpha})`;
+  const t = w * 0.013;
   const pts: Array<[number, number]> = [
-    [m + w * 0.03, m + w * 0.03],
-    [w - m - w * 0.03, m + w * 0.03],
-    [m + w * 0.03, h - m - w * 0.03],
-    [w - m - w * 0.03, h - m - w * 0.03],
+    [m + w * 0.036, m + w * 0.036],
+    [w - m - w * 0.036, m + w * 0.036],
+    [m + w * 0.036, h - m - w * 0.036],
+    [w - m - w * 0.036, h - m - w * 0.036],
   ];
   for (const [x, y] of pts) {
     ctx.save();
@@ -179,156 +205,232 @@ function frame(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.restore();
 }
 
-export function createFaceCanvas(spec: FaceSpec, w = 1024, h = 1434): HTMLCanvasElement {
-  const canvas = makeCanvas(w, h);
-  const ctx = canvas.getContext('2d')!;
-  paper(ctx, w, h, spec.rank.charCodeAt(0));
+const SERIF = '"Instrument Serif", "Noto Serif SC", Georgia, serif';
+const SANS = '"Inter", system-ui, sans-serif';
 
+export interface CardArt {
+  map: HTMLCanvasElement;
+  /** White where the foil should shine, black where it should stay matte. */
+  foil: HTMLCanvasElement;
+}
+
+/**
+ * Paint the same vector work into the colour map and the foil mask. `paint`
+ * receives a context already styled for the current pass.
+ */
+function buildArt(
+  w: number,
+  h: number,
+  seed: number,
+  paint: (ctx: Ctx, foil: boolean) => void,
+): CardArt {
+  const map = makeCanvas(w, h);
+  const ctx = map.getContext('2d')!;
+  paper(ctx, w, h, seed);
+  paint(ctx, false);
+
+  const foil = makeCanvas(w, h);
+  const fctx = foil.getContext('2d')!;
+  fctx.fillStyle = '#000';
+  fctx.fillRect(0, 0, w, h);
+  paint(fctx, true);
+
+  return { map, foil };
+}
+
+export function createFaceArt(spec: FaceSpec, w = 1024, h = 1434): CardArt {
   const red = spec.suit === 'heart' || spec.suit === 'diamond';
   const suitColor = red ? CRIMSON : INK;
 
-  // iridescent foil bloom under the linework
-  if (spec.foil > 0) {
-    const g = ctx.createLinearGradient(w * 0.1, h * 0.05, w * 0.9, h * 0.95);
-    g.addColorStop(0, `rgba(230, 194, 122, ${0.1 * spec.foil})`);
-    g.addColorStop(0.35, `rgba(78, 141, 245, ${0.09 * spec.foil})`);
-    g.addColorStop(0.62, `rgba(229, 72, 77, ${0.07 * spec.foil})`);
-    g.addColorStop(1, `rgba(230, 194, 122, ${0.08 * spec.foil})`);
+  return buildArt(w, h, spec.rank.charCodeAt(0) * 31 + spec.suit.length, (ctx, foil) => {
+    frame(ctx, w, h, foil ? 1 : 1);
+    rosette(ctx, w / 2, h * 0.5, w * 0.36, w * 0.13, 14, foil ? 0.55 : 0.3);
+    rosette(ctx, w / 2, h * 0.5, w * 0.27, w * 0.27, 8, foil ? 0.3 : 0.14);
+
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    ctx.fillStyle = g;
-    roundRect(ctx, w * 0.07, h * 0.05, w * 0.86, h * 0.9, w * 0.04);
-    ctx.fill();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+    ctx.shadowBlur = w * 0.03;
+    ctx.shadowOffsetY = w * 0.008;
+    drawSuit(ctx, spec.suit, w / 2, h * 0.5, w * 0.17, foil ? '#FFFFFF' : suitColor);
     ctx.restore();
-  }
 
-  frame(ctx, w, h);
+    const drawIndex = (flip: boolean) => {
+      ctx.save();
+      ctx.translate(w * 0.155, h * 0.125);
+      if (flip) {
+        ctx.translate(w * 0.69, h * 0.75);
+        ctx.rotate(Math.PI);
+      }
+      ctx.fillStyle = foil ? '#FFFFFF' : suitColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `600 ${Math.round(w * 0.115)}px ${SERIF}`;
+      ctx.fillText(spec.rank, 0, 0);
+      drawSuit(ctx, spec.suit, 0, w * 0.115, w * 0.045, foil ? '#FFFFFF' : suitColor);
+      ctx.restore();
+    };
+    drawIndex(false);
+    drawIndex(true);
 
-  // centre rosette + large emblem
-  rosette(ctx, w / 2, h * 0.5, w * 0.36, w * 0.13, 14, 0.34);
-  rosette(ctx, w / 2, h * 0.5, w * 0.27, w * 0.27, 8, 0.16);
-
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.6)';
-  ctx.shadowBlur = w * 0.03;
-  ctx.shadowOffsetY = w * 0.008;
-  drawSuit(ctx, spec.suit, w / 2, h * 0.5, w * 0.17, suitColor);
-  ctx.restore();
-
-  // thin gold outline on the emblem
-  ctx.save();
-  ctx.strokeStyle = GOLD_SOFT;
-  ctx.lineWidth = 2;
-  drawSuit(ctx, spec.suit, w / 2, h * 0.5, w * 0.19, 'rgba(0,0,0,0)');
-  ctx.restore();
-
-  // corner indices
-  const drawIndex = (flip: boolean) => {
     ctx.save();
-    ctx.translate(w * 0.155, h * 0.125);
-    if (flip) {
-      ctx.translate(w * 0.69, h * 0.75);
-      ctx.rotate(Math.PI);
-    }
-    ctx.fillStyle = suitColor;
+    ctx.fillStyle = foil ? 'rgba(255, 255, 255, 0.9)' : 'rgba(230, 194, 122, 0.72)';
+    ctx.font = `500 ${Math.round(w * 0.024)}px ${SANS}`;
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `600 ${Math.round(w * 0.115)}px "Instrument Serif", "Noto Serif SC", Georgia, serif`;
-    ctx.fillText(spec.rank, 0, 0);
-    drawSuit(ctx, spec.suit, 0, w * 0.115, w * 0.045, suitColor);
+    ctx.letterSpacing = `${Math.round(w * 0.008)}px`;
+    ctx.fillText('BALATRO BENCH', w / 2, h * 0.9);
     ctx.restore();
-  };
-  drawIndex(false);
-  drawIndex(true);
-
-  // foil micro-label
-  ctx.save();
-  ctx.fillStyle = 'rgba(230, 194, 122, 0.62)';
-  ctx.font = `500 ${Math.round(w * 0.024)}px "Inter", system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.letterSpacing = `${Math.round(w * 0.008)}px`;
-  ctx.fillText('BALATRO BENCH', w / 2, h * 0.9);
-  ctx.restore();
-
-  return canvas;
+  });
 }
 
-export function createBackCanvas(spec: BackSpec, w = 1024, h = 1434): HTMLCanvasElement {
-  const canvas = makeCanvas(w, h);
-  const ctx = canvas.getContext('2d')!;
-  paper(ctx, w, h, spec.emblem.length * 37);
+export function createBackArt(w = 1024, h = 1434): CardArt {
+  return buildArt(w, h, 7717, (ctx, foil) => {
+    frame(ctx, w, h);
 
-  const g = ctx.createLinearGradient(0, h * 0.1, w, h * 0.9);
-  g.addColorStop(0, `rgba(230, 194, 122, ${0.12 * spec.foil})`);
-  g.addColorStop(0.5, `rgba(78, 141, 245, ${0.1 * spec.foil})`);
-  g.addColorStop(1, `rgba(229, 72, 77, ${0.08 * spec.foil})`);
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
-  ctx.restore();
-
-  frame(ctx, w, h);
-
-  // lattice
-  ctx.save();
-  ctx.strokeStyle = 'rgba(230, 194, 122, 0.16)';
-  ctx.lineWidth = 1;
-  const step = w * 0.085;
-  ctx.beginPath();
-  for (let x = -h; x < w + h; x += step) {
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + h, h);
-    ctx.moveTo(x + h, 0);
-    ctx.lineTo(x, h);
-  }
-  ctx.stroke();
-  ctx.restore();
-
-  // clear a medallion
-  const cx = w / 2;
-  const cy = h * 0.5;
-  const r = w * 0.3;
-  ctx.save();
-  ctx.fillStyle = '#0A0C10';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = GOLD;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(230, 194, 122, 0.3)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r - w * 0.022, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-
-  rosette(ctx, cx, cy, r * 0.78, r * 0.26, 16, 0.3);
-
-  if (spec.emblem === 'joker') {
     ctx.save();
-    ctx.fillStyle = GOLD;
+    ctx.strokeStyle = foil ? 'rgba(255, 255, 255, 0.34)' : 'rgba(230, 194, 122, 0.16)';
+    ctx.lineWidth = 1;
+    const step = w * 0.085;
+    ctx.beginPath();
+    for (let x = -h; x < w + h; x += step) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + h, h);
+      ctx.moveTo(x + h, 0);
+      ctx.lineTo(x, h);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    const cx = w / 2;
+    const cy = h * 0.5;
+    const r = w * 0.3;
+    ctx.save();
+    ctx.fillStyle = foil ? '#000' : PAPER;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = foil ? '#FFFFFF' : GOLD;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = foil ? 'rgba(255,255,255,0.45)' : 'rgba(230, 194, 122, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - w * 0.022, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    rosette(ctx, cx, cy, r * 0.78, r * 0.26, 16, foil ? 0.5 : 0.28);
+    prismStar(ctx, cx, cy, r * 0.44, foil ? '#FFFFFF' : GOLD);
+
+    ctx.save();
+    ctx.fillStyle = foil ? 'rgba(255,255,255,0.8)' : 'rgba(230, 194, 122, 0.55)';
+    ctx.font = `500 ${Math.round(w * 0.022)}px ${SANS}`;
+    ctx.textAlign = 'center';
+    ctx.letterSpacing = `${Math.round(w * 0.01)}px`;
+    ctx.fillText('STANDARD V1', cx, h * 0.915);
+    ctx.restore();
+  });
+}
+
+/**
+ * The hero card: a geometric jester crown over a prism star, with a vertical
+ * foil JOKER wordmark. Restrained linework, no cartoon face.
+ */
+export function createJokerArt(spec: JokerSpec, w = 1024, h = 1434): CardArt {
+  return buildArt(w, h, 4242, (ctx, foil) => {
+    frame(ctx, w, h);
+
+    const cx = w / 2;
+    const crownY = h * 0.36;
+    const crownW = w * 0.44;
+    const crownH = w * 0.24;
+
+    // crown: three prism points on a band
+    ctx.save();
+    ctx.translate(cx, crownY);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = foil ? '#FFFFFF' : GOLD;
+    ctx.fillStyle = foil ? 'rgba(255, 255, 255, 0.16)' : 'rgba(230, 194, 122, 0.1)';
+
+    ctx.beginPath();
+    ctx.moveTo(-crownW / 2, crownH * 0.5);
+    ctx.lineTo(-crownW / 2, -crownH * 0.28);
+    ctx.lineTo(-crownW * 0.24, crownH * 0.1);
+    ctx.lineTo(0, -crownH * 0.62);
+    ctx.lineTo(crownW * 0.24, crownH * 0.1);
+    ctx.lineTo(crownW / 2, -crownH * 0.28);
+    ctx.lineTo(crownW / 2, crownH * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-crownW / 2, crownH * 0.5);
+    ctx.lineTo(crownW / 2, crownH * 0.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-crownW / 2, crownH * 0.68);
+    ctx.lineTo(crownW / 2, crownH * 0.68);
+    ctx.stroke();
+    ctx.restore();
+
+    // crown jewels
+    const jewel = foil ? '#FFFFFF' : GOLD;
+    prismStar(ctx, cx, crownY - crownH * 0.62 - w * 0.045, w * 0.042, jewel);
+    prismStar(ctx, cx - crownW / 2, crownY - crownH * 0.28 - w * 0.034, w * 0.03, jewel);
+    prismStar(ctx, cx + crownW / 2, crownY - crownH * 0.28 - w * 0.034, w * 0.03, jewel);
+
+    // prism star rosette under the crown
+    const starY = h * 0.55;
+    rosette(ctx, cx, starY, w * 0.3, w * 0.1, 18, foil ? 0.45 : 0.24);
+    prismStar(ctx, cx, starY, w * 0.17, foil ? '#FFFFFF' : GOLD);
+    ctx.save();
+    ctx.strokeStyle = foil ? 'rgba(255,255,255,0.7)' : GOLD_SOFT;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, starY, w * 0.215, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // vertical foil wordmark
+    const letters = 'JOKER';
+    ctx.save();
+    ctx.fillStyle = foil ? '#FFFFFF' : GOLD;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `italic 400 ${Math.round(w * 0.2)}px "Instrument Serif", Georgia, serif`;
-    ctx.fillText('J', cx, cy + w * 0.005);
+    ctx.font = `600 ${Math.round(w * 0.082)}px ${SERIF}`;
+    const startY = h * 0.735;
+    const gap = h * 0.047;
+    for (let i = 0; i < letters.length; i++) {
+      ctx.fillText(letters[i], w * 0.185, startY + i * gap);
+    }
     ctx.restore();
-  } else {
-    drawSuit(ctx, 'diamond', cx, cy, w * 0.13, GOLD);
-  }
 
-  ctx.save();
-  ctx.fillStyle = 'rgba(230, 194, 122, 0.5)';
-  ctx.font = `500 ${Math.round(w * 0.022)}px "Inter", system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.letterSpacing = `${Math.round(w * 0.01)}px`;
-  ctx.fillText('STANDARD V1', cx, h * 0.915);
-  ctx.restore();
+    ctx.save();
+    ctx.fillStyle = foil ? 'rgba(255,255,255,0.85)' : 'rgba(230, 194, 122, 0.72)';
+    ctx.font = `500 ${Math.round(w * 0.023)}px ${SANS}`;
+    ctx.textAlign = 'center';
+    ctx.letterSpacing = `${Math.round(w * 0.01)}px`;
+    ctx.fillText('BALATRO BENCH', cx, h * 0.915);
+    ctx.restore();
 
-  return canvas;
+    if (!foil && spec.foil > 0) {
+      // a faint prism bloom so the polychrome reads even without the light sweep
+      const g = ctx.createLinearGradient(w * 0.15, h * 0.2, w * 0.85, h * 0.85);
+      g.addColorStop(0, `rgba(230, 194, 122, ${0.1 * spec.foil})`);
+      g.addColorStop(0.45, `rgba(78, 141, 245, ${0.07 * spec.foil})`);
+      g.addColorStop(0.7, `rgba(229, 72, 77, ${0.06 * spec.foil})`);
+      g.addColorStop(1, `rgba(230, 194, 122, ${0.08 * spec.foil})`);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = g;
+      roundRect(ctx, w * 0.07, h * 0.05, w * 0.86, h * 0.9, w * 0.04);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
 }
 
 /** Soft round sprite used for dust motes. */
@@ -339,6 +441,25 @@ export function createDustCanvas(size = 64): HTMLCanvasElement {
   g.addColorStop(0, 'rgba(245, 242, 235, 0.9)');
   g.addColorStop(0.4, 'rgba(245, 242, 235, 0.25)');
   g.addColorStop(1, 'rgba(245, 242, 235, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return canvas;
+}
+
+/**
+ * Radial studio spot used behind the cards. The falloff stops at a quarter of
+ * the canvas so the plane can be much larger than the visible spot, which keeps
+ * its edges off screen.
+ */
+export function createGlowCanvas(size = 1024): HTMLCanvasElement {
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext('2d')!;
+  const radius = size * 0.25;
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, radius);
+  g.addColorStop(0, 'rgba(230, 194, 122, 0.5)');
+  g.addColorStop(0.28, 'rgba(230, 194, 122, 0.16)');
+  g.addColorStop(0.62, 'rgba(78, 141, 245, 0.05)');
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
   return canvas;

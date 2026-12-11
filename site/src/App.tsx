@@ -1,9 +1,9 @@
 import type { Component } from 'solid-js';
-import { createEffect, createMemo, Errored, Loading, Match, onSettled, Show, Switch } from 'solid-js';
-import { BalatroStage3D } from './components/BalatroStage3D';
+import { createEffect, createMemo, Errored, Loading, Match, Show, Switch } from 'solid-js';
 import { Footer } from './components/Footer';
 import { TopNav } from './components/TopNav';
 import { fetchLeaderboard, fetchManifest, fetchModel, fetchRun, fetchRunIndex } from './lib/data';
+import { COPY, t } from './lib/i18n';
 import { route } from './lib/router';
 import { Home } from './pages/Home';
 import { Hero } from './pages/Hero';
@@ -13,9 +13,9 @@ import { RunsPage } from './pages/RunsPage';
 
 const NotFound: Component = () => (
   <main class="shell relative z-10 flex min-h-[60vh] flex-col items-start justify-center pt-[96px]">
-    <h1 class="display text-[28px] text-ink">没有这一页</h1>
+    <h1 class="display text-[28px] text-ink">{t(COPY.notFound.title)}</h1>
     <a href="#/" class="link-quiet mt-4 text-[13px]">
-      ← 返回总榜
+      ← {t(COPY.notFound.back)}
     </a>
   </main>
 );
@@ -23,31 +23,6 @@ const NotFound: Component = () => (
 const LoadError: Component<{ message: string }> = props => (
   <p class="shell relative z-10 py-16 text-[13px] text-ink-2">{props.message}</p>
 );
-
-const Scrim: Component = () => {
-  let el: HTMLDivElement | undefined;
-
-  onSettled(() => {
-    const update = () => {
-      if (!el) return;
-      const vh = window.innerHeight || 1;
-      const t = Math.max(0, Math.min(1, window.scrollY / (vh * 0.62)));
-      el.style.opacity = String(t);
-    };
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    return () => window.removeEventListener('scroll', update);
-  });
-
-  return (
-    <div
-      ref={el => (el = el)}
-      aria-hidden="true"
-      class="pointer-events-none fixed inset-0 z-0 opacity-0"
-      style={{ 'background-color': 'var(--scrim)' }}
-    />
-  );
-};
 
 const Routes: Component = () => {
   const manifest = createMemo(() => fetchManifest());
@@ -91,6 +66,7 @@ const Routes: Component = () => {
           <Errored fallback={err => <LoadError message={String(err())} />}>
             <RunsPage
               runs={runIndex()}
+              seeds={manifest().seeds}
               modelNames={new Map(leaderboard().models.map(m => [m.key, m.name] as const))}
             />
           </Errored>
@@ -121,7 +97,9 @@ const Routes: Component = () => {
                 <RunPage
                   manifest={manifest()}
                   run={run()}
-                  modelName={leaderboard().models.find(m => m.key === run().model_key)?.name ?? run().model_key}
+                  modelName={
+                    leaderboard().models.find(m => m.key === run().model_key)?.name ?? run().model_key
+                  }
                 />
               )}
             </Show>
@@ -137,19 +115,13 @@ export const App: Component = () => {
 
   createEffect(
     () => routeName(),
-    name => {
-      document.title =
-        name === 'home' ? 'Balatro Bench · 小丑牌大模型评测' : 'Balatro Bench · 对局';
+    () => {
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     },
   );
 
   return (
     <>
-      <Show when={routeName() === 'home'}>
-        <BalatroStage3D />
-      </Show>
-      <Scrim />
       <TopNav />
       <Routes />
       <Footer />

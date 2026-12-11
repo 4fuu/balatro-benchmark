@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createSignal, onSettled } from 'solid-js';
+import { COPY, t } from '../lib/i18n';
 
 const REPO_URL = 'https://github.com/4fuu/balatro-benchmark';
 const SCORING_URL = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring.md';
@@ -15,10 +16,10 @@ export const Footer: Component = () => {
   return (
     <footer class="hairline-t relative z-10 mt-24 bg-void">
       <div class="shell flex flex-col gap-3 py-8 text-[12.5px] text-ink-3 sm:flex-row sm:items-center sm:justify-between">
-        <span class="text-ink-2">Balatro Bench · Scoring Standard v1</span>
+        <span class="text-ink-2">{t(COPY.footer.tagline)}</span>
         <nav class="flex items-center gap-6">
           <a href={REPO_URL} target="_blank" rel="noreferrer" class="link-quiet">
-            GitHub
+            {t(COPY.nav.github)}
           </a>
           <a href={SCORING_URL} target="_blank" rel="noreferrer" class="link-quiet">
             docs/scoring.md

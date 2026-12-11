@@ -20,7 +20,8 @@ const RINGS = [0.25, 0.5, 0.75, 1];
 export const RadarChart: Component<Props> = props => {
   const size = () => props.size ?? 260;
   const center = () => size() / 2;
-  const radius = () => size() / 2 - 34;
+  // leave room for the longest label on the left and right vertices
+  const radius = () => size() / 2 - 54;
 
   const angle = (i: number) => -Math.PI / 2 + (i / props.items.length) * Math.PI * 2;
   const point = (i: number, r: number) => {
@@ -80,14 +81,14 @@ export const RadarChart: Component<Props> = props => {
       </For>
       <For each={props.items}>
         {(item, i) => {
-          const [x, y] = point(i(), radius() + 18);
+          const [x, y] = point(i(), radius() + 14);
           return (
             <text
               x={x}
               y={y}
-              text-anchor="middle"
+              text-anchor={Math.abs(x - center()) < 6 ? 'middle' : x > center() ? 'start' : 'end'}
               dominant-baseline="middle"
-              class="fill-[#9C988F] text-[10.5px]"
+              class="fill-[#9C988F] text-[9.5px]"
             >
               {item.label}
             </text>

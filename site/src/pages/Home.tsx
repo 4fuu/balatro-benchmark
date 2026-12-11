@@ -1,10 +1,13 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DotBar } from '../components/DotBar';
-import { GROUPS, formatCompact, formatInt, padRank } from '../lib/format';
+import { ScoreNumber } from '../components/ScoreNumber';
+import { AXIS_LABEL, COPY, GROUP_LABEL, handName, t } from '../lib/i18n';
+import { formatCompact, formatInt, padRank } from '../lib/format';
+import { afterFlush, gsap, reducedMotion, revealOnScroll } from '../lib/motion';
 import { navigate } from '../lib/router';
 import { attachStickyHead } from '../lib/sticky';
-import type { Leaderboard, LeaderboardModel, Manifest, ModelDetail } from '../lib/types';
+import type { GroupKey, Leaderboard, LeaderboardModel, Manifest, ModelDetail } from '../lib/types';
 
 type SortKey =
   | 'score'
@@ -19,25 +22,32 @@ type SortKey =
 
 interface Column {
   key: SortKey;
-  label: string;
+  label: { zh: string; en: string };
   sub?: string;
-  width: string;
+  width: number;
 }
 
+// Widths are exact: the table uses a fixed layout so the pinned columns and
+// the horizontal scroll behave the same at every viewport.
 const BASE_COLUMNS: Column[] = [
-  { key: 'score', label: 'v1 总分', width: 'w-[200px]' },
-  { key: 'outcome', label: '结果', sub: '/60', width: 'w-[84px]' },
-  { key: 'strategy', label: '策略', sub: '/28', width: 'w-[84px]' },
-  { key: 'execution', label: '执行', sub: '/12', width: 'w-[84px]' },
-  { key: 'wins', label: '胜场', width: 'w-[72px]' },
-  { key: 'mean_ante', label: '平均 Ante', width: 'w-[104px]' },
-  { key: 'max_ante', label: '最深 Ante', width: 'w-[104px]' },
-  { key: 'best_hand', label: '最佳单手', width: 'w-[164px]' },
-  { key: 'tokens', label: '输出 / 推理 Token', width: 'w-[170px]' },
+  { key: 'score', label: COPY.columns.score, width: 204 },
+  { key: 'outcome', label: COPY.columns.outcome, sub: '/60', width: 80 },
+  { key: 'strategy', label: COPY.columns.strategy, sub: '/28', width: 80 },
+  { key: 'execution', label: COPY.columns.execution, sub: '/12', width: 80 },
+  { key: 'wins', label: COPY.columns.wins, width: 64 },
+  { key: 'mean_ante', label: COPY.columns.meanAnte, width: 96 },
+  { key: 'max_ante', label: COPY.columns.maxAnte, width: 96 },
+  { key: 'best_hand', label: COPY.columns.bestHand, width: 140 },
+  { key: 'tokens', label: COPY.columns.tokens, width: 140 },
 ];
 
+const GROUP_MAX: Record<GroupKey, number> = { outcome: 60, strategy: 28, execution: 12 };
+const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
+
 const RANK_W = 60;
-const NAME_W = 250;
+const NAME_W = 224;
+const AXIS_W = 168;
+const TABLE_W = RANK_W + NAME_W + BASE_COLUMNS.reduce((n, c) => n + c.width, 0);
 
 function sortValue(m: LeaderboardModel, key: SortKey): number {
   switch (key) {
@@ -62,9 +72,9 @@ function sortValue(m: LeaderboardModel, key: SortKey): number {
   }
 }
 
-const th = 'px-4 py-3 text-right text-[11.5px] font-normal tracking-[0.06em] whitespace-nowrap text-ink-3';
+const th = 'px-3 py-3 text-right align-bottom text-[11.5px] leading-[1.35] font-normal tracking-[0.06em] text-ink-3';
 const thAxis = 'px-4 py-3 text-right text-[11px] font-normal tracking-[0.04em] text-ink-3';
-const td = 'px-4 py-[18px] text-right align-middle text-[13px] whitespace-nowrap';
+const td = 'px-3 py-[18px] text-right align-middle text-[13px] whitespace-nowrap';
 
 interface Props {
   manifest: Manifest;
@@ -74,7 +84,14 @@ interface Props {
 
 export const Home: Component<Props> = props => {
   let scroller: HTMLDivElement | undefined;
-  onSettled(() => (scroller ? attachStickyHead(scroller) : undefined));
+  let root: HTMLElement | undefined;
+
+  onSettled(() => {
+    const cleanups: Array<() => void> = [];
+    if (scroller) cleanups.push(attachStickyHead(scroller));
+    if (root) cleanups.push(revealOnScroll(root));
+    return () => cleanups.forEach(fn => fn());
+  });
 
   const [query, setQuery] = createSignal('');
   const [provider, setProvider] = createSignal<string | null>(null);
@@ -130,37 +147,70 @@ export const Home: Component<Props> = props => {
     setAsc(false);
   };
 
+  /** Filters animate the row list rather than snapping it. */
+  const animateRows = () => {
+    afterFlush(() => {
+      const el = root;
+      if (!el) return;
+      const trs = gsap.utils.toArray<HTMLElement>('tbody tr', el);
+      if (trs.length === 0) return;
+      if (reducedMotion()) {
+        gsap.set(trs, { opacity: 1, y: 0 });
+        return;
+      }
+      gsap.fromTo(
+        trs,
+        { opacity: 0, y: 8 },
+        { opacity: 1, y: 0, duration: 0.3, ease: 'power2.out', stagger: 0.035, overwrite: true },
+      );
+    });
+  };
+
   const metaStrip = createMemo(() => {
     const runs = props.manifest.batches.reduce((n, b) => n + b.runs_total, 0);
     return [
-      { value: String(props.leaderboard.models.length), label: 'models' },
-      { value: String(runs), label: 'runs' },
-      { value: String(props.manifest.seeds.length), label: 'seeds' },
-      { value: props.manifest.standard, label: '' },
+      { value: String(props.leaderboard.models.length), label: t(COPY.meta.models), lead: false },
+      { value: String(runs), label: t(COPY.meta.runs), lead: false },
+      { value: String(props.manifest.seeds.length), label: t(COPY.meta.seeds), lead: false },
+      { value: props.manifest.standard, label: t(COPY.meta.standard), lead: true },
     ];
   });
 
   return (
-    <main
-      class="shell relative z-10"
-      style={{
-        background:
-          'linear-gradient(to bottom, rgba(6, 7, 10, 0) 0px, rgba(6, 7, 10, 0.92) 150px, rgba(6, 7, 10, 0.92) 100%)',
-      }}
-    >
+    <main ref={el => (root = el)} class="shell">
+      {/* The stacking context lives on this wrapper, not on <main>: a
+          positioned, z-indexed <main> hides the fixed 3D stage on narrow
+          viewports. */}
+      <div
+        class="relative z-10"
+        style={{
+          background:
+            'linear-gradient(to bottom, rgba(6, 7, 10, 0) 0px, rgba(6, 7, 10, 0.92) 150px, rgba(6, 7, 10, 0.92) 100%)',
+        }}
+      >
       <section id="leaderboard" class="scroll-mt-[84px]">
         <div class="flex flex-wrap items-end justify-between gap-4">
-          <h2 class="display text-[24px] text-ink sm:text-[28px]">总榜</h2>
-          <p class="num text-[12px] text-ink-3">
+          <h2 data-reveal class="display text-[24px] text-ink sm:text-[28px]">
+            {t(COPY.board.title)}
+          </h2>
+          <p data-reveal class="num text-[12px] text-ink-3">
             <For each={metaStrip()}>
               {(item, i) => (
                 <>
                   <Show when={i() > 0}>
                     <span class="mx-2">·</span>
                   </Show>
-                  <span class="text-ink-2">{item.value}</span>
-                  <Show when={item.label}>
-                    <span class="ml-1">{item.label}</span>
+                  <Show
+                    when={item.lead}
+                    fallback={
+                      <>
+                        <span class="text-ink-2">{item.value}</span>
+                        <span class="ml-1">{item.label}</span>
+                      </>
+                    }
+                  >
+                    <span>{item.label}</span>
+                    <span class="ml-1 text-ink-2">{item.value}</span>
                   </Show>
                 </>
               )}
@@ -168,7 +218,7 @@ export const Home: Component<Props> = props => {
           </p>
         </div>
 
-        <div class="mt-6 flex flex-wrap items-center gap-2">
+        <div data-reveal class="mt-6 flex flex-wrap items-center gap-2">
           <label class="relative flex items-center">
             <svg
               class="pointer-events-none absolute left-3 h-3.5 w-3.5 text-ink-3"
@@ -182,9 +232,12 @@ export const Home: Component<Props> = props => {
             <input
               type="search"
               value={query()}
-              placeholder="搜索模型"
-              aria-label="搜索模型"
-              onInput={e => setQuery(e.currentTarget.value)}
+              placeholder={t(COPY.board.search)}
+              aria-label={t(COPY.board.search)}
+              onInput={e => {
+                setQuery(e.currentTarget.value);
+                animateRows();
+              }}
               class="h-[28px] w-[190px] rounded-full bg-[rgba(245,242,235,0.04)] pr-3 pl-8 text-[12.5px] text-ink placeholder:text-ink-3 focus:outline-1 focus:outline-cobalt/60"
             />
           </label>
@@ -195,7 +248,10 @@ export const Home: Component<Props> = props => {
                 type="button"
                 class="pill"
                 data-active={provider() === p ? 'true' : 'false'}
-                onClick={() => setProvider(provider() === p ? null : p)}
+                onClick={() => {
+                  setProvider(provider() === p ? null : p);
+                  animateRows();
+                }}
               >
                 {p}
               </button>
@@ -206,52 +262,78 @@ export const Home: Component<Props> = props => {
             type="button"
             class="pill"
             data-active={wonOnly() ? 'true' : 'false'}
-            onClick={() => setWonOnly(v => !v)}
+            onClick={() => {
+              setWonOnly(v => !v);
+              animateRows();
+            }}
           >
-            已通关
+            {t(COPY.board.cleared)}
           </button>
 
           <button
             type="button"
             class="pill ml-auto"
             data-active={axesOpen() ? 'true' : 'false'}
-            aria-expanded={axesOpen() ? "true" : "false"}
-            onClick={() => setAxesOpen(v => !v)}
+            aria-expanded={axesOpen() ? 'true' : 'false'}
+            onClick={() => {
+              setAxesOpen(v => !v);
+              afterFlush(() => {
+                const el = scroller;
+                if (!el) return;
+                const extra = el.querySelectorAll('thead th').length - (BASE_COLUMNS.length + 2);
+                if (!axesOpen() || extra <= 0) return;
+                gsap.fromTo(
+                  gsap.utils.toArray<HTMLElement>('thead th', el).slice(-extra),
+                  { opacity: 0, x: 14 },
+                  { opacity: 1, x: 0, duration: 0.32, ease: 'power2.out', stagger: 0.02 },
+                );
+              });
+            }}
           >
-            {axesOpen() ? '收起 10 轴' : '展开 10 轴'}
+            {axesOpen() ? t(COPY.board.collapseAxes) : t(COPY.board.expandAxes)}
           </button>
         </div>
 
         <div ref={el => (scroller = el)} class="lb-scroll lb-table mt-5">
-          <table class="w-full min-w-[1160px] border-collapse">
+          <table
+            class="w-full border-collapse"
+            style={{
+              'table-layout': 'fixed',
+              'min-width': `${TABLE_W}px`,
+              width: `${TABLE_W}px`,
+            }}
+          >
             <thead>
               <tr class="hairline-b">
                 <th
                   class="sticky-col px-4 py-3 text-left text-[11.5px] font-normal tracking-[0.06em] text-ink-3"
                   style={{ left: '0px', width: `${RANK_W}px` }}
                 >
-                  #
+                  {t(COPY.columns.rank)}
                 </th>
                 <th
                   class="sticky-col px-4 py-3 text-left text-[11.5px] font-normal tracking-[0.06em] text-ink-3"
                   style={{ width: `${NAME_W}px` }}
                 >
-                  模型
+                  {t(COPY.columns.model)}
                 </th>
                 <For each={BASE_COLUMNS}>
                   {col => (
-                    <th class={`${th} bg-void`} style={{ width: col.width }}>
+                    <th class={th} style={{ width: `${col.width}px` }}>
                       <button
                         type="button"
                         class={[
-                          'inline-flex items-center gap-1.5 transition-colors',
+                          'inline-flex flex-wrap items-baseline justify-end gap-x-1.5 transition-colors',
                           sortKey() === col.key ? 'text-ink' : 'text-ink-3 hover:text-ink-2',
                         ].join(' ')}
-                        onClick={() => toggleSort(col.key)}
+                        onClick={() => {
+                          toggleSort(col.key);
+                          animateRows();
+                        }}
                       >
-                        <span>{col.label}</span>
+                        <span>{t(col.label)}</span>
                         <Show when={col.sub}>
-                          <span class="num text-ink-3">{col.sub}</span>
+                          <span class="num whitespace-nowrap text-ink-3">{col.sub}</span>
                         </Show>
                         <Show when={sortKey() === col.key}>
                           <span aria-hidden="true" class="text-[9px] text-cobalt">
@@ -265,9 +347,11 @@ export const Home: Component<Props> = props => {
                 <Show when={axesOpen()}>
                   <For each={axisList()}>
                     {axis => (
-                      <th class={`${thAxis} w-[168px]`} title={axis.name}>
-                        <span class="block truncate text-ink-2">{axis.name}</span>
-                        <span class="num block text-[10px] text-ink-3">w {axis.weight}</span>
+                      <th class={thAxis} style={{ width: `${AXIS_W}px` }} title={axis.description}>
+                        <span class="block truncate text-ink-2">{t(AXIS_LABEL[axis.key] ?? { zh: axis.key, en: axis.key })}</span>
+                        <span class="num block text-[10px] text-ink-3">
+                          {Math.round(axis.weight * 100)}%
+                        </span>
                       </th>
                     )}
                   </For>
@@ -280,7 +364,7 @@ export const Home: Component<Props> = props => {
                 fallback={
                   <tr>
                     <td colspan={BASE_COLUMNS.length + 2} class="px-4 py-12 text-center text-[13px] text-ink-3">
-                      没有匹配的模型
+                      {t(COPY.board.empty)}
                     </td>
                   </tr>
                 }
@@ -289,30 +373,29 @@ export const Home: Component<Props> = props => {
                   const rank = () => rankOf(m.key);
                   const axes = () => axesByKey().get(m.key);
                   return (
-                    <tr
-                      class="hairline-b cursor-pointer transition-colors hover:bg-hover"
-                      onClick={() => navigate(`#/model/${m.key}`)}
-                    >
+                    <tr class="hairline-b cursor-pointer" onClick={() => navigate(`#/model/${m.key}`)}>
                       <td class="sticky-col px-4 py-[18px] align-middle" style={{ left: '0px' }}>
                         <span class={['num text-[13px]', rank() === 1 ? 'text-gold' : 'text-ink-2'].join(' ')}>
                           {padRank(rank())}
                         </span>
                       </td>
                       <td class="sticky-col px-4 py-[18px] align-middle">
-                        <div class="flex items-center gap-2.5">
-                          <span class="truncate text-[14px] text-ink">{m.name}</span>
+                        <div class="truncate text-[14px] text-ink" title={m.name}>
+                          {m.name}
+                        </div>
+                        <div class="mt-1 flex items-center gap-2">
+                          <span class="truncate text-[12px] text-ink-3">{m.provider}</span>
                           <Show when={m.wins > 0}>
-                            <span class="num shrink-0 rounded-full bg-gold/12 px-1.5 py-[2px] text-[10px] leading-none tracking-[0.06em] text-gold">
-                              WIN
+                            <span class="shrink-0 rounded-full bg-gold/12 px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em] text-gold">
+                              {t(COPY.badge.win)}
                             </span>
                           </Show>
                         </div>
-                        <div class="mt-1 truncate text-[12px] text-ink-3">{m.provider}</div>
                       </td>
                       <td class={td}>
                         <div class="flex items-center justify-end gap-3">
                           <DotBar value={m.score / 100} label={`${m.score} / 100`} />
-                          <span class="num w-[44px] text-[15px] text-ink">{m.score.toFixed(1)}</span>
+                          <ScoreNumber value={m.score} class="w-[44px] text-[15px] text-ink" />
                         </div>
                       </td>
                       <td class={td}>
@@ -335,7 +418,7 @@ export const Home: Component<Props> = props => {
                       </td>
                       <td class={td}>
                         <span class="num text-ink-2">{formatInt(m.best_hand)}</span>
-                        <span class="ml-2 text-[11.5px] text-ink-3">{m.best_hand_type}</span>
+                        <span class="ml-2 text-[11.5px] text-ink-3">{handName(m.best_hand_type)}</span>
                       </td>
                       <td class={td}>
                         <span class="num text-ink-2">{formatCompact(m.usage.output)}</span>
@@ -350,7 +433,7 @@ export const Home: Component<Props> = props => {
                                 <DotBar
                                   value={axes()?.[axis.key] ?? 0}
                                   dots={10}
-                                  label={`${axis.name} ${Math.round((axes()?.[axis.key] ?? 0) * 100)}%`}
+                                  label={`${Math.round((axes()?.[axis.key] ?? 0) * 100)}%`}
                                 />
                                 <span class="num w-[22px] text-[12.5px] text-ink-2">
                                   {Math.round((axes()?.[axis.key] ?? 0) * 100)}
@@ -370,17 +453,16 @@ export const Home: Component<Props> = props => {
       </section>
 
       <section class="mt-16">
-        <h2 class="display text-[20px] text-ink sm:text-[22px]">分组得分</h2>
-        <div class="mt-5 grid gap-4 md:grid-cols-3">
-          <For each={GROUPS}>
+        <h2 data-reveal class="display text-[20px] text-ink sm:text-[22px]">
+          {t(COPY.board.groups)}
+        </h2>
+        <div data-reveal-group class="mt-5 grid gap-4 md:grid-cols-3">
+          <For each={GROUP_ORDER}>
             {group => (
-              <div class="rounded-[14px] bg-elevated p-6">
+              <div data-reveal class="rounded-[14px] bg-elevated p-6">
                 <div class="flex items-baseline justify-between">
-                  <div>
-                    <span class="text-[15px] text-ink">{group.zh}</span>
-                    <span class="editorial ml-2 text-[15px] text-ink-3">{group.en}</span>
-                  </div>
-                  <span class="num text-[12px] text-ink-3">/{group.max}</span>
+                  <span class="text-[15px] text-ink">{t(GROUP_LABEL[group])}</span>
+                  <span class="num text-[12px] text-ink-3">/{GROUP_MAX[group]}</span>
                 </div>
                 <div class="mt-5 space-y-4">
                   <For each={rows().slice(0, 6)}>
@@ -389,12 +471,12 @@ export const Home: Component<Props> = props => {
                         <span class="truncate text-[13px] text-ink-2">{m.name}</span>
                         <span class="flex shrink-0 items-center gap-3">
                           <DotBar
-                            value={m.group_scores[group.key] / group.max}
+                            value={m.group_scores[group] / GROUP_MAX[group]}
                             dots={12}
-                            label={`${m.group_scores[group.key]} / ${group.max}`}
+                            label={`${m.group_scores[group]} / ${GROUP_MAX[group]}`}
                           />
                           <span class="num w-[32px] text-right text-[13px] text-ink">
-                            {m.group_scores[group.key].toFixed(1)}
+                            {m.group_scores[group].toFixed(1)}
                           </span>
                         </span>
                       </div>
@@ -406,6 +488,8 @@ export const Home: Component<Props> = props => {
           </For>
         </div>
       </section>
+      </div>
     </main>
   );
 };
+
