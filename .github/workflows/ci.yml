@@ -61,7 +61,7 @@ jobs:
           fi
       - name: Check for committed secrets
         run: |
-          if git grep -n -E '(BEGIN [A-Z ]*PRIVATE KEY|sk-[A-Za-z0-9]{20,})' -- ':!.github/workflows/ci.yml'; then
+          if git grep -n -E '(-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9]{20,})' -- ':!.github/workflows/ci.yml'; then
             echo "::error::Potential secret found in tracked files"
             exit 1
           fi
