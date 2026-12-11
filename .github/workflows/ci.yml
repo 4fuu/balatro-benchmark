@@ -27,8 +27,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shell syntax
-        run: bash -n run-bench.sh docker/entrypoint-server.sh docker/clients/pi/entrypoint.sh
+        run: |
+          bash -n \
+            run-bench.sh \
+            docker/entrypoint-server.sh \
+            docker/clients/pi/entrypoint.sh \
+            docker/clients/dima/entrypoint.sh \
+            docker/clients/uat/entrypoint.sh
       - name: Compose config
-        run: docker compose -f docker-compose.yml -f docker/clients/pi/compose.yaml config --quiet
-      - name: Build images
+        run: |
+          for client in pi dima uat; do
+            CLIENT="$client" docker compose \
+              -f docker-compose.yml \
+              -f "docker/clients/$client/compose.yaml" \
+              config --quiet
+          done
+      - name: Build pi image
         run: docker compose -f docker-compose.yml -f docker/clients/pi/compose.yaml build
+
+  validate-results:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate public results
+        run: |
+          if [ -f tools/validate_results.py ]; then
+            python tools/validate_results.py
+          else
+            echo "tools/validate_results.py not present; skipping public results validation"
+          fi
+      - name: Check for committed secrets
+        run: |
+          if git grep -n -E '(BEGIN [A-Z ]*PRIVATE KEY|sk-[A-Za-z0-9]{20,})' -- ':!.github/workflows/ci.yml'; then
+            echo "::error::Potential secret found in tracked files"
+            exit 1
+          fi
+          echo "No committed secrets found in tracked files."
