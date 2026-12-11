@@ -1,0 +1,34 @@
+import type { Component } from 'solid-js';
+import { createSignal, onSettled } from 'solid-js';
+
+const REPO_URL = 'https://github.com/4fuu/balatro-benchmark';
+const SCORING_URL = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring.md';
+const NOTICE_URL = 'https://github.com/4fuu/balatro-benchmark/blob/main/NOTICE.md';
+
+export const Footer: Component = () => {
+  const [year, setYear] = createSignal('');
+
+  onSettled(() => {
+    setYear(String(new Date().getFullYear()));
+  });
+
+  return (
+    <footer class="hairline-t relative z-10 mt-24 bg-void">
+      <div class="shell flex flex-col gap-3 py-8 text-[12.5px] text-ink-3 sm:flex-row sm:items-center sm:justify-between">
+        <span class="text-ink-2">Balatro Bench · Scoring Standard v1</span>
+        <nav class="flex items-center gap-6">
+          <a href={REPO_URL} target="_blank" rel="noreferrer" class="link-quiet">
+            GitHub
+          </a>
+          <a href={SCORING_URL} target="_blank" rel="noreferrer" class="link-quiet">
+            docs/scoring.md
+          </a>
+          <a href={NOTICE_URL} target="_blank" rel="noreferrer" class="link-quiet">
+            NOTICE.md
+          </a>
+          <span class="num">{year()}</span>
+        </nav>
+      </div>
+    </footer>
+  );
+};

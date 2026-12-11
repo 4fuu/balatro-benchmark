@@ -1,0 +1,204 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Noto Sans SC", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Noto Serif SC", "Songti SC", "Source Han Serif SC", ui-serif, Georgia, serif;
+  --font-editorial: "Instrument Serif", "Noto Serif SC", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --color-void: #06070A;
+  --color-surface: #0A0C10;
+  --color-elevated: #10131A;
+  --color-hover: #161B26;
+  --color-hairline: rgba(245, 242, 235, 0.08);
+
+  --color-ink: #F5F2EB;
+  --color-ink-2: #9C988F;
+  --color-ink-3: #5E5B55;
+
+  --color-gold: #E6C27A;
+  --color-cobalt: #4E8DF5;
+  --color-crimson: #E5484D;
+}
+
+:root {
+  color-scheme: dark;
+  --hairline: rgba(245, 242, 235, 0.08);
+  --hairline-strong: rgba(245, 242, 235, 0.14);
+  --scrim: rgba(6, 7, 10, 0.92);
+}
+
+* {
+  border-color: var(--hairline);
+}
+
+html {
+  background: var(--color-void);
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-void);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
+}
+
+.display {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.editorial {
+  font-family: var(--font-editorial);
+}
+
+.hero-scrim {
+  background: linear-gradient(
+    to right,
+    rgba(6, 7, 10, 0.74) 0%,
+    rgba(6, 7, 10, 0.4) 36%,
+    rgba(6, 7, 10, 0) 60%
+  );
+}
+
+@media (max-width: 767px) {
+  .hero-scrim {
+    background: linear-gradient(
+      to top,
+      rgba(6, 7, 10, 0.97) 0%,
+      rgba(6, 7, 10, 0.9) 42%,
+      rgba(6, 7, 10, 0) 82%
+    );
+  }
+}
+
+.hairline-b {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.hairline-t {
+  border-top: 1px solid var(--hairline);
+}
+
+.shell {
+  width: 100%;
+  max-width: 1320px;
+  margin-inline: auto;
+  padding-inline: 28px;
+}
+
+@media (max-width: 640px) {
+  .shell {
+    padding-inline: 18px;
+  }
+}
+
+/* Sticky table chrome */
+.lb-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 242, 235, 0.14) transparent;
+}
+
+.lb-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.lb-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 242, 235, 0.14);
+  border-radius: 999px;
+}
+
+.sticky-col {
+  position: sticky;
+  z-index: 2;
+  background: var(--color-void);
+}
+
+.sticky-col + .sticky-col {
+  left: var(--rank-w, 0px);
+}
+
+/* The pinned model column must not be see-through while rows scroll under it. */
+td.sticky-col + td.sticky-col,
+th.sticky-col + th.sticky-col {
+  box-shadow: 1px 0 0 var(--hairline);
+}
+
+tr:hover .sticky-col,
+tbody tr:hover .sticky-col {
+  background: var(--color-hover);
+}
+
+thead .sticky-col {
+  z-index: 4;
+  background: var(--color-void);
+}
+
+/* Vertical stickiness is driven by --stick, because the horizontal scroll
+   wrapper would otherwise capture position: sticky. */
+.lb-table thead th {
+  transform: translateY(var(--stick, 0px));
+  background: var(--color-void);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding-inline: 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  line-height: 1;
+  color: var(--color-ink-2);
+  background: rgba(245, 242, 235, 0.04);
+  transition: color 160ms ease, background-color 160ms ease;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pill:hover {
+  color: var(--color-ink);
+  background: rgba(245, 242, 235, 0.08);
+}
+
+.pill[data-active="true"] {
+  color: var(--color-ink);
+  background: rgba(78, 141, 245, 0.16);
+}
+
+.link-quiet {
+  color: var(--color-ink-2);
+  transition: color 160ms ease;
+}
+
+.link-quiet:hover {
+  color: var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
