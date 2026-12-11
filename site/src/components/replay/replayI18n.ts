@@ -115,7 +115,7 @@ export const RC = {
   },
   tabs: {
     log: { zh: '底注与回合复盘', en: 'Ante & round log' },
-    axes: { zh: '10 轴评分', en: '10 axes' },
+    axes: { zh: '9 轴评分', en: '9 axes' },
     build: { zh: '终局构筑', en: 'Final build' },
     tokens: { zh: '操作与 Token', en: 'Actions & tokens' },
   },
