@@ -84,11 +84,11 @@ body {
   );
 }
 
-/* Scroll runway: ~1/3 screen of pinned choreography; negative bottom margin
-   pulls the leaderboard up to meet the fold at y=100vh with zero black gap. */
+/* Scroll runway: 50vh choreography lead, then the leaderboard glides up to
+   cover the pinned 100svh 3D stage instead of pushing it out of the viewport. */
 .hero-runway {
-  height: 136vh;
-  margin-bottom: -36vh;
+  height: 250vh;
+  margin-bottom: -100vh;
 }
 
 .hero-pin {
@@ -101,8 +101,8 @@ body {
 
 @media (max-width: 767px) {
   .hero-runway {
-    height: 132vh;
-    margin-bottom: -32vh;
+    height: 245vh;
+    margin-bottom: -100vh;
   }
 }
 

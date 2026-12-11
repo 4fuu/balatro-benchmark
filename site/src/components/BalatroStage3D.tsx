@@ -443,7 +443,7 @@ export const BalatroStage3D: Component = () => {
         ScrollTrigger.create({
           trigger: el.closest('.hero-runway') ?? document.documentElement,
           start: 'top top',
-          end: '+=100%',
+          end: 'bottom bottom',
           scrub: 0.45,
           onUpdate: self => {
             scroll.depth = self.progress;
