@@ -133,10 +133,11 @@ def test_agents_md_names_the_short_table_tools() -> None:
     for name in ("select_blind", "skip_blind", "play_hand", "discard_hand", "cash_out", "next_round",
                  "buy_card", "sell_card", "use_consumable", "table_state", "read_hand", "read_shop"):
         assert f"`{name}`" in text
-    # The long MCP names and the codemode route are not what the model is told to use.
-    assert "mcp__balatro__" not in text
-    assert "codemode" not in text.lower()
-    assert "balatro://" not in text
+    # The tools are called to play; the MCP server underneath is loaded too.
+    assert "Call these tools to make your moves." in text
+    assert "The same table is also loaded as the MCP server `balatro`" in text
+    assert "tools.mcp__balatro__<tool>(args)" in text
+    assert 'tools.read_mcp_resource({server: "balatro", uri: "balatro://turn"})' in text
 
 
 def test_agents_md_never_breaks_the_setting() -> None:

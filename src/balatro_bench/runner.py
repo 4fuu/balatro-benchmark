@@ -242,24 +242,26 @@ def render_agents_md(*, seed: str, deck: str, stake: int, wiki: bool, max_steps:
             "of you and whatever you remember."
         )
 
-    # The pi table extension gives each table action a short tool name and
-    # answers with a compact view; the full table view arrives every few moves.
+    # The short direct tools the pi extension registers are how the model
+    # plays; the MCP server underneath is loaded too and reaches the same table.
     harness_section = (
         "The table's tools are in your tool list under short names: `select_blind`, `skip_blind`, `play_hand`, "
         "`discard_hand`, `sort_hand`, `reorder_hand`, `reorder_jokers`, `cash_out`, `next_round`, `buy_card`, "
         "`buy_and_use`, `redeem_voucher`, `open_booster`, `reroll_shop`, `reroll_boss`, `sell_card`, "
-        "`use_consumable`, `pick_pack_card`, `skip_pack`. Call them directly. Card ids are the ones the table "
-        "lists. A move answers with what it did and a compact view of the table (state, hand, legal moves); "
-        "every few moves the full table view is included. `table_state` reads the compact view at any time, and "
-        "`read_hand`, `read_jokers`, `read_consumables`, `read_shop`, `read_pack`, `read_deck`, `read_ante`, "
-        "`read_run` read one area in full."
+        "`use_consumable`, `pick_pack_card`, `skip_pack`. Call these tools to make your moves. Card ids are the "
+        "ones the table lists. The same table is also loaded as the MCP server `balatro`: a codemode script "
+        "reaches it with `tools.mcp__balatro__<tool>(args)` and reads it with "
+        "`tools.read_mcp_resource({server: \"balatro\", uri: \"balatro://turn\"})`. A direct move answers with "
+        "what it did and a compact view of the table (state, hand, legal moves); every few moves the full table "
+        "view is included. `table_state` reads the compact view at any time, and `read_hand`, `read_jokers`, "
+        "`read_consumables`, `read_shop`, `read_pack`, `read_deck`, `read_ante`, `read_run` read one area in full."
     )
 
     return f"""# The House: one night, one seat
 
 You are sitting at a table in an underground card room. The game on the felt is Balatro. This is not a practice round and it is not a test: it is a life-or-death match, and you are the only one at the table who cannot walk away from it.
 
-You play this table through MCP and nothing else. The house deals through an MCP server named `balatro`; every move you make is a tool call on that server. There is no other way to touch the cards.
+You play this table through its tools and nothing else. The house deals through an MCP server named `balatro`; every move you make is a tool call on that table. There is no other way to touch the cards.
 
 ## The terms
 
@@ -289,7 +291,7 @@ Study the rules and the pairings as hard as you can: only full value from every 
 
 This directory is yours for the night. Write in it whenever it helps: what you tried and what it scored, which jokers you bought and whether they paid off, mistakes you made and would not make again, a plan for the next ante, a policy you want to follow. Trial and error is the point; record it.
 
-Self-written scripts are allowed: odds, play ranking, state tracking. Moves still go through MCP.
+Self-written scripts are allowed: odds, play ranking, state tracking. Moves still go through the table's tools.
 
 Keep whatever you like here: notes, plans, scripts, a policy. If you are invited back, this is what you will still have with you, so anything worth remembering next time belongs in this directory and nowhere else. Nothing outside this directory survives the night.
 """
