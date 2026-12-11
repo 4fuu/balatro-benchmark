@@ -2,94 +2,23 @@ import type { Component } from 'solid-js';
 import { onSettled } from 'solid-js';
 import * as THREE from 'three';
 import { gsap, reducedMotion, ScrollTrigger } from '../lib/motion';
+import { createBladeCookie, createDustCanvas, createGlowCanvas, type Suit } from './cardArt';
 import {
-  createBladeCookie,
-  createDustCanvas,
-  createFaceArt,
-  createGlowCanvas,
-  createJokerArt,
-  type CardArt,
-  type Suit,
-} from './cardArt';
+  PIXEL_CARD_W,
+  PIXEL_CLUSTER,
+  PIXEL_HERO_SCALE,
+  createPixelJokerDeck,
+} from './pixelJokerDeck';
 
 /** Distance from the hero card to the key light, in stage units. */
 const KEY_DISTANCE = 13;
 /** How far the pointer can slide the light band, in card half-widths. */
 const KEY_SWEEP = 2.1;
 
-const CARD_W = 2.5;
-const CARD_H = 3.5;
-const CARD_D = 0.055;
-
-interface CardSeed {
-  art: () => CardArt;
-  position: [number, number, number];
-  rotation: [number, number, number];
-  scale: number;
-  float: { amp: number; speed: number; phase: number; tilt: number };
-  foil: number;
-  /** Hero card gets the polychrome treatment. */
-  hero?: boolean;
-}
-
-const CARDS: CardSeed[] = [
-  {
-    art: () => createJokerArt({ foil: 1 }),
-    position: [1.55, 0.2, 0.9],
-    rotation: [-0.06, -0.2, 0.04],
-    scale: 1.08,
-    float: { amp: 0.09, speed: 0.38, phase: 0, tilt: 0.03 },
-    foil: 1,
-    hero: true,
-  },
-  {
-    art: () => createFaceArt({ rank: 'A', suit: 'spade' }),
-    position: [-0.55, -0.75, -0.5],
-    rotation: [0.12, 0.3, -0.16],
-    scale: 0.9,
-    float: { amp: 0.11, speed: 0.44, phase: 1.9, tilt: 0.04 },
-    foil: 0.7,
-  },
-  {
-    art: () => createFaceArt({ rank: 'K', suit: 'heart' }),
-    position: [3.35, -0.6, -1.4],
-    rotation: [0.08, -0.62, 0.12],
-    scale: 0.84,
-    float: { amp: 0.13, speed: 0.33, phase: 3.4, tilt: 0.05 },
-    foil: 0.75,
-  },
-  {
-    art: () => createFaceArt({ rank: 'J', suit: 'diamond' }),
-    position: [2.6, 1.55, -2.6],
-    rotation: [-0.06, -0.2, -0.12],
-    scale: 0.76,
-    float: { amp: 0.15, speed: 0.28, phase: 5.1, tilt: 0.055 },
-    foil: 0.8,
-  },
-];
+const CARD_W = PIXEL_CARD_W;
 
 /** Bounds of the card group in stage-local space, for viewport fitting. */
-const CLUSTER = (() => {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const c of CARDS) {
-    // generous half extents so a rotated card stays inside the fitted box
-    const hx = c.scale * CARD_W * 0.62;
-    const hy = c.scale * CARD_H * 0.62;
-    minX = Math.min(minX, c.position[0] - hx);
-    maxX = Math.max(maxX, c.position[0] + hx);
-    minY = Math.min(minY, c.position[1] - hy);
-    maxY = Math.max(maxY, c.position[1] + hy);
-  }
-  return {
-    w: maxX - minX,
-    h: maxY - minY,
-    cx: (minX + maxX) / 2,
-    cy: (minY + maxY) / 2,
-  };
-})();
+const CLUSTER = PIXEL_CLUSTER;
 
 /**
  * Where the card group sits on screen, as fractions of the half viewport.
@@ -100,22 +29,6 @@ const FRAMING = {
   landscape: { x0: -0.02, x1: 0.55, y0: -0.62, y1: 0.72, maxScale: 1 },
   portrait: { x0: -0.9, x1: 0.9, y0: -0.2, y1: 0.78, maxScale: 0.8 },
 };
-
-function roundedShape(w: number, h: number, r: number): THREE.Shape {
-  const x = -w / 2;
-  const y = -h / 2;
-  const s = new THREE.Shape();
-  s.moveTo(x + r, y);
-  s.lineTo(x + w - r, y);
-  s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
-  s.lineTo(x + w, y + h - r);
-  s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
-  s.lineTo(x + r, y + h);
-  s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
-  s.lineTo(x, y + r);
-  s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
-  return s;
-}
 
 /**
  * A dark studio built from emissive panels: one neutral champagne strip
@@ -166,13 +79,6 @@ function buildStudioEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRende
     p.mat.dispose();
   }
   return target;
-}
-
-interface BuiltCard {
-  group: THREE.Group;
-  base: { pos: THREE.Vector3; rot: THREE.Euler };
-  float: CardSeed['float'];
-  spread: THREE.Vector3;
 }
 
 export const BalatroStage3D: Component = () => {
@@ -271,93 +177,20 @@ export const BalatroStage3D: Component = () => {
     glow.position.set(1.6, 0.4, -3.6);
     scene.add(glow);
 
-    const geometry = track(
-      new THREE.ExtrudeGeometry(roundedShape(CARD_W, CARD_H, 0.16), {
-        depth: CARD_D,
-        bevelEnabled: true,
-        bevelThickness: 0.02,
-        bevelSize: 0.02,
-        bevelSegments: 4,
-        curveSegments: 18,
-      }),
-    );
-    geometry.center();
-    const bb = geometry.boundingBox!;
-    const uvAttr = geometry.attributes.uv;
-    const sx = 1 / (bb.max.x - bb.min.x);
-    const sy = 1 / (bb.max.y - bb.min.y);
-    for (let i = 0; i < uvAttr.count; i++) {
-      uvAttr.setXY(i, uvAttr.getX(i) * sx - bb.min.x * sx, uvAttr.getY(i) * sy - bb.min.y * sy);
-    }
-    uvAttr.needsUpdate = true;
-
-    const edgeMaterial = track(
-      new THREE.MeshStandardMaterial({ color: 0x0b0d14, metalness: 0.95, roughness: 0.28 }),
-    );
-
     const stage = new THREE.Group();
     scene.add(stage);
 
-    const cards: BuiltCard[] = CARDS.map(seed => {
-      const art = seed.art();
-      const map = track(new THREE.CanvasTexture(art.map));
-      map.colorSpace = THREE.SRGBColorSpace;
-      map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-      const foilMap = track(new THREE.CanvasTexture(art.foil));
-      foilMap.colorSpace = THREE.NoColorSpace;
-      foilMap.anisotropy = map.anisotropy;
-
-      const face = track(
-        new THREE.MeshPhysicalMaterial({
-          map,
-          // Only the foil is metallic. The matte stock keeps a constant
-          // roughness: a roughness map would make it mirror-smooth and the key
-          // light would wash the whole face out instead of picking out the foil.
-          metalness: 1,
-          metalnessMap: foilMap,
-          roughness: 0.46,
-          // A thin coat only: a full clearcoat turns the matte stock into a
-          // mirror and the key light bleaches the whole lit half.
-          clearcoat: seed.hero ? 0.2 : 0.16,
-          clearcoatRoughness: 0.24,
-          iridescence: seed.hero ? 0.5 : 0.4,
-          iridescenceIOR: 1.45,
-          iridescenceThicknessRange: [160, 620],
-          envMapIntensity: seed.hero ? 1.5 : 1.2,
-        }),
-      );
-      const back = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0x0b0d14,
-          metalness: 0.9,
-          roughness: 0.42,
-          clearcoat: 0.6,
-          clearcoatRoughness: 0.2,
-          iridescence: 0.4 * seed.foil,
-          iridescenceIOR: 1.4,
-          iridescenceThicknessRange: [200, 480],
-        }),
-      );
-
-      const mesh = new THREE.Mesh(geometry, [face, edgeMaterial, back]);
-      const group = new THREE.Group();
-      group.add(mesh);
-      group.position.set(...seed.position);
-      group.rotation.set(...seed.rotation);
-      group.scale.setScalar(seed.scale);
-      stage.add(group);
-
-      const spread = new THREE.Vector3(...seed.position);
-      spread.x = seed.position[0] + (seed.position[0] - 1.5) * 0.55;
-      spread.y = seed.position[1] + (seed.position[1] > 0 ? 0.9 : -0.9);
-      spread.z = seed.position[2] - 2.2;
-
-      return {
-        group,
-        base: { pos: group.position.clone(), rot: group.rotation.clone() },
-        float: seed.float,
-        spread,
-      };
+    // The pixel-art Joker deck: card slab, card stock, drop shadow, hovering
+    // character and edition glaze, each on its own depth plane.
+    const deck = createPixelJokerDeck();
+    const cards = deck.cards;
+    for (const c of cards) stage.add(c.group);
+    // A static frame (reduced motion, or a resize before the first tick) has to
+    // wait for the sprites, otherwise it would paint empty card slabs.
+    let spritesReady = false;
+    void deck.ready.then(() => {
+      spritesReady = true;
+      if (reduced && started) drawFrame();
     });
 
     const dustCount = 170;
@@ -384,7 +217,7 @@ export const BalatroStage3D: Component = () => {
     const dust = new THREE.Points(dustGeometry, dustMaterial);
     scene.add(dust);
 
-    const hero = cards[0];
+    const hero = deck.hero;
     const heroPos = new THREE.Vector3();
     const heroNormal = new THREE.Vector3();
     const heroRight = new THREE.Vector3();
@@ -430,7 +263,7 @@ export const BalatroStage3D: Component = () => {
       stage.scale.setScalar(scale);
       stage.position.set(centerX - scale * CLUSTER.cx, centerY - scale * CLUSTER.cy, 0);
       glow.position.set(centerX, centerY, -3.4);
-      heroHalfW = CARD_W * 0.5 * CARDS[0].scale * scale;
+      heroHalfW = CARD_W * 0.5 * PIXEL_HERO_SCALE * scale;
       if (reduced && started) drawFrame();
     };
     resize();
@@ -457,6 +290,9 @@ export const BalatroStage3D: Component = () => {
     const clock = new THREE.Clock();
 
     const drawFrame = () => {
+      // The card slabs are in the scene from the first tick, but the pixel art
+      // arrives a moment later; drawing before then would only show bare slabs.
+      if (!spritesReady) return;
       const t = reduced ? 0 : clock.getElapsedTime();
       const depth = scroll.depth;
       const intro = scroll.intro;
@@ -500,6 +336,11 @@ export const BalatroStage3D: Component = () => {
         );
       }
 
+      // Layer parallax: the hovering character, its shadow and the edition
+      // glaze all answer to the pointer, on top of the true perspective shift
+      // the camera move already gives them.
+      deck.updateParallax(pointer.x * live, pointer.y * live, t);
+
       // Key light: the mirror image of the camera about the hero card's face
       // normal, so on load the specular lobe sits dead centre on that card and
       // the cookie's hard edge splits the crown into a lit and an obsidian half.
@@ -523,6 +364,12 @@ export const BalatroStage3D: Component = () => {
         .addScaledVector(heroRight, slide);
       key.target.position.copy(heroPos).addScaledVector(heroRight, slide);
       key.intensity = (0.95 + Math.sin(t * 0.7) * 0.08) * intro * (1 - recede * 0.6);
+      deck.setKeyLight({
+        position: key.position,
+        target: key.target.position,
+        intensity: key.intensity,
+        cookie,
+      });
 
       glint.position.set(9 - fan * 17, 3 + fan * 2.5, 8);
       glint.intensity = Math.sin(fan * Math.PI) * 1.3 * intro;
@@ -563,9 +410,11 @@ export const BalatroStage3D: Component = () => {
     document.addEventListener('visibilitychange', onVisibility);
 
     if (reduced) {
-      // One static frame: nothing animates, but the stage stays visible.
-      drawFrame();
+      // One static frame: nothing animates, but the stage stays visible. It is
+      // redrawn once the sprites land, because `drawFrame` skips the frame
+      // until then so a resize cannot paint empty card slabs.
       started = true;
+      if (spritesReady) drawFrame();
     } else {
       started = true;
       start();
@@ -580,6 +429,7 @@ export const BalatroStage3D: Component = () => {
       window.removeEventListener('resize', resize);
       observer.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
+      deck.dispose();
       for (const d of disposables) d.dispose();
       renderer.dispose();
     };
