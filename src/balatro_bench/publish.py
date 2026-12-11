@@ -598,28 +598,222 @@ def _build_changes(events: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return changes
 
 
+_RANK_LABELS = {
+    "a": "A",
+    "ace": "A",
+    "k": "K",
+    "king": "K",
+    "q": "Q",
+    "queen": "Q",
+    "j": "J",
+    "jack": "J",
+    "10": "10",
+    "t": "10",
+    **{str(rank): str(rank) for rank in range(2, 10)},
+}
+_SUIT_LABELS = {
+    "s": "S",
+    "spade": "S",
+    "spades": "S",
+    "h": "H",
+    "heart": "H",
+    "hearts": "H",
+    "c": "C",
+    "club": "C",
+    "clubs": "C",
+    "d": "D",
+    "diamond": "D",
+    "diamonds": "D",
+}
+
+
+def _text(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _number(value: Any) -> int | float | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def _whole(value: Any) -> int | None:
+    number = _number(value)
+    return int(number) if number is not None else None
+
+
+def _compact_card(card: Mapping[str, Any]) -> dict[str, Any]:
+    """One playing card, stripped of its non-deterministic view id."""
+    face_down = bool(card.get("face_down"))
+    rank = None if face_down else _RANK_LABELS.get(str(card.get("rank") or "").strip().lower())
+    suit = _SUIT_LABELS.get(str(card.get("suit") or "").strip().lower())
+    entry: dict[str, Any] = {"r": rank or "?", "s": suit or "?"}
+    key = _text(card.get("key"))
+    if key and key != "c_base":
+        entry["e"] = key
+    for source, target in (("edition", "ed"), ("seal", "sl")):
+        value = _text(card.get(source))
+        if value:
+            entry[target] = value
+    if card.get("debuff"):
+        entry["d"] = True
+    if face_down:
+        entry["f"] = True
+    return entry
+
+
+def _compact_named(item: Any, *, cost: bool = False) -> dict[str, Any] | None:
+    """One joker, consumable, or shop offer as key/name plus optional extras."""
+    if isinstance(item, str):
+        label = _text(item)
+        return {"k": label, "n": label} if label else None
+    if not isinstance(item, Mapping):
+        return None
+    key = _text(item.get("key"))
+    name = _text(item.get("name"))
+    if not key and not name:
+        return None
+    entry: dict[str, Any] = {"k": key or name, "n": name or key}
+    if cost:
+        amount = _whole(item.get("cost"))
+        if amount is not None:
+            entry["cost"] = amount
+    edition = _text(item.get("edition"))
+    if edition:
+        entry["ed"] = edition
+    return entry
+
+
+def _compact_shop(replay: Mapping[str, Any], phase: Any) -> dict[str, list[dict[str, Any]]] | None:
+    shop = replay.get("shop")
+    if phase != "shop" or not isinstance(shop, Mapping):
+        return None
+    cards = shop.get("jokers")
+    if not isinstance(cards, list) or not cards:
+        cards = shop.get("cards")
+    compact: dict[str, list[dict[str, Any]]] = {}
+    for key, offers in (
+        ("cards", cards),
+        ("boosters", shop.get("boosters")),
+        ("vouchers", shop.get("vouchers")),
+    ):
+        if not isinstance(offers, list):
+            continue
+        items = [
+            item
+            for item in (_compact_named(offer, cost=True) for offer in offers)
+            if item is not None
+        ]
+        if items:
+            compact[key] = items
+    return compact or None
+
+
+def _compact_tags(value: Any) -> list[str] | None:
+    if not isinstance(value, list):
+        return None
+    tags: list[str] = []
+    for tag in value:
+        if isinstance(tag, Mapping):
+            label = _text(tag.get("name")) or _text(tag.get("key"))
+        else:
+            label = _text(tag)
+        if label:
+            tags.append(label)
+    return tags or None
+
+
 def _timeline(events: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     timeline: list[dict[str, Any]] = []
     for event in events:
         if event.get("kind") != "tool":
             continue
         state = event.get("state") if isinstance(event.get("state"), dict) else {}
+        replay = event.get("replay") if isinstance(event.get("replay"), dict) else {}
         score = state.get("last_score")
         if not isinstance(score, dict):
             score = {}
-        timeline.append(
-            {
-                "seq": _int(event.get("seq")),
-                "name": str(event.get("name") or ""),
-                "ok": bool(event.get("ok")),
-                "ante": _int(state.get("ante")),
-                "round": _int(state.get("round")),
-                "phase": state.get("phase"),
-                "dollars": _int(state.get("dollars")),
-                "score_total": score.get("total"),
-                "hand_type": score.get("hand_type"),
-            }
-        )
+        replay_score = replay.get("last_score")
+        if not isinstance(replay_score, dict):
+            replay_score = {}
+        blind = replay.get("blind")
+        if not isinstance(blind, dict):
+            blind = {}
+        replay_hand = replay.get("hand")
+        hand = [
+            _compact_card(card)
+            for card in (replay_hand if isinstance(replay_hand, list) else [])
+            if isinstance(card, dict)
+        ]
+        replay_jokers = replay.get("jokers")
+        jokers = [
+            item
+            for item in (
+                _compact_named(joker)
+                for joker in (replay_jokers if isinstance(replay_jokers, list) else [])
+            )
+            if item is not None
+        ]
+        replay_consumables = replay.get("consumables")
+        consumables = [
+            item
+            for item in (
+                _compact_named(consumable)
+                for consumable in (
+                    replay_consumables if isinstance(replay_consumables, list) else []
+                )
+            )
+            if item is not None
+        ]
+        pre = replay.get("pre")
+        played: list[str] = []
+        if isinstance(pre, dict) and isinstance(pre.get("played_labels"), list):
+            played = [
+                label.strip()
+                for label in pre["played_labels"]
+                if isinstance(label, str) and label.strip()
+            ]
+        entry: dict[str, Any] = {
+            "seq": _int(event.get("seq")),
+            "name": str(event.get("name") or ""),
+            "ok": bool(event.get("ok")),
+            "ante": _int(state.get("ante")),
+            "round": _int(state.get("round")),
+            "phase": state.get("phase"),
+            "dollars": _int(state.get("dollars")),
+            "score_total": score.get("total"),
+            "hand_type": score.get("hand_type"),
+        }
+        blind_target = _whole(blind.get("chips"))
+        if blind_target is None:
+            blind_target = _whole(state.get("blind_target"))
+        score_chips = _number(replay_score.get("chips"))
+        if score_chips is None:
+            score_chips = _number(score.get("chips"))
+        score_mult = _number(replay_score.get("mult"))
+        if score_mult is None:
+            score_mult = _number(score.get("mult"))
+        optional = {
+            "blind_key": _text(blind.get("key")) or _text(state.get("blind")),
+            "blind_name": _text(blind.get("name")),
+            "blind_target": blind_target,
+            "round_chips": _whole(state.get("chips")),
+            "score_chips": score_chips,
+            "score_mult": score_mult,
+            "played": played,
+            "hand": hand,
+            "jokers": jokers,
+            "consumables": consumables,
+            "shop": _compact_shop(replay, state.get("phase")),
+            "tags": _compact_tags(replay.get("tags")),
+        }
+        for key, value in optional.items():
+            if value is not None and value != [] and value != {}:
+                entry[key] = value
+        timeline.append(entry)
     return timeline
 
 
@@ -686,8 +880,25 @@ def _serialize(record: Mapping[str, Any]) -> str:
     return json.dumps(record, ensure_ascii=False, indent=1) + "\n"
 
 
+def _drop_timeline_fields(record: dict[str, Any], fields: Sequence[str]) -> bool:
+    removed = False
+    for event in record["timeline"]:
+        if not isinstance(event, dict):
+            continue
+        for field in fields:
+            if field in event:
+                del event[field]
+                removed = True
+    return removed
+
+
 def _fit_run_record(record: dict[str, Any]) -> str:
     text = _serialize(record)
+    for fields in (("shop",), ("hand",), ("jokers", "consumables")):
+        if len(text.encode("utf-8")) <= MAX_RUN_BYTES:
+            break
+        if _drop_timeline_fields(record, fields):
+            text = _serialize(record)
     while len(text.encode("utf-8")) > MAX_RUN_BYTES and record["timeline"]:
         if len(record["timeline"]) <= 50:
             record["timeline"] = []

@@ -11,6 +11,7 @@ import pytest
 
 from balatro_bench.publish import (
     MAX_RUN_BYTES,
+    _fit_run_record,
     assert_public,
     discover_runs,
     extract_usage,
@@ -100,6 +101,68 @@ def _models(out: Path) -> dict[str, dict]:
     }
 
 
+def _enrich_run(run: Path) -> None:
+    """Attach replay-frame state to one synthetic run without changing its score."""
+    path = run / "events.enriched.jsonl"
+    events = [
+        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+    play = next(event for event in events if event["name"] == "balatro_play_hand")
+    play["state"]["chips"] = 450
+    play["state"]["last_score"] = {
+        "chips": 50,
+        "mult": 3,
+        "total": play["state"]["last_score"]["total"],
+        "hand_type": "Flush",
+    }
+    play["replay"].update(
+        {
+            "blind": {"key": "bl_hook", "name": "The Hook", "chips": 300},
+            "last_score": {"chips": 80, "mult": 5.0},
+            "hand": [
+                {
+                    "id": 987654321012345,
+                    "rank": "Ace",
+                    "suit": "Spades",
+                    "key": "m_glass",
+                    "edition": "foil",
+                    "seal": "red",
+                    "debuff": True,
+                },
+                {"id": 1, "rank": "T", "suit": "Hearts", "key": "c_base"},
+                {
+                    "id": 2,
+                    "rank": "King",
+                    "suit": "Diamonds",
+                    "key": "c_base",
+                    "face_down": True,
+                },
+                {"id": 3, "rank": None, "suit": "Clubs", "key": "c_base"},
+                {"id": 4, "rank": "Jack", "suit": "hearts", "key": None},
+            ],
+            "jokers": [
+                {"key": "j_hanging_chad", "name": "Hanging Chad"},
+                {"key": "j_abstract", "name": "Abstract Joker", "edition": "negative"},
+            ],
+            "consumables": [{"key": "c_hermit", "name": "The Hermit"}],
+            "tags": [{"key": "tag_d_six", "name": "D6"}, "tag_handy"],
+            "pre": {"played_labels": ["A♠", "", 7, "K♥"]},
+        }
+    )
+    cash_out = next(event for event in events if event["name"] == "balatro_cash_out")
+    cash_out["replay"]["shop"] = {
+        "jokers": [
+            {"key": "j_blueprint", "name": "Blueprint", "cost": 10, "edition": "foil"},
+            {"key": "c_hermit", "name": "The Hermit", "cost": 3},
+        ],
+        "boosters": [{"key": "p_buffoon_normal_1", "name": "Buffoon Pack", "cost": 4}],
+        "vouchers": [{"key": "v_overstock", "name": "Overstock", "cost": 10}],
+    }
+    path.write_text(
+        "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+    )
+
+
 def test_discover_runs_filters_by_label_since_pattern_and_seed(tmp_path: Path) -> None:
     runs = _recorded_runs(tmp_path)
 
@@ -173,6 +236,150 @@ def test_published_run_records_stay_below_the_size_limit(tmp_path: Path) -> None
     path = out / "runs" / f"{ALPHA_WIN}.json"
     assert path.stat().st_size <= MAX_RUN_BYTES
     assert len(json.loads(path.read_text(encoding="utf-8"))["timeline"]) < 20000
+
+
+def test_enriched_timeline_carries_compact_frame_state(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    run = make_run(runs, ALPHA_WIN, seed="AAAAAA", won=True, max_ante=3)
+    _enrich_run(run)
+    out = tmp_path / "results" / "v1"
+
+    publish_results(
+        runs,
+        labels=["alpha-model"],
+        out=out,
+        batch_id="enriched",
+        source_commit="deadbeef",
+    )
+
+    path = out / "runs" / f"{ALPHA_WIN}.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    play = next(frame for frame in record["timeline"] if "hand" in frame)
+    assert play["blind_key"] == "bl_hook"
+    assert play["blind_name"] == "The Hook"
+    assert play["blind_target"] == 300
+    assert play["round_chips"] == 450
+    assert play["score_chips"] == 80
+    assert play["score_mult"] == 5.0
+    assert play["played"] == ["A♠", "K♥"]
+    assert play["hand"] == [
+        {"r": "A", "s": "S", "e": "m_glass", "ed": "foil", "sl": "red", "d": True},
+        {"r": "10", "s": "H"},
+        {"r": "?", "s": "D", "f": True},
+        {"r": "?", "s": "C"},
+        {"r": "J", "s": "H"},
+    ]
+    assert play["jokers"] == [
+        {"k": "j_hanging_chad", "n": "Hanging Chad"},
+        {"k": "j_abstract", "n": "Abstract Joker", "ed": "negative"},
+    ]
+    assert play["consumables"] == [{"k": "c_hermit", "n": "The Hermit"}]
+    assert play["tags"] == ["D6", "tag_handy"]
+    assert "shop" not in play
+
+    shop = next(frame for frame in record["timeline"] if "shop" in frame)
+    assert shop["phase"] == "shop"
+    assert shop["shop"] == {
+        "cards": [
+            {"k": "j_blueprint", "n": "Blueprint", "cost": 10, "ed": "foil"},
+            {"k": "c_hermit", "n": "The Hermit", "cost": 3},
+        ],
+        "boosters": [
+            {"k": "p_buffoon_normal_1", "n": "Buffoon Pack", "cost": 4}
+        ],
+        "vouchers": [{"k": "v_overstock", "n": "Overstock", "cost": 10}],
+    }
+
+    blind = next(
+        frame
+        for frame in record["timeline"]
+        if frame["name"] == "balatro_select_blind"
+    )
+    assert blind["blind_key"] == "bl_small"
+    assert blind["blind_target"] == 300
+    assert blind["round_chips"] == 0
+    assert "blind_name" not in blind
+    assert "hand" not in blind
+
+    optional_keys = {
+        "blind_key",
+        "blind_name",
+        "blind_target",
+        "round_chips",
+        "score_chips",
+        "score_mult",
+        "played",
+        "hand",
+        "jokers",
+        "consumables",
+        "shop",
+        "tags",
+    }
+    for frame in record["timeline"]:
+        for key in optional_keys & set(frame):
+            assert frame[key] not in (None, [], {})
+    assert "987654321012345" not in path.read_text(encoding="utf-8")
+    assert VALIDATOR.validate(out, require_data=True) == []
+
+
+def test_fit_run_record_sheds_optional_fields_before_timeline() -> None:
+    def frame(seq: int, **optional: object) -> dict:
+        return {
+            "seq": seq,
+            "name": "balatro_play_hand",
+            "ok": True,
+            "ante": 1,
+            "round": 1,
+            "phase": "selecting_hand",
+            "dollars": 1,
+            "score_total": 1,
+            "hand_type": "Flush",
+            **optional,
+        }
+
+    def record(**sizes: int) -> dict:
+        timeline = []
+        for seq in range(80):
+            optional = {}
+            if sizes.get("shop"):
+                optional["shop"] = {
+                    "cards": [{"k": "j_x", "n": "x" * sizes["shop"]}]
+                }
+            if sizes.get("hand"):
+                optional["hand"] = [
+                    {"r": "A", "s": "S", "e": "x" * sizes["hand"]}
+                ]
+            if sizes.get("jokers"):
+                optional["jokers"] = [{"k": "j_x", "n": "x" * sizes["jokers"]}]
+            if sizes.get("consumables"):
+                optional["consumables"] = [
+                    {"k": "c_x", "n": "x" * sizes["consumables"]}
+                ]
+            timeline.append(frame(seq, **optional))
+        return {"run_id": "fit", "timeline": timeline, "build_changes": []}
+
+    shop_only = json.loads(
+        _fit_run_record(record(shop=8000, hand=10, jokers=10))
+    )
+    assert len(shop_only["timeline"]) == 80
+    assert all("shop" not in event for event in shop_only["timeline"])
+    assert all("hand" in event and "jokers" in event for event in shop_only["timeline"])
+
+    with_hand = json.loads(
+        _fit_run_record(record(shop=1000, hand=8000, jokers=10))
+    )
+    assert len(with_hand["timeline"]) == 80
+    assert all("shop" not in event and "hand" not in event for event in with_hand["timeline"])
+    assert all("jokers" in event for event in with_hand["timeline"])
+
+    with_jokers = json.loads(
+        _fit_run_record(record(shop=1000, hand=8000, jokers=8000, consumables=8000))
+    )
+    assert len(with_jokers["timeline"]) == 80
+    assert all(
+        not {"shop", "hand", "jokers", "consumables"} & set(event)
+        for event in with_jokers["timeline"]
+    )
 
 
 def test_publish_writes_the_public_bundle_and_passes_validation(tmp_path: Path) -> None:
@@ -446,6 +653,85 @@ def test_validator_rejects_a_tampered_score_and_private_keys(tmp_path: Path) -> 
     leaderboard_path.write_text(json.dumps(leaderboard), encoding="utf-8")
     errors = VALIDATOR.validate(out, require_data=True)
     assert any("does not match" in error for error in errors)
+
+
+def test_validator_rejects_malformed_optional_timeline_fields(tmp_path: Path) -> None:
+    runs = _recorded_runs(tmp_path)
+    _enrich_run(runs / ALPHA_WIN)
+    out = tmp_path / "results" / "v1"
+    _publish(out, runs=runs)
+    assert VALIDATOR.validate(out, require_data=True) == []
+
+    path = out / "runs" / f"{ALPHA_WIN}.json"
+    original = path.read_text(encoding="utf-8")
+    cases = [
+        (
+            "hand",
+            lambda frame: frame.__setitem__("bonus", 1),
+            "keys are incomplete or unknown",
+        ),
+        (
+            "blind_target",
+            lambda frame: frame.__setitem__("blind_target", "300"),
+            ".blind_target must be an integer",
+        ),
+        (
+            "score_mult",
+            lambda frame: frame.__setitem__("score_mult", "5"),
+            ".score_mult must be a number",
+        ),
+        (
+            "hand",
+            lambda frame: frame["hand"][0].__setitem__("r", "ZZ"),
+            ".hand[0].r is invalid",
+        ),
+        (
+            "hand",
+            lambda frame: frame["hand"][0].__setitem__("id", 1),
+            ".hand[0] has wrong keys",
+        ),
+        (
+            "hand",
+            lambda frame: frame["hand"][0].__setitem__("e", "c_base"),
+            ".hand[0].e must not be c_base",
+        ),
+        (
+            "jokers",
+            lambda frame: frame["jokers"][0].pop("n"),
+            ".jokers[0] must carry k and n",
+        ),
+        (
+            "shop",
+            lambda frame: frame["shop"].__setitem__("cards", []),
+            ".shop.cards must be a non-empty list",
+        ),
+        (
+            "hand",
+            lambda frame: frame.__setitem__(
+                "shop", {"cards": [{"k": "j_x", "n": "Joker"}]}
+            ),
+            "shop is only valid in the shop phase",
+        ),
+        (
+            "played",
+            lambda frame: frame["played"].append(""),
+            ".played must be a non-empty list",
+        ),
+        (
+            "tags",
+            lambda frame: frame.__setitem__("tags", [1]),
+            ".tags must be a non-empty list",
+        ),
+    ]
+    for target, mutate, expected in cases:
+        run = json.loads(original)
+        frame = next(event for event in run["timeline"] if target in event)
+        mutate(frame)
+        path.write_text(json.dumps(run), encoding="utf-8")
+        errors = VALIDATOR.validate(out, require_data=True)
+        assert any(expected in error for error in errors), (target, errors)
+    path.write_text(original, encoding="utf-8")
+    assert VALIDATOR.validate(out, require_data=True) == []
 
 
 def test_validator_rejects_forbidden_strings_orphans_and_oversized_runs(
