@@ -31,21 +31,22 @@ export const Hero: Component = () => {
         .timeline({ defaults: { ease: 'power3.out' } })
         .to('[data-hero]', { opacity: 1, y: 0, duration: 0.85, stagger: 0.09 }, 0.15);
 
-      // Scroll runway: the copy lifts and thins out while the pinned stage
-      // fans its cards out, then the whole stage sinks under the leaderboard.
+      // Scroll runway: keep the leaderboard entering at ~1/3 screen, while
+      // letting the 3D choreography and copy transition breathe over a full
+      // viewport scroll so cards stay brightly lit when scores appear.
       ScrollTrigger.create({
         trigger: el,
         start: 'top top',
-        end: 'bottom bottom',
-        scrub: 0.25,
+        end: '+=100%',
+        scrub: 0.45,
         onUpdate: self => {
           const p = self.progress;
           if (copy) {
-            copy.style.transform = `translate3d(0, ${(-p * 190).toFixed(1)}px, 0) scale(${(1 - p * 0.07).toFixed(4)})`;
-            copy.style.opacity = String(1 - ramp(p, 0.2, 0.62));
+            copy.style.transform = `translate3d(0, ${(-p * 170).toFixed(1)}px, 0) scale(${(1 - p * 0.06).toFixed(4)})`;
+            copy.style.opacity = String(1 - ramp(p, 0.06, 0.28));
           }
-          if (cue) cue.style.opacity = String(1 - ramp(p, 0.02, 0.16));
-          setDim(ramp(p, 0.7, 1));
+          if (cue) cue.style.opacity = String(1 - ramp(p, 0.02, 0.18));
+          setDim(ramp(p, 0.78, 1) * 0.75);
         },
       });
     }, el);

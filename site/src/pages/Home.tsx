@@ -218,7 +218,7 @@ export const Home: Component<Props> = props => {
         class="relative z-20 pt-10"
         style={{
           background:
-            'linear-gradient(to bottom, rgba(6, 7, 10, 0) 0px, rgba(6, 7, 10, 0.94) 110px, rgba(6, 7, 10, 0.96) 100%)',
+            'linear-gradient(to bottom, rgba(6, 7, 10, 0) 0px, rgba(6, 7, 10, 0.78) 120px, rgba(6, 7, 10, 0.95) 220px, rgba(6, 7, 10, 0.96) 100%)',
         }}
       >
         <section id="leaderboard" class="mx-auto max-w-[1140px] scroll-mt-[84px]">
