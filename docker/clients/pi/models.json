@@ -1,8 +1,10 @@
 {
+  "$schema": "pi.dev/schemas/models.schema.json",
   "providers": {
     "bench": {
       "api": "openai-completions",
       "baseUrl": "https://api.example.com/v1",
+      "apiKey": "$BALATRO_BENCH_PI_API_KEY",
       "models": [
         {
           "id": "group/deepseek-flash",

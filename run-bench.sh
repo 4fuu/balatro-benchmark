@@ -84,12 +84,12 @@ if [ -n "$CLIENT_CONFIG" ]; then
   CLIENT_CONFIG="$(cd "$CLIENT_CONFIG" && pwd)"
 fi
 
-# pi and uat without a config fall back to convenience mode; every other
-# client that needs configuration must bring its own.
+# pi without a config falls back to convenience mode; every other client that
+# needs configuration must bring its own.
 quick=0
-if { [ "$CLIENT" = "pi" ] || [ "$CLIENT" = "uat" ]; } && [ -z "$CLIENT_CONFIG" ]; then
+if [ "$CLIENT" = "pi" ] && [ -z "$CLIENT_CONFIG" ]; then
   quick=1
-elif [ "$CLIENT" != "pi" ] && [ "$CLIENT" != "uat" ] && [ "$CLIENT" != "scripted" ] && [ -z "$CLIENT_CONFIG" ]; then
+elif [ "$CLIENT" != "pi" ] && [ "$CLIENT" != "scripted" ] && [ -z "$CLIENT_CONFIG" ]; then
   echo "client '$CLIENT' needs its own configuration: set CLIENT_CONFIG or pass --client-config" >&2
   exit 2
 fi
@@ -139,20 +139,12 @@ if [ "$MODE" = "local" ]; then
   [ -n "$CLIENT_CONFIG" ] && config_args=(--client-config "$CLIENT_CONFIG")
 
   if [ "$quick" = "1" ]; then
-    if [ "$CLIENT" = "uat" ]; then
-      export BALATRO_BENCH_UAT_PROVIDER="$PROVIDER"
-      export BALATRO_BENCH_UAT_MODEL="$MODEL"
-      export BALATRO_BENCH_UAT_BASE_URL="$BASE_URL"
-      export BALATRO_BENCH_UAT_API_KEY="$API_KEY"
-      export BALATRO_BENCH_UAT_THINKING="$THINKING"
-    else
-      export BALATRO_BENCH_PI_PROVIDER="$PROVIDER"
-      export BALATRO_BENCH_PI_MODEL="$MODEL"
-      export BALATRO_BENCH_PI_API="$API"
-      export BALATRO_BENCH_PI_BASE_URL="$BASE_URL"
-      export BALATRO_BENCH_PI_API_KEY="$API_KEY"
-      export BALATRO_BENCH_PI_THINKING="$THINKING"
-    fi
+    export BALATRO_BENCH_PI_PROVIDER="$PROVIDER"
+    export BALATRO_BENCH_PI_MODEL="$MODEL"
+    export BALATRO_BENCH_PI_API="$API"
+    export BALATRO_BENCH_PI_BASE_URL="$BASE_URL"
+    export BALATRO_BENCH_PI_API_KEY="$API_KEY"
+    export BALATRO_BENCH_PI_THINKING="$THINKING"
   fi
 
   exec .venv/bin/balatro-bench run --client "$CLIENT" \
@@ -189,20 +181,12 @@ export BALATRO_BENCH_DECK="$DECK"
 export BALATRO_BENCH_STAKE="$STAKE"
 export BALATRO_BENCH_MAX_STEPS="$MAX_STEPS"
 if [ "$quick" = "1" ]; then
-  if [ "$CLIENT" = "uat" ]; then
-    export BALATRO_BENCH_UAT_PROVIDER="$PROVIDER"
-    export BALATRO_BENCH_UAT_MODEL="$MODEL"
-    export BALATRO_BENCH_UAT_BASE_URL="$BASE_URL"
-    export BALATRO_BENCH_UAT_API_KEY="$API_KEY"
-    export BALATRO_BENCH_UAT_THINKING="$THINKING"
-  else
-    export BALATRO_BENCH_PI_PROVIDER="$PROVIDER"
-    export BALATRO_BENCH_PI_MODEL="$MODEL"
-    export BALATRO_BENCH_PI_API="$API"
-    export BALATRO_BENCH_PI_BASE_URL="$BASE_URL"
-    export BALATRO_BENCH_PI_API_KEY="$API_KEY"
-    export BALATRO_BENCH_PI_THINKING="$THINKING"
-  fi
+  export BALATRO_BENCH_PI_PROVIDER="$PROVIDER"
+  export BALATRO_BENCH_PI_MODEL="$MODEL"
+  export BALATRO_BENCH_PI_API="$API"
+  export BALATRO_BENCH_PI_BASE_URL="$BASE_URL"
+  export BALATRO_BENCH_PI_API_KEY="$API_KEY"
+  export BALATRO_BENCH_PI_THINKING="$THINKING"
 fi
 
 echo "building the images (first run takes a few minutes)"
@@ -216,7 +200,7 @@ fi
 
 # The briefing belongs in the agent's workspace before the client starts. The
 # game container writes it, because the agent container has no benchmark code.
-briefing_flags="--workspace /run/agent --seed $SEED --deck $DECK --stake $STAKE --client $CLIENT"
+briefing_flags="--workspace /run/agent --seed $SEED --deck $DECK --stake $STAKE"
 [ "$WIKI" = "1" ] && briefing_flags="$briefing_flags --wiki"
 [ -n "$MAX_STEPS" ] && briefing_flags="$briefing_flags --max-steps $MAX_STEPS"
 "${compose[@]}" run --rm --no-deps --entrypoint /bin/sh game \
@@ -264,26 +248,11 @@ if [ -n "$agent_id" ]; then
   docker cp "$agent_id:/run/agent/." "$run_dir/workspace/" \
     || echo "warning: could not copy the agent workspace" >&2
 fi
-# Agent-side record: the session database (usage, reasoning, tool calls) and a
-# transcript rebuilt from the captured stdout, so a container run exports the
-# same shape as a local one. The agent container has exited by now, so exec is
-# unavailable: copy the database with its WAL and checkpoint on the host.
-if [ "$CLIENT" = "uat" ] && [ -n "$agent_id" ]; then
-  snap_tmp="$(mktemp -d)"
-  if docker cp "$agent_id:/run/uat-home/.local/share/uat/sessions-v7.db" "$snap_tmp/sessions-v7.db" >/dev/null 2>&1; then
-    for f in sessions-v7.db-wal sessions-v7.db-shm; do
-      docker cp "$agent_id:/run/uat-home/.local/share/uat/$f" "$snap_tmp/$f" >/dev/null 2>&1 || true
-    done
-    sqlite3 "$snap_tmp/sessions-v7.db" ".backup '$run_dir/agent-sessions.sqlite'" >/dev/null 2>&1 \
-      || echo "warning: could not checkpoint the agent session database" >&2
-  else
-    echo "warning: could not copy the agent session database" >&2
-  fi
-  rm -rf "$snap_tmp"
-fi
-if [ "$CLIENT" = "uat" ] && [ -x .venv/bin/python ] && [ -f "$run_dir/compose.log" ]; then
+# Agent-side record: a transcript rebuilt from the captured stdout, so a
+# container run exports the same shape as a local one.
+if [ -x .venv/bin/python ] && [ -f "$run_dir/compose.log" ]; then
   .venv/bin/python -m balatro_bench.agent_transcript \
-    --log "$run_dir/compose.log" --out "$run_dir/transcript.json" --client "$CLIENT" \
+    --log "$run_dir/compose.log" --out "$run_dir/transcript.json" \
     >/dev/null 2>&1 || echo "warning: could not rebuild the transcript" >&2
 fi
 # Stop this project's containers but keep its volumes: a series reuses the

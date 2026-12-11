@@ -98,7 +98,5 @@ def list_adapters() -> list[tuple[str, str]]:
 
 
 # Built-in adapters register themselves when imported.
-from . import dima_client as _dima_client  # noqa: E402,F401
 from . import pi_client as _pi_client  # noqa: E402,F401
 from . import scripted as _scripted  # noqa: E402,F401
-from . import uat_client as _uat_client  # noqa: E402,F401

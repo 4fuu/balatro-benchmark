@@ -45,9 +45,7 @@ for a run as exposed.
 | Adapter | Runtime | Configuration |
 |---|---|---|
 | `scripted` | built-in MCP client | none; deterministic reference run |
-| `pi` | pi coding agent | a directory with `models.json`, or convenience environment |
-| `dima` | dimcode stable | provider environment, optionally with a mounted config |
-| `uat` | uat (uri-agent) | a directory with `models.json`, or convenience environment |
+| `pi` | pi coding agent with the table extension | a directory with `models.json`, or convenience environment |
 
 Every adapter implements the same protocol from `src/balatro_bench/clients.py`:
 
@@ -80,70 +78,52 @@ Without a config directory, pi runs in convenience mode driven by
 `_THINKING`. `run-bench.sh` maps `MODEL`, `BASE_URL`, `API_KEY`, `PROVIDER`,
 `API`, and `THINKING` onto those variables.
 
-### dima
+### The table extension
 
-The `dima` adapter runs dimcode stable (`dimcode@0.5.38`), whose v2 session store
-lives at `$HOME/.dimcode/v2/dimcode.sqlite`. `BALATRO_BENCH_DIMA_MODEL`,
-`_BASE_URL`, and `_API_KEY` register a provider with `dim provider add`; the key
-stays inside the agent container. The adapter adds the game's MCP entry and
-enables it before the run.
+The pi image loads `docker/clients/pi/extension`, which registers one short-named
+tool per table action (`play_hand`, `discard_hand`, `select_blind`, `buy_card`,
+…) and calls the server's `mcp__balatro__balatro_*` tool underneath. The server
+keeps pi's default codemode exposure, so the long MCP names are never declared to
+the model. A move answers with the outcome and a compact view (state, hand,
+legal moves); every third move the full table view is included, and each area
+has its own `read_*` tool. `BALATRO_BENCH_FULL_EVERY` changes the interval.
 
-`BALATRO_BENCH_DIMA_EFFORT` is passed only when set, because some providers reject
-an explicit reasoning effort and already default to their maximum. Leave it unset
-there; set it when a provider's default is lower than the effort you want.
-
-### uat
-
-The `uat` adapter runs the uat CLI. MCP servers become native modules inside its
-`code_exec` tool, so the game is reached as `balatro.<tool>(args)` and
-`balatro.resources.get`. `BALATRO_BENCH_UAT_MODEL`, `_BASE_URL`, `_API_KEY`, and
-`_THINKING` configure a custom provider; the key travels through `UAT_API_KEY` in
-the process environment, never a file.
-
-The convenience catalog at `docker/clients/uat/models.json` carries model
+The convenience catalog at `docker/clients/pi/models.json` carries model
 metadata copied from models.dev and pi.dev. Its default endpoint is the
-placeholder `https://api.example.com/v1`; `BALATRO_BENCH_UAT_BASE_URL` overrides
-it at runtime. `reasoning: true` is essential: without it uat skips the thinking
-parameters entirely, whatever `UAT_THINKING` says. A requested `max` is clamped
-to each model's highest supported effort.
+placeholder `https://api.example.com/v1`; `BALATRO_BENCH_PI_BASE_URL` overrides
+it at runtime. `reasoning: true` is essential: without it pi sends no thinking
+parameter at all, whatever `--thinking` says. A requested `max` is clamped to
+each model's highest supported effort.
 
 ## Container runs
 
-One model over several seeds, configured through the dima provider environment:
+One model over several seeds, without a config directory, through the
+`run-bench.sh` convenience variables:
 
 ```bash
 set -a; . ~/.config/balatro-bench/env; set +a
 # Rootless Podman only; omit this line for Docker.
 export DOCKER_HOST=unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock
 
-export CLIENT=dima CLIENT_CONFIG=./docker/empty-config
-export BALATRO_BENCH_DIMA_MODEL=YOUR_MODEL
-export BALATRO_BENCH_DIMA_BASE_URL=https://api.example.com/v1
-export BALATRO_BENCH_DIMA_API_KEY="$BENCH_API_KEY"
-export COMPOSE_PROJECT_NAME=bench-YOUR-MODEL LABEL=YOUR-MODEL
+export CLIENT=pi COMPOSE_PROJECT_NAME=bench-YOUR-MODEL LABEL=YOUR-MODEL
+export MODEL=YOUR_MODEL BASE_URL=https://api.example.com/v1 API_KEY="$BENCH_API_KEY"
+export HISTORY=1
 
 for seed in SEED1 SEED2 SEED3; do
   ./run-bench.sh --seed "$seed"
 done
 ```
 
-The pi and uat clients also run without a config directory, through the
-`run-bench.sh` convenience variables:
-
-```bash
-CLIENT=uat COMPOSE_PROJECT_NAME=bench-uat MODEL=YOUR_MODEL \
-  BASE_URL=https://api.example.com/v1 API_KEY="$BENCH_API_KEY" HISTORY=1 \
-  ./run-bench.sh --seed SEED1
-```
+A caller who mounts a pi config directory with its own `models.json` keeps full
+control of the catalog; `run-bench.sh` passes it through untouched.
 
 Generate the seed list once and give the identical list to every model.
 
 Provider defaults differ, so set one effective reasoning effort across models
 rather than assuming that an unset variable means the same behavior everywhere.
-pi and uat use `BALATRO_BENCH_PI_THINKING` and `BALATRO_BENCH_UAT_THINKING`; dima
-uses `BALATRO_BENCH_DIMA_EFFORT` where the provider accepts an explicit effort.
-Leave an effort variable unset when its provider rejects one or already defaults
-to the maximum, and check each provider's default before comparing models.
+pi uses `BALATRO_BENCH_PI_THINKING` (default `max`). Leave an effort variable
+unset when a provider rejects one or already defaults to the maximum, and check
+each provider's default before comparing models.
 
 `run-bench.sh` assembles `docker compose -f docker-compose.yml -f
 docker/clients/<client>/compose.yaml`, builds the images, writes the briefing
@@ -186,12 +166,9 @@ With `HISTORY=1`, the client's session home becomes a per-project volume. The
 entrypoint mentions earlier nights only when the store actually holds sessions;
 no notes are written into the workspace or the briefing on the agent's behalf.
 
-- pi writes JSONL sessions under `<agent-dir>/sessions`. Its image ships cairn and
-  the `cairn-session-search` skill at `/opt/skills/cairn-session-search/`.
-- dima writes `$HOME/.dimcode/v2/dimcode.sqlite`. Its image ships cairn, and the
-  entrypoint points at the skill file when earlier sessions exist.
-- uat writes `$HOME/.local/share/uat/sessions-v7.db`. It needs no cairn: earlier
-  nights are a read-only `sqlite3` query the agent runs itself.
+pi writes JSONL sessions under `<agent-dir>/sessions`. Its image ships cairn and
+the `cairn-session-search` skill at `/opt/skills/cairn-session-search/`; the
+entrypoint mentions earlier nights only when that store holds sessions.
 
 `RESET_VOLUMES=1` clears the history along with the rest of the table.
 
@@ -205,8 +182,7 @@ runs/<run-id>/
   events.jsonl            # one record per tool and resource call
   workspace/              # the agent's directory, including AGENTS.md
   compose.log             # container output
-  transcript.json         # client transcript, when one can be built
-  agent-sessions.sqlite   # uat only: copied session database
+  transcript.json         # client transcript, rebuilt from compose.log
 ```
 
 Everything under `runs/` is private and gitignored. `events.jsonl` is the game's

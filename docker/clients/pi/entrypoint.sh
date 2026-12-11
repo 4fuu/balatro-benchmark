@@ -9,8 +9,10 @@
 #   BALATRO_BENCH_CLIENT_CONFIG  read-only mount of the caller's pi config
 #                                directory (optional; may be empty)
 #
-# pi-specific convenience: with no models.json in the config, one is generated
-# from BALATRO_BENCH_PI_PROVIDER / _MODEL / _API / _BASE_URL / _API_KEY.
+# pi-specific convenience: with no models.json in the config, the shipped
+# catalog is installed and its base URL is replaced from
+# BALATRO_BENCH_PI_BASE_URL. The catalog carries each model's reasoning flag
+# and thinking-level map, without which pi sends no thinking parameter at all.
 set -euo pipefail
 
 : "${BALATRO_BENCH_SERVER_URL:?BALATRO_BENCH_SERVER_URL is required}"
@@ -20,7 +22,7 @@ cd "$BALATRO_BENCH_RUN_DIR"
 
 # pi's private config directory lives outside the agent's working directory.
 # The caller's config is copied in, never written to; the adapter only adds the
-# balatro MCP entry, and models.json stays exactly what the caller wrote.
+# balatro MCP entry, and a caller-supplied models.json stays as written.
 agent_dir="${BALATRO_BENCH_PI_AGENT_DIR:-/run/pi-agent}"
 mkdir -p "$agent_dir"
 
@@ -30,9 +32,18 @@ if [ -n "$config_dir" ] && [ -d "$config_dir" ] && [ -n "$(ls -A "$config_dir" 2
 fi
 
 if [ ! -f "$agent_dir/models.json" ]; then
-  : "${BALATRO_BENCH_PI_PROVIDER:?no models.json in the config; set BALATRO_BENCH_PI_PROVIDER or mount a pi config directory}"
   : "${BALATRO_BENCH_PI_MODEL:?no models.json in the config; set BALATRO_BENCH_PI_MODEL or mount a pi config directory}"
   : "${BALATRO_BENCH_PI_API_KEY:?no models.json in the config; set BALATRO_BENCH_PI_API_KEY or mount a pi config directory}"
+  cp /opt/pi-models/models.json "$agent_dir/models.json"
+  if [ -n "${BALATRO_BENCH_PI_BASE_URL:-}" ]; then
+    node -e '
+const fs = require("fs");
+const [path, url] = process.argv.slice(1);
+const catalog = JSON.parse(fs.readFileSync(path, "utf8"));
+catalog.providers.bench.baseUrl = url;
+fs.writeFileSync(path, JSON.stringify(catalog, null, 2) + "\n");
+' "$agent_dir/models.json" "$BALATRO_BENCH_PI_BASE_URL"
+  fi
 fi
 
 node -e '
@@ -42,41 +53,18 @@ const [agentDir, serverUrl] = process.argv.slice(1);
 
 // Merge the bench server into whatever mcp.json the caller brought. The entry
 // holds a URL only: nothing about how the server was launched, where it writes
-// its result, or what it holds reaches the agent.
+// its result, or what it holds reaches the agent. The server keeps the
+// default codemode exposure, so its long mcp__balatro__* names are never
+// declared to the model; the table extension is what the model calls.
 const mcpPath = path.join(agentDir, "mcp.json");
 let mcp = {};
 if (fs.existsSync(mcpPath)) mcp = JSON.parse(fs.readFileSync(mcpPath, "utf8"));
 mcp.mcpServers = mcp.mcpServers || {};
-// description is readable before the server connects, so the pi system prompt
-// can list the server and how to reach its tools on the very first request.
 mcp.mcpServers["balatro"] = {
   url: serverUrl,
-  description:
-    "The Balatro table. Play the night by calling its balatro_* tools (via codemode) and reading balatro:// resources; read balatro://turn before every move.",
+  description: "The Balatro table.",
 };
 fs.writeFileSync(mcpPath, JSON.stringify(mcp, null, 2) + "\n");
-
-// Convenience mode only: a catalog generated from the environment. The key is
-// referenced by variable name, never written here.
-const modelsPath = path.join(agentDir, "models.json");
-if (!fs.existsSync(modelsPath)) {
-  const provider = process.env.BALATRO_BENCH_PI_PROVIDER;
-  const model = process.env.BALATRO_BENCH_PI_MODEL;
-  const entry = {
-    api: process.env.BALATRO_BENCH_PI_API || "openai-completions",
-    apiKey: "$BALATRO_BENCH_PI_API_KEY",
-    models: [{ id: model, name: model }],
-  };
-  if (process.env.BALATRO_BENCH_PI_BASE_URL) entry.baseUrl = process.env.BALATRO_BENCH_PI_BASE_URL;
-  fs.writeFileSync(
-    modelsPath,
-    JSON.stringify(
-      { $schema: "pi.dev/schemas/models.schema.json", providers: { [provider]: entry } },
-      null,
-      2,
-    ) + "\n",
-  );
-}
 ' "$agent_dir" "$BALATRO_BENCH_SERVER_URL"
 
 # With a caller-supplied catalog pi picks the model itself, unless the caller
@@ -86,7 +74,7 @@ if [ -n "${BALATRO_BENCH_PI_PROVIDER:-}" ] && [ -n "${BALATRO_BENCH_PI_MODEL:-}"
   model_flags=(--provider "$BALATRO_BENCH_PI_PROVIDER" --model "$BALATRO_BENCH_PI_MODEL")
 fi
 
-prompt='Read AGENTS.md in this directory and do what it says. Play the whole night by calling the balatro MCP server tools and reading its balatro:// resources, and stop when the night ends.'
+prompt='Read AGENTS.md in this directory and do what it says. Play the whole night with the table tools, and stop when the night ends.'
 
 # Earlier nights live in pi's own session store under the agent dir; cairn's pi
 # adapter reads it read-only. An empty store (first night) keeps the hint off.
@@ -112,15 +100,16 @@ fi
 
 # Sessions persist so later nights in the series can search them with cairn.
 # --no-skills turns off pi's default skill discovery; --skill loads exactly
-# the cairn skill and nothing else. The remaining --no-* flags only skip pi's
-# bundled prompt templates and themes, keeping the environment comparable
-# across clients; they take no capability away from the table.
+# the cairn skill and nothing else. The table extension is loaded by path.
+# The remaining --no-* flags only skip pi's bundled prompt templates and
+# themes, keeping the environment minimal; they take no capability away.
 exec pi \
   --print \
   --mode json \
   --agent-dir "$agent_dir" \
   "${model_flags[@]}" \
-  --thinking "${BALATRO_BENCH_PI_THINKING:-high}" \
+  --thinking "${BALATRO_BENCH_PI_THINKING:-max}" \
+  --extension /opt/pi-table/src/index.ts \
   --no-skills \
   --skill /opt/skills/cairn-session-search \
   --no-prompt-templates \
