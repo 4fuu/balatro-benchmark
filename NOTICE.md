@@ -20,3 +20,20 @@ current wiki.
 
 Balatro is a game by LocalThunk, published by Playstack. This project is not
 affiliated with or endorsed by the Balatro Wiki, LocalThunk, or Playstack.
+
+# Balatro Joker card sprites
+
+The pixel-art Joker card sprites in `site/public/jokers/` are displayed on the
+home page hero stage.
+
+- Source: Balatro Wiki, <https://balatrowiki.org/images/> (`Joker.png`,
+  `Blueprint.png`, `Triboulet.png`, `Perkeo.png`), native 142x190 pixel art
+- License: Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported
+  (CC BY-NC-SA 3.0), <https://creativecommons.org/licenses/by-nc-sa/3.0/>
+- Attribution: Balatro is © LocalThunk, published by Playstack; the sprites are
+  used for non-commercial benchmark presentation only.
+- Modification: each sprite is split into a card-stock layer (`*-bg.png`), an
+  isolated character layer (`*-fg.png`) and a soft silhouette mask
+  (`*-shadow.png`) so the character can float above the card in the 3D stage.
+  The pixels are otherwise unchanged, and the split layers are distributed
+  under the same CC BY-NC-SA 3.0 license.
