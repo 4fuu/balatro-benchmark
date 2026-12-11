@@ -1,36 +1,30 @@
 import type { Component } from 'solid-js';
-import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DotBar } from '../components/DotBar';
 import { ScoreNumber } from '../components/ScoreNumber';
+import { AnteRoundBreakdown } from '../components/replay/AnteRoundBreakdown';
+import { BalatroTableStage } from '../components/replay/BalatroTableStage';
+import { PlaybackBar } from '../components/replay/PlaybackBar';
+import { RunTelemetryChart } from '../components/replay/RunTelemetryChart';
+import { blindLabel, itemName, RC, t } from '../components/replay/replayI18n';
+import { buildReplay, nextRoundStart, prevRoundStart, totalTokens } from '../components/replay/replayState';
 import {
   AXIS_LABEL,
   COPY,
   GROUP_LABEL,
   endingLabel,
   handName,
-  jokerName,
-  t,
+  t as tr,
   toolLabel,
-  voucherName,
 } from '../lib/i18n';
 import { formatCompact, formatDuration, formatInt } from '../lib/format';
 import { afterFlush, panelEnter, revealOnScroll, setExpanded } from '../lib/motion';
-import type { BuildChange, GroupKey, Manifest, RunDetail, TimelineEntry } from '../lib/types';
+import type { GroupKey, Manifest, RunDetail } from '../lib/types';
 
 const GROUP_MAX: Record<GroupKey, number> = { outcome: 60, strategy: 28, execution: 12 };
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
 
-type Tab = 'timeline' | 'axes' | 'tools';
-
-interface AnteGroup {
-  ante: number;
-  events: TimelineEntry[];
-  blinds: number;
-  topHand: number;
-  topHandType: string | null;
-  bankroll: number;
-  changes: BuildChange[];
-}
+type Tab = 'log' | 'axes' | 'build' | 'tokens';
 
 interface Props {
   manifest: Manifest;
@@ -41,15 +35,89 @@ interface Props {
 export const RunPage: Component<Props> = props => {
   let root: HTMLElement | undefined;
   let panel: HTMLDivElement | undefined;
+  let stageHost: HTMLDivElement | undefined;
+
+  const model = createMemo(() => buildReplay(props.run));
+
+  const [index, setIndex] = createSignal(0);
+  const [playing, setPlaying] = createSignal(false);
+  const [speed, setSpeed] = createSignal(1);
+  const [tab, setTab] = createSignal<Tab>('log');
+  const [openAnte, setOpenAnte] = createSignal<number | null>(null);
+
+  const frame = createMemo(() => model().frames[index()] ?? model().frames[0]);
+  const lastIndex = () => Math.max(0, model().frames.length - 1);
+
+  const seek = (next: number, scroll = false) => {
+    const clamped = Math.max(0, Math.min(lastIndex(), next));
+    setIndex(clamped);
+    if (scroll && stageHost) stageHost.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const step = (delta: number) => {
+    setPlaying(false);
+    seek(index() + delta);
+  };
+
+  const roundStep = (delta: number) => {
+    setPlaying(false);
+    const m = model();
+    if (delta > 0) {
+      const next = nextRoundStart(m, index());
+      seek(next ?? lastIndex());
+    } else {
+      const current = m.roundStarts.filter(s => s <= index()).pop() ?? 0;
+      const prev = index() > current ? current : (prevRoundStart(m, index()) ?? 0);
+      seek(prev);
+    }
+  };
+
+  const jumpBest = (scroll = false) => {
+    const i = model().bestHandFrameIndex;
+    if (i < 0) return;
+    setPlaying(false);
+    seek(i, scroll);
+  };
 
   onSettled(() => {
     const cleanups: Array<() => void> = [];
     if (root) cleanups.push(revealOnScroll(root));
+
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        step(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        step(1);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        setPlaying(p => !p);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    cleanups.push(() => window.removeEventListener('keydown', onKey));
+
     return () => cleanups.forEach(fn => fn());
   });
 
-  const [tab, setTab] = createSignal<Tab>('timeline');
-  const [openAnte, setOpenAnte] = createSignal<number | null>(null);
+  createEffect(
+    () => ({ on: playing(), rate: speed(), size: model().frames.length }),
+    ({ on, rate, size }) => {
+      if (!on || size <= 1) return;
+      const id = window.setInterval(() => {
+        const next = index() + 1;
+        if (next > lastIndex()) {
+          setPlaying(false);
+          return;
+        }
+        setIndex(next);
+      }, 900 / rate);
+      return () => window.clearInterval(id);
+    },
+  );
 
   const axesByGroup = createMemo(() => {
     const map = new Map<GroupKey, Array<{ key: string; weight: number; value: number; description: string }>>();
@@ -71,66 +139,29 @@ export const RunPage: Component<Props> = props => {
   const tools = createMemo(() => Object.entries(props.run.tool_counts).sort((a, b) => b[1] - a[1]));
   const maxTool = createMemo(() => Math.max(1, ...tools().map(([, n]) => n)));
 
-  const antes = createMemo<AnteGroup[]>(() => {
-    const map = new Map<number, TimelineEntry[]>();
-    for (const e of props.run.timeline) {
-      const list = map.get(e.ante) ?? [];
-      list.push(e);
-      map.set(e.ante, list);
-    }
-    const changesByAnte = new Map<number, BuildChange[]>();
-    for (const bc of props.run.build_changes) {
-      const list = changesByAnte.get(bc.ante) ?? [];
-      list.push(bc);
-      changesByAnte.set(bc.ante, list);
-    }
-    return [...map.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([ante, events]) => {
-        const plays = events.filter(e => e.name === 'balatro_play_hand' && e.score_total !== null);
-        const top = plays.reduce<TimelineEntry | null>(
-          (best, e) => (best === null || (e.score_total ?? 0) > (best.score_total ?? 0) ? e : best),
-          null,
-        );
-        const changes = (changesByAnte.get(ante) ?? []).filter(
-          bc =>
-            bc.added_jokers.length > 0 ||
-            bc.removed_jokers.length > 0 ||
-            bc.added_vouchers.length > 0 ||
-            Object.values(bc.hand_levels).some(v => v > 1),
-        );
-        return {
-          ante,
-          events,
-          blinds: events.filter(e => e.name === 'balatro_select_blind').length,
-          topHand: top?.score_total ?? 0,
-          topHandType: top?.hand_type ?? null,
-          bankroll: events[events.length - 1]?.dollars ?? 0,
-          changes,
-        };
-      });
-  });
-
-  const stats = createMemo(() => {
-    const o = props.run.outcome;
+  const tokens = createMemo(() => {
+    const u = props.run.usage;
     return [
-      { label: t(COPY.run.maxAnte), value: String(o.max_ante) },
-      { label: t(COPY.run.rounds), value: String(o.rounds_played) },
-      { label: t(COPY.run.bestHand), value: formatInt(o.best_hand), sub: handName(o.best_hand_type) },
-      { label: t(COPY.run.dollars), value: `$${o.dollars}` },
-      { label: t(COPY.run.duration), value: formatDuration(o.wall_time_seconds) },
-      { label: t(COPY.run.tokens), value: formatCompact(props.run.usage.total) },
+      { label: tr(COPY.run.tokenInput), value: u.input },
+      { label: t(RC.tokens.output), value: u.output },
+      { label: t(RC.tokens.reasoning), value: u.reasoning },
+      { label: tr(COPY.run.tokenCache), value: u.cache_read },
     ];
   });
-
-  const tokens = createMemo(() => [
-    { label: t(COPY.run.tokenInput), value: props.run.usage.input },
-    { label: t(COPY.run.tokenOutput), value: props.run.usage.output },
-    { label: t(COPY.run.tokenReasoning), value: props.run.usage.reasoning },
-    { label: t(COPY.run.tokenCache), value: props.run.usage.cache_read },
-    { label: t(COPY.run.tokenTotal), value: props.run.usage.total },
-  ]);
   const maxToken = createMemo(() => Math.max(1, ...tokens().map(x => x.value)));
+
+  const bestContext = createMemo(() => {
+    const m = model();
+    if (m.bestHandFrameIndex < 0) return null;
+    return {
+      score: m.bestHandScore,
+      handType: m.bestHandType,
+      ante: m.bestHandAnte,
+      round: m.bestHandRound,
+      blind: blindLabel(m.bestHandBlind),
+      jokers: m.bestHandJokers,
+    };
+  });
 
   const switchTab = (next: Tab) => {
     if (tab() === next) return;
@@ -146,12 +177,23 @@ export const RunPage: Component<Props> = props => {
     setExpanded(body, open);
   };
 
-  const title = createMemo(() => `${props.modelName} · ${t(COPY.run.seed)} ${props.run.seed}`);
+  const title = createMemo(() => `${props.modelName} · ${tr(COPY.run.seed)} ${props.run.seed}`);
+
+  const stats = createMemo(() => {
+    const o = props.run.outcome;
+    return [
+      { label: tr(COPY.run.maxAnte), value: String(o.max_ante) },
+      { label: tr(COPY.run.rounds), value: String(o.rounds_played) },
+      { label: tr(COPY.run.dollars), value: `$${o.dollars}` },
+      { label: tr(COPY.run.duration), value: formatDuration(o.wall_time_seconds) },
+      { label: t(RC.metrics.tokens), value: formatCompact(totalTokens(props.run.usage)) },
+    ];
+  });
 
   return (
     <main ref={el => (root = el)} class="shell relative z-10 pt-[96px] pb-8">
       <a href={`#/runs?model=${props.run.model_key}`} class="link-quiet text-[12.5px]">
-        ← {t(COPY.run.back)}
+        ← {tr(COPY.run.back)}
       </a>
 
       <header data-reveal class="mt-5 flex flex-col items-start gap-6 md:flex-row md:items-end md:justify-between">
@@ -161,12 +203,12 @@ export const RunPage: Component<Props> = props => {
               class={[
                 'rounded-full px-2 py-[3px] text-[10.5px] leading-none tracking-[0.04em]',
                 props.run.outcome.won ? 'bg-gold/12 text-gold' : 'bg-[rgba(245,242,235,0.06)] text-ink-3',
-              ].join(' ')}
+              ]}
             >
               {endingLabel(props.run.outcome.ending, props.run.outcome.won)}
             </span>
             <Show when={!props.run.scored}>
-              <span class="text-[11.5px] text-ink-3">{t(COPY.badge.unscored)}</span>
+              <span class="text-[11.5px] text-ink-3">{tr(COPY.badge.unscored)}</span>
             </Show>
           </div>
           <h1 class="display mt-3 text-[26px] leading-[1.2] text-ink sm:text-[34px]">{title()}</h1>
@@ -175,7 +217,7 @@ export const RunPage: Component<Props> = props => {
 
         <Show
           when={props.run.score !== null}
-          fallback={<span class="text-[13px] text-ink-3">{t(COPY.badge.unscored)}</span>}
+          fallback={<span class="text-[13px] text-ink-3">{tr(COPY.badge.unscored)}</span>}
         >
           <div class="flex items-end gap-3">
             <DotBar value={(props.run.score ?? 0) / 100} dots={20} label={`${props.run.score} / 100`} />
@@ -184,79 +226,124 @@ export const RunPage: Component<Props> = props => {
         </Show>
       </header>
 
-      <div data-reveal class="hairline-t hairline-b mt-8 grid grid-cols-2 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
-        <For each={stats()}>
+      {/* -------- metrics strip: best hand carries its exact round context -------- */}
+      <div
+        data-reveal
+        class="hairline-t hairline-b mt-8 grid grid-cols-2 gap-y-4 sm:grid-cols-3 lg:grid-cols-[1fr_1fr_2.2fr_1fr_1fr_1fr]"
+      >
+        <For each={stats().slice(0, 2)}>
           {stat => (
             <div class="px-1 py-4 sm:px-4">
               <div class="text-[11.5px] text-ink-3">{stat.label}</div>
-              <div class="mt-1.5 flex items-baseline gap-2">
-                <span class="num text-[16px] text-ink">{stat.value}</span>
-                <Show when={stat.sub}>
-                  <span class="truncate text-[11.5px] text-ink-3">{stat.sub}</span>
-                </Show>
+              <div class="num mt-1.5 text-[16px] text-ink">{stat.value}</div>
+            </div>
+          )}
+        </For>
+
+        <div class="col-span-2 px-1 py-4 sm:col-span-1 sm:px-4">
+          <div class="text-[11.5px] text-ink-3">{tr(COPY.run.bestHand)}</div>
+          <div class="mt-1.5 flex flex-wrap items-baseline gap-2">
+            <span class="num text-[18px] leading-none text-gold">
+              {formatInt(props.run.outcome.best_hand)}
+            </span>
+            <span class="text-[12.5px] text-ink-2">{handName(props.run.outcome.best_hand_type)}</span>
+          </div>
+          <Show when={bestContext()}>
+            {ctx => (
+              <div class="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-ink-3">
+                <span>
+                  {tr(COPY.run.ante)} {ctx().ante} · {tr(COPY.run.round)} {ctx().round}（{ctx().blind}）
+                </span>
+                <button
+                  type="button"
+                  class="cursor-pointer text-gold transition-opacity hover:opacity-80"
+                  onClick={() => jumpBest(true)}
+                >
+                  {t(RC.metrics.jump)} ▸
+                </button>
               </div>
+            )}
+          </Show>
+        </div>
+
+        <For each={stats().slice(2)}>
+          {stat => (
+            <div class="px-1 py-4 sm:px-4">
+              <div class="text-[11.5px] text-ink-3">{stat.label}</div>
+              <div class="num mt-1.5 text-[16px] text-ink">{stat.value}</div>
             </div>
           )}
         </For>
       </div>
 
-      <section data-reveal class="mt-12">
-        <h2 class="display text-[20px] text-ink">{t(COPY.run.board)}</h2>
-
-        <div class="mt-5">
-          <div class="text-[11.5px] tracking-[0.06em] text-ink-3">{t(COPY.run.jokers)}</div>
-          <div class="rack mt-3">
-            <For each={props.run.final_board.jokers} fallback={<span class="text-[12.5px] text-ink-3">{t(COPY.run.empty)}</span>}>
-              {j => (
-                <div class="rack-card">
-                  <span class="block h-[6px] w-[6px] rotate-45 bg-gold/70" />
-                  <span class="text-[13.5px] text-ink">{jokerName(j)}</span>
-                </div>
+      {/* -------- replay table -------- */}
+      <section data-reveal class="mt-10">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="display text-[20px] text-ink">{t(RC.header.stage)}</h2>
+            <Show when={bestContext()}>
+              {ctx => (
+                <p class="mt-1 text-[12px] text-ink-3">
+                  {t(RC.metrics.bestAt)}：{tr(COPY.run.ante)} {ctx().ante} · {tr(COPY.run.round)}{' '}
+                  {ctx().round} · {ctx().blind} · {handName(ctx().handType)} ·{' '}
+                  <span class="num text-ink-2">{formatInt(ctx().score)}</span>
+                </p>
               )}
-            </For>
+            </Show>
           </div>
+          <Show when={model().bestHandFrameIndex >= 0}>
+            <button type="button" class="pill text-gold" onClick={() => jumpBest(true)}>
+              {t(RC.header.jumpBest)} ▸
+            </button>
+          </Show>
         </div>
 
-        <div class="mt-6 grid gap-6 md:grid-cols-2">
-          <div>
-            <div class="text-[11.5px] tracking-[0.06em] text-ink-3">{t(COPY.run.vouchers)}</div>
-            <div class="mt-3 flex flex-wrap gap-2">
-              <For
-                each={props.run.final_board.vouchers}
-                fallback={<span class="text-[12.5px] text-ink-3">{t(COPY.run.empty)}</span>}
-              >
-                {v => <span class="chip">{voucherName(v)}</span>}
-              </For>
-            </div>
-          </div>
-
-          <div>
-            <div class="text-[11.5px] tracking-[0.06em] text-ink-3">{t(COPY.run.handLevels)}</div>
-            <div class="mt-3">
-              <For
-                each={levels()}
-                fallback={<span class="text-[12.5px] text-ink-3">{t(COPY.run.noUpgrades)}</span>}
-              >
-                {([name, level]) => (
-                  <div class="hairline-b flex items-center justify-between py-2.5 first:border-t-0">
-                    <span class="text-[13px] text-ink-2">{handName(name)}</span>
-                    <span class="num text-[13px] text-ink">Lv {level}</span>
-                  </div>
-                )}
-              </For>
-            </div>
-          </div>
+        <div ref={el => (stageHost = el)} class="mt-5 scroll-mt-[96px]">
+          <Show when={frame()}>
+            {f => (
+              <BalatroTableStage
+                frame={f()}
+                prev={model().frames[index() - 1]}
+                next={model().frames[index() + 1]}
+              />
+            )}
+          </Show>
+          <PlaybackBar
+            model={model()}
+            index={index()}
+            playing={playing()}
+            speed={speed()}
+            onSeek={i => {
+              setPlaying(false);
+              seek(i);
+            }}
+            onTogglePlay={() => setPlaying(p => !p)}
+            onSpeed={s => setSpeed(s)}
+            onStep={step}
+            onRoundStep={roundStep}
+          />
         </div>
       </section>
+
+      <div data-reveal class="mt-6">
+        <RunTelemetryChart
+          model={model()}
+          index={index()}
+          onSeek={i => {
+            setPlaying(false);
+            seek(i, true);
+          }}
+        />
+      </div>
 
       <nav class="tabbar mt-12" role="tablist">
         <button
           type="button"
           role="tab"
-          data-active={tab() === 'timeline' ? 'true' : 'false'}
-          onClick={() => switchTab('timeline')}
+          data-active={tab() === 'log' ? 'true' : 'false'}
+          onClick={() => switchTab('log')}
         >
-          {t(COPY.run.tabTimeline)}
+          {t(RC.tabs.log)}
         </button>
         <button
           type="button"
@@ -264,169 +351,48 @@ export const RunPage: Component<Props> = props => {
           data-active={tab() === 'axes' ? 'true' : 'false'}
           onClick={() => switchTab('axes')}
         >
-          {t(COPY.run.tabAxes)}
+          {t(RC.tabs.axes)}
         </button>
         <button
           type="button"
           role="tab"
-          data-active={tab() === 'tools' ? 'true' : 'false'}
-          onClick={() => switchTab('tools')}
+          data-active={tab() === 'build' ? 'true' : 'false'}
+          onClick={() => switchTab('build')}
         >
-          {t(COPY.run.tabTools)}
+          {t(RC.tabs.build)}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-active={tab() === 'tokens' ? 'true' : 'false'}
+          onClick={() => switchTab('tokens')}
+        >
+          {t(RC.tabs.tokens)}
         </button>
       </nav>
 
       <div ref={el => (panel = el)} class="mt-7">
-        <Show when={tab() === 'timeline'}>
-          <div>
-            <For each={antes()}>
-              {group => {
-                let body: HTMLDivElement | undefined;
-                return (
-                  <div class="hairline-b">
-                    <button
-                      type="button"
-                      class="flex w-full cursor-pointer items-center gap-4 py-4 text-left"
-                      aria-expanded={openAnte() === group.ante ? 'true' : 'false'}
-                      onClick={() => body && toggleAnte(group.ante, body)}
-                    >
-                      <span class="num w-[52px] shrink-0 text-[13px] text-ink">
-                        {t(COPY.run.ante)} {group.ante}
-                      </span>
-                      <span class="num w-[64px] shrink-0 text-[12px] text-ink-3">
-                        {group.blinds} {t(COPY.run.blinds)}
-                      </span>
-                      <span class="hidden w-[150px] shrink-0 text-[12px] text-ink-3 sm:block">
-                        {t(COPY.run.bestInAnte)}{' '}
-                        <span class="num text-ink-2">{group.topHand ? formatInt(group.topHand) : '—'}</span>
-                      </span>
-                      <span class="hidden flex-1 text-[12px] text-ink-3 md:block">
-                        {group.changes.length > 0
-                          ? `${t(COPY.run.build)} ${group.changes.length}`
-                          : t(COPY.run.noChanges)}
-                      </span>
-                      <span class="num ml-auto shrink-0 text-[12px] text-ink-2">${group.bankroll}</span>
-                      <span
-                        aria-hidden="true"
-                        class="w-3 shrink-0 text-[10px] text-ink-3 transition-transform duration-200"
-                        style={{ transform: openAnte() === group.ante ? 'rotate(90deg)' : 'none' }}
-                      >
-                        ▸
-                      </span>
-                    </button>
-
-                    <div ref={el => (body = el)} style={{ height: '0px', opacity: '0', overflow: 'hidden' }}>
-                      <div class="pb-5">
-                        <Show when={group.changes.length > 0}>
-                          <div class="mb-4 flex flex-wrap gap-2">
-                            <For each={group.changes}>
-                              {bc => (
-                                <>
-                                  <For each={bc.added_jokers}>
-                                    {j => (
-                                      <span class="chip">
-                                        <span class="text-ink-3">{t(COPY.run.added)}</span>
-                                        {jokerName(j)}
-                                      </span>
-                                    )}
-                                  </For>
-                                  <For each={bc.removed_jokers}>
-                                    {j => (
-                                      <span class="chip">
-                                        <span class="text-ink-3">{t(COPY.run.removed)}</span>
-                                        {jokerName(j)}
-                                      </span>
-                                    )}
-                                  </For>
-                                  <For each={bc.added_vouchers}>
-                                    {v => (
-                                      <span class="chip">
-                                        <span class="text-ink-3">{t(COPY.run.redeemed)}</span>
-                                        {voucherName(v)}
-                                      </span>
-                                    )}
-                                  </For>
-                                  <For each={Object.entries(bc.hand_levels).filter(([, v]) => v > 1)}>
-                                    {([name, level]) => (
-                                      <span class="chip">
-                                        <span class="text-ink-3">{t(COPY.run.leveled)}</span>
-                                        {handName(name)} Lv {level}
-                                      </span>
-                                    )}
-                                  </For>
-                                </>
-                              )}
-                            </For>
-                          </div>
-                        </Show>
-
-                        <div class="lb-scroll">
-                          <table class="w-full min-w-[560px] border-collapse">
-                            <thead>
-                              <tr class="hairline-b">
-                                <th class="px-3 py-2 text-left text-[11px] font-normal tracking-[0.06em] text-ink-3">
-                                  {t(COPY.run.seq)}
-                                </th>
-                                <th class="px-3 py-2 text-left text-[11px] font-normal tracking-[0.06em] text-ink-3">
-                                  {t(COPY.run.action)}
-                                </th>
-                                <th class="px-3 py-2 text-right text-[11px] font-normal tracking-[0.06em] text-ink-3">
-                                  {t(COPY.run.round)}
-                                </th>
-                                <th class="px-3 py-2 text-left text-[11px] font-normal tracking-[0.06em] text-ink-3">
-                                  {t(COPY.run.handType)}
-                                </th>
-                                <th class="px-3 py-2 text-right text-[11px] font-normal tracking-[0.06em] text-ink-3">
-                                  {t(COPY.run.runningScore)}
-                                </th>
-                                <th class="px-3 py-2 text-right text-[11px] font-normal tracking-[0.06em] text-ink-3">
-                                  {t(COPY.run.money)}
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              <For each={group.events}>
-                                {e => (
-                                  <tr class="hairline-b">
-                                    <td class="num px-3 py-2 text-[11.5px] text-ink-3">{e.seq}</td>
-                                    <td class="px-3 py-2 text-[12.5px] text-ink-2">
-                                      {toolLabel(e.name)}
-                                      <Show when={!e.ok}>
-                                        <span class="ml-2 text-[10.5px] text-crimson">{t(COPY.run.invalid)}</span>
-                                      </Show>
-                                    </td>
-                                    <td class="num px-3 py-2 text-right text-[11.5px] text-ink-3">{e.round}</td>
-                                    <td class="px-3 py-2 text-[12px] text-ink-3">{handName(e.hand_type)}</td>
-                                    <td class="num px-3 py-2 text-right text-[11.5px] text-ink-2">
-                                      {e.score_total === null ? '—' : formatInt(e.score_total)}
-                                    </td>
-                                    <td class="num px-3 py-2 text-right text-[11.5px] text-ink-3">{e.dollars}</td>
-                                  </tr>
-                                )}
-                              </For>
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              }}
-            </For>
-          </div>
+        <Show when={tab() === 'log'}>
+          <AnteRoundBreakdown
+            model={model()}
+            index={index()}
+            openAnte={openAnte()}
+            onToggleAnte={toggleAnte}
+            onSeek={i => {
+              setPlaying(false);
+              seek(i, true);
+            }}
+          />
         </Show>
 
         <Show when={tab() === 'axes'}>
-          <Show
-            when={props.run.axes}
-            fallback={<p class="text-[13px] leading-[1.7] text-ink-2">{t(COPY.run.unscoredNote)}</p>}
-          >
+          <Show when={props.run.axes} fallback={<p class="text-[13px] leading-[1.7] text-ink-2">{tr(COPY.run.unscoredNote)}</p>}>
             <div class="grid gap-4 lg:grid-cols-3">
               <For each={GROUP_ORDER}>
                 {group => (
                   <div class="rounded-[14px] bg-elevated p-5">
                     <div class="flex items-baseline justify-between">
-                      <span class="text-[14px] text-ink">{t(GROUP_LABEL[group])}</span>
+                      <span class="text-[14px] text-ink">{tr(GROUP_LABEL[group])}</span>
                       <span class="num text-[12px] text-ink-3">/{GROUP_MAX[group]}</span>
                     </div>
                     <div class="mt-3">
@@ -435,7 +401,7 @@ export const RunPage: Component<Props> = props => {
                           <div class="hairline-b py-3.5 last:border-b-0" title={axis.description}>
                             <div class="flex items-baseline justify-between gap-3">
                               <span class="truncate text-[13px] text-ink">
-                                {t(AXIS_LABEL[axis.key] ?? { zh: axis.key, en: axis.key })}
+                                {tr(AXIS_LABEL[axis.key] ?? { zh: axis.key, en: axis.key })}
                               </span>
                               <span class="num shrink-0 text-[11px] text-ink-3">
                                 {Math.round(axis.weight * 100)}%
@@ -458,11 +424,68 @@ export const RunPage: Component<Props> = props => {
           </Show>
         </Show>
 
-        <Show when={tab() === 'tools'}>
-          <div class="grid gap-10 lg:grid-cols-2">
-            <div>
-              <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(COPY.run.toolCounts)}</h3>
+        <Show when={tab() === 'build'}>
+          <div class="grid gap-4 lg:grid-cols-3">
+            <div class="rounded-[14px] bg-elevated p-5">
+              <div class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.build.jokers)}</div>
+              <div class="rack mt-3">
+                <For
+                  each={props.run.final_board.jokers}
+                  fallback={<span class="text-[12.5px] text-ink-3">{t(RC.build.none)}</span>}
+                >
+                  {j => (
+                    <div class="rack-card">
+                      <span class="block h-[6px] w-[6px] rotate-45 bg-gold/70" />
+                      <span class="text-[13.5px] text-ink">{itemName(j)}</span>
+                    </div>
+                  )}
+                </For>
+              </div>
+              <div class="mt-5 text-[12px] tracking-[0.06em] text-ink-3">{t(RC.build.vouchers)}</div>
+              <div class="mt-3 flex flex-wrap gap-2">
+                <For
+                  each={props.run.final_board.vouchers}
+                  fallback={<span class="text-[12.5px] text-ink-3">{t(RC.build.none)}</span>}
+                >
+                  {v => <span class="chip">{itemName(v)}</span>}
+                </For>
+              </div>
+            </div>
+
+            <div class="rounded-[14px] bg-elevated p-5">
+              <div class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.build.levels)}</div>
               <div class="mt-3">
+                <For each={levels()} fallback={<span class="text-[12.5px] text-ink-3">{t(RC.build.allBase)}</span>}>
+                  {([name, level]) => (
+                    <div class="hairline-b flex items-center justify-between py-2.5 first:border-t-0">
+                      <span class="text-[13px] text-ink-2">{handName(name)}</span>
+                      <span class="num text-[13px] text-ink">Lv {level}</span>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+
+            <div class="rounded-[14px] bg-elevated p-5">
+              <div class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.build.dollars)}</div>
+              <div class="num mt-3 text-[28px] leading-none text-gold">${props.run.final_board.dollars}</div>
+              <div class="mt-5 text-[12px] tracking-[0.06em] text-ink-3">{tr(COPY.run.maxAnte)}</div>
+              <div class="num mt-2 text-[15px] text-ink">{props.run.outcome.max_ante}</div>
+              <div class="mt-5 text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.invalidRate)}</div>
+              <div class="num mt-2 text-[15px] text-ink">
+                {props.run.outcome.tool_calls > 0
+                  ? `${((props.run.outcome.invalid_tool_calls / props.run.outcome.tool_calls) * 100).toFixed(1)}%`
+                  : '—'}
+              </div>
+            </div>
+          </div>
+        </Show>
+
+        <Show when={tab() === 'tokens'}>
+          <div class="grid items-stretch gap-4 lg:grid-cols-2">
+            <div class="flex h-full flex-col rounded-[14px] bg-elevated p-5">
+              <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.tools)}</h3>
+              <div class="mt-3 flex-1">
                 <For each={tools()}>
                   {([name, n]) => (
                     <div class="hairline-b py-2.5">
@@ -471,10 +494,7 @@ export const RunPage: Component<Props> = props => {
                         <span class="num text-[13px] text-ink">{n}</span>
                       </div>
                       <div class="mt-2 h-[2px] w-full bg-[rgba(245,242,235,0.06)]">
-                        <div
-                          class="h-[2px] bg-cobalt"
-                          style={{ width: `${Math.max(2, (n / maxTool()) * 100)}%` }}
-                        />
+                        <div class="h-[2px] bg-cobalt" style={{ width: `${Math.max(2, (n / maxTool()) * 100)}%` }} />
                       </div>
                     </div>
                   )}
@@ -482,9 +502,13 @@ export const RunPage: Component<Props> = props => {
               </div>
             </div>
 
-            <div>
-              <h3 class="text-[12px] tracking-[0.06em] text-ink-3">Token</h3>
-              <div class="mt-3">
+            <div class="flex h-full flex-col rounded-[14px] bg-elevated p-5">
+              <div class="flex items-baseline justify-between gap-3">
+                <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.total)}</h3>
+                <span class="num text-[18px] leading-none text-ink">{formatInt(totalTokens(props.run.usage))}</span>
+              </div>
+              <p class="mt-2 text-[11px] text-ink-3">{t(RC.tokens.formula)}</p>
+              <div class="mt-3 flex-1">
                 <For each={tokens()}>
                   {item => (
                     <div class="hairline-b py-2.5">
@@ -502,6 +526,22 @@ export const RunPage: Component<Props> = props => {
                   )}
                 </For>
               </div>
+              <div class="mt-4 grid grid-cols-2 gap-4">
+                <div>
+                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.wallTime)}</div>
+                  <div class="num mt-1.5 text-[14px] text-ink">
+                    {formatDuration(props.run.outcome.wall_time_seconds)}
+                  </div>
+                </div>
+                <div>
+                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.invalidRate)}</div>
+                  <div class="num mt-1.5 text-[14px] text-ink">
+                    {props.run.outcome.tool_calls > 0
+                      ? `${((props.run.outcome.invalid_tool_calls / props.run.outcome.tool_calls) * 100).toFixed(1)}%`
+                      : '—'}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </Show>
@@ -509,4 +549,3 @@ export const RunPage: Component<Props> = props => {
     </main>
   );
 };
-
