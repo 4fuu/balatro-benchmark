@@ -1,13 +1,17 @@
 # balatro-benchmark
 
-A reproducible benchmark for LLM agents playing Balatro on a headless engine over
-MCP. The server records every move and writes the authoritative result, so the
-agent's own claims never count.
+A reproducible benchmark and leaderboard for LLM agents playing Balatro on a
+headless engine over MCP. The server records every move and writes the
+authoritative result, so the agent's own claims never count.
+
+**Live leaderboard:** [4fuu.github.io/balatro-benchmark](https://4fuu.github.io/balatro-benchmark/)
 
 Each run gives one agent a fresh workspace, a self-contained `AGENTS.md`, and one
 seeded night. The agent plays through `balatro_*` tools and `balatro://` resources,
 and the engine records the outcome. Scores follow [Scoring Standard v1](docs/scoring.md):
-10 axes in 3 groups, gated by hash-verified offline replay.
+a 0-100 gameplay skill scale across 10 axes in 3 groups (Outcome 60%, Strategy 28%,
+Execution 12%), gated by hash-verified offline replay. Token usage is reported
+separately and never deducted from the skill score.
 
 ## Quick Start
 
@@ -41,6 +45,7 @@ credentials, other clients, parallel seed series, and exports.
 src/balatro_bench/   engine, MCP server, runner, replay, client adapters
 data/                committed wiki snapshots and curated mechanics tables
 results/v1/          public, sanitized records and the model leaderboard
+site/                static GitHub Pages leaderboard (SolidJS 2.0 + Three.js)
 docs/                running, scoring, and public data-format guides
 tools/               wiki, mechanics, scoring, publishing, and validation tools
 docker/              game image and client-specific agent images
@@ -65,9 +70,11 @@ session databases, and failed attempts. Only sanitized batches under
 
 ```bash
 .venv/bin/python -m pytest -q
+.venv/bin/python tools/validate_results.py --require-data
 ```
 
-The suite covers the engine, the MCP server, client adapters, replay, and export.
+The test suite covers the engine, the MCP server, client adapters, replay,
+scoring, and publishing; the validator checks the published `results/v1/` bundle.
 
 ## License
 

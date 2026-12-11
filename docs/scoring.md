@@ -61,9 +61,11 @@ recorded state hash.
 ## Efficiency reporting
 
 Input tokens, output tokens, reasoning tokens, cache reads, total tokens, wall
-time, and tool-call counts are reported per run and per model. They describe cost
-and speed; they do not change the skill score. There is no token or wall-time axis
-in v1.
+time, and tool-call counts are reported per run and per model. Total token usage
+is computed as `input + output + cache_read + cache_write`, where `input`
+already excludes cached tokens and `reasoning` is already included inside
+`output`. These figures describe cost and speed; they do not change the skill
+score, and there is no token or wall-time axis in v1.
 
 ## Behavioral radar
 
