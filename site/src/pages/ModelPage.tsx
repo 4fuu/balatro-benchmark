@@ -9,9 +9,12 @@ import { afterFlush, panelEnter, revealOnScroll } from '../lib/motion';
 import { navigate } from '../lib/router';
 import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
 
-const GROUP_MAX: Record<GroupKey, number> = { outcome: 60, strategy: 28, execution: 12 };
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
 const MAX_ANTE = 9;
+
+function groupMax(manifest: Manifest, group: GroupKey): number {
+  return Math.round((manifest.groups[group]?.weight ?? 0) * 100);
+}
 
 type Tab = 'axes' | 'runs';
 
@@ -142,14 +145,14 @@ export const ModelPage: Component<Props> = props => {
                     <div class="text-[14px] text-ink">{t(GROUP_LABEL[group])}</div>
                     <div class="mt-1.5 text-[22px] leading-none text-ink">
                       <ScoreNumber value={props.model.group_scores[group]} />
-                      <span class="num text-[12px] text-ink-3">/{GROUP_MAX[group]}</span>
+                      <span class="num text-[12px] text-ink-3">/{groupMax(props.manifest, group)}</span>
                     </div>
                   </div>
                   <div class="flex-1">
                     <DotBar
-                      value={props.model.group_scores[group] / GROUP_MAX[group]}
+                      value={props.model.group_scores[group] / groupMax(props.manifest, group)}
                       dots={24}
-                      label={`${props.model.group_scores[group]} / ${GROUP_MAX[group]}`}
+                      label={`${props.model.group_scores[group]} / ${groupMax(props.manifest, group)}`}
                     />
                   </div>
                 </div>
@@ -291,7 +294,7 @@ export const ModelPage: Component<Props> = props => {
                 <div class="rounded-[14px] bg-elevated p-5">
                   <div class="flex items-baseline justify-between">
                     <span class="text-[14px] text-ink">{t(GROUP_LABEL[group])}</span>
-                    <span class="num text-[12px] text-ink-3">/{GROUP_MAX[group]}</span>
+                    <span class="num text-[12px] text-ink-3">/{groupMax(props.manifest, group)}</span>
                   </div>
                   <div class="mt-3">
                     <For each={axesByGroup().get(group) ?? []}>

@@ -26,24 +26,27 @@ interface Column {
   width: number;
 }
 
-// Widths are percentages of a fixed-layout table, so the columns keep their
-// proportions and the table never exceeds its container.
-const COLUMNS: Column[] = [
-  { key: 'score', label: COPY.columns.score, width: 15.5 },
-  { key: 'outcome', label: COPY.columns.outcome, sub: '/60', width: 9.5 },
-  { key: 'strategy', label: COPY.columns.strategy, sub: '/28', width: 9.5 },
-  { key: 'execution', label: COPY.columns.execution, sub: '/12', width: 9.5 },
-  { key: 'record', label: COPY.columns.record, width: 14 },
-  { key: 'best_hand', label: COPY.columns.bestHand, width: 11.5 },
-  { key: 'tokens', label: COPY.columns.tokens, width: 9.5 },
-];
-
-const GROUP_MAX: Record<GroupKey, number> = { outcome: 60, strategy: 28, execution: 12 };
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
+
+function groupMax(manifest: Manifest, group: GroupKey): number {
+  return Math.round((manifest.groups[group]?.weight ?? 0) * 100);
+}
+
+function buildColumns(manifest: Manifest): Column[] {
+  return [
+    { key: 'score', label: COPY.columns.score, width: 15.5 },
+    { key: 'outcome', label: COPY.columns.outcome, sub: `/${groupMax(manifest, 'outcome')}`, width: 9.5 },
+    { key: 'strategy', label: COPY.columns.strategy, sub: `/${groupMax(manifest, 'strategy')}`, width: 9.5 },
+    { key: 'execution', label: COPY.columns.execution, sub: `/${groupMax(manifest, 'execution')}`, width: 9.5 },
+    { key: 'record', label: COPY.columns.record, width: 14 },
+    { key: 'best_hand', label: COPY.columns.bestHand, width: 11.5 },
+    { key: 'tokens', label: COPY.columns.tokens, width: 9.5 },
+  ];
+}
 
 const RANK_W = 4.5;
 const NAME_W = 17;
-const COL_SPAN = COLUMNS.length + 2;
+const COL_SPAN = 9;
 
 const TH =
   'px-3 py-3 text-right align-bottom text-[11.5px] leading-none font-normal tracking-[0.06em] whitespace-nowrap text-ink-3';
@@ -210,12 +213,12 @@ export const Home: Component<Props> = props => {
     <main ref={el => (root = el)} class="shell">
       {/* The stacking context lives on this wrapper, not on <main>: a
           positioned, z-indexed <main> hides the fixed 3D stage on narrow
-          viewports. */}
+          viewports. z-20 lifts the leaderboard smoothly over the unpinning hero. */}
       <div
-        class="relative z-10"
+        class="relative z-20 pt-10"
         style={{
           background:
-            'linear-gradient(to bottom, rgba(6, 7, 10, 0) 0px, rgba(6, 7, 10, 0.92) 150px, rgba(6, 7, 10, 0.92) 100%)',
+            'linear-gradient(to bottom, rgba(6, 7, 10, 0) 0px, rgba(6, 7, 10, 0.94) 110px, rgba(6, 7, 10, 0.96) 100%)',
         }}
       >
         <section id="leaderboard" class="mx-auto max-w-[1140px] scroll-mt-[84px]">
@@ -397,7 +400,7 @@ export const Home: Component<Props> = props => {
                   <th class={TH_LEFT} style={{ width: `${NAME_W}%` }}>
                     {t(COPY.columns.model)}
                   </th>
-                  <For each={COLUMNS}>
+                  <For each={buildColumns(props.manifest)}>
                     {col => (
                       <th class={TH} style={{ width: `${col.width}%` }}>
                         <button
@@ -492,11 +495,13 @@ export const Home: Component<Props> = props => {
           </h2>
           <div data-reveal-group class="mt-5 grid gap-4 md:grid-cols-3">
             <For each={GROUP_ORDER}>
-              {group => (
+              {group => {
+                const max = () => groupMax(props.manifest, group);
+                return (
                 <div data-reveal class="rounded-[14px] bg-elevated p-6">
                   <div class="flex items-baseline justify-between">
                     <span class="text-[15px] text-ink">{t(GROUP_LABEL[group])}</span>
-                    <span class="num text-[12px] text-ink-3">/{GROUP_MAX[group]}</span>
+                    <span class="num text-[12px] text-ink-3">/{max()}</span>
                   </div>
                   <div class="mt-5 space-y-4">
                     <For each={rows().slice(0, 6)}>
@@ -505,9 +510,9 @@ export const Home: Component<Props> = props => {
                           <span class="truncate text-[13px] text-ink-2">{m.name}</span>
                           <span class="flex shrink-0 items-center gap-3">
                             <DotBar
-                              value={m.group_scores[group] / GROUP_MAX[group]}
+                              value={m.group_scores[group] / max()}
                               dots={12}
-                              label={`${m.group_scores[group]} / ${GROUP_MAX[group]}`}
+                              label={`${m.group_scores[group]} / ${max()}`}
                             />
                             <span class="num w-[32px] text-right text-[13px] text-ink">
                               {m.group_scores[group].toFixed(1)}
@@ -518,7 +523,8 @@ export const Home: Component<Props> = props => {
                     </For>
                   </div>
                 </div>
-              )}
+                );
+              }}
             </For>
           </div>
         </section>

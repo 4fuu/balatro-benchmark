@@ -37,7 +37,7 @@ export const Hero: Component = () => {
         trigger: el,
         start: 'top top',
         end: 'bottom bottom',
-        scrub: 0.45,
+        scrub: 0.25,
         onUpdate: self => {
           const p = self.progress;
           if (copy) {

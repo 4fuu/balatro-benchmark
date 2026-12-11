@@ -84,9 +84,11 @@ body {
   );
 }
 
-/* Scroll runway: the stage stays pinned while the hero plays its choreography. */
+/* Scroll runway: ~1/3 screen of pinned choreography; negative bottom margin
+   pulls the leaderboard up to meet the fold at y=100vh with zero black gap. */
 .hero-runway {
-  height: 240vh;
+  height: 136vh;
+  margin-bottom: -36vh;
 }
 
 .hero-pin {
@@ -99,7 +101,8 @@ body {
 
 @media (max-width: 767px) {
   .hero-runway {
-    height: 200vh;
+    height: 132vh;
+    margin-bottom: -32vh;
   }
 }
 
@@ -281,6 +284,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .hero-runway {
     height: auto;
+    margin-bottom: 0;
   }
 
   .hero-pin {
