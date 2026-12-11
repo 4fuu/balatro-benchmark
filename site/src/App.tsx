@@ -27,10 +27,6 @@ const LoadError: Component<{ message: string }> = props => (
 const Routes: Component = () => {
   const manifest = createMemo(() => fetchManifest());
   const leaderboard = createMemo(() => fetchLeaderboard());
-  const models = createMemo(async () => {
-    const lb = await leaderboard();
-    return Promise.all(lb.models.map(m => fetchModel(m.key)));
-  });
   // lazy: the home page must not download every run record
   const runIndex = createMemo(async () => fetchRunIndex(await manifest()), { lazy: true });
 
@@ -56,7 +52,7 @@ const Routes: Component = () => {
         <Hero />
         <Loading fallback={<div class="shell relative z-10 h-[420px]" />}>
           <Errored fallback={err => <LoadError message={String(err())} />}>
-            <Home manifest={manifest()} leaderboard={leaderboard()} models={models()} />
+            <Home manifest={manifest()} leaderboard={leaderboard()} />
           </Errored>
         </Loading>
       </Match>

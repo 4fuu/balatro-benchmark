@@ -78,10 +78,288 @@ body {
 .hero-scrim {
   background: linear-gradient(
     to right,
-    rgba(6, 7, 10, 0.74) 0%,
-    rgba(6, 7, 10, 0.4) 36%,
-    rgba(6, 7, 10, 0) 60%
+    rgba(6, 7, 10, 0.8) 0%,
+    rgba(6, 7, 10, 0.46) 34%,
+    rgba(6, 7, 10, 0) 58%
   );
+}
+
+/* Scroll runway: the stage stays pinned while the hero plays its choreography. */
+.hero-runway {
+  height: 240vh;
+}
+
+.hero-pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+}
+
+@media (max-width: 767px) {
+  .hero-runway {
+    height: 200vh;
+  }
+}
+
+/* Floating glass capsule */
+.nav-capsule {
+  background: rgba(8, 10, 14, 0.58);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(245, 242, 235, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 18px 44px -22px rgba(0, 0, 0, 0.85);
+  transition:
+    background-color 260ms ease,
+    box-shadow 260ms ease,
+    border-color 260ms ease,
+    transform 260ms ease;
+}
+
+.nav-capsule[data-scrolled="true"] {
+  background: rgba(8, 10, 14, 0.8);
+  border-color: rgba(245, 242, 235, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 22px 50px -20px rgba(0, 0, 0, 0.95);
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-ink-2);
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.nav-link:hover {
+  color: var(--color-ink);
+  background: rgba(245, 242, 235, 0.06);
+}
+
+.nav-link[data-active="true"] {
+  color: var(--color-ink);
+  background: rgba(245, 242, 235, 0.08);
+}
+
+.nav-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(245, 242, 235, 0.12);
+}
+
+@media (max-width: 480px) {
+  .nav-link {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+
+  /* The capsule has to fit inside 100vw - 24px, so GitHub drops out on phones. */
+  .nav-link-wide {
+    display: none;
+  }
+
+  .nav-capsule .lang {
+    padding-inline: 7px;
+  }
+
+  .nav-divider {
+    margin-inline: 4px;
+  }
+}
+
+/* Control dock (runs filters, home filters) */
+.dock {
+  background: rgba(12, 15, 21, 0.72);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(245, 242, 235, 0.08);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 24px 60px -34px rgba(0, 0, 0, 0.9);
+}
+
+.dock-control {
+  height: 32px;
+  border-radius: 999px;
+  background: rgba(245, 242, 235, 0.045);
+  font-size: 12.5px;
+  line-height: 1;
+  color: var(--color-ink-2);
+  white-space: nowrap;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.dock-control:hover {
+  color: var(--color-ink);
+  background: rgba(245, 242, 235, 0.08);
+}
+
+.dock-control[data-active="true"] {
+  color: var(--color-ink);
+  background: rgba(78, 141, 245, 0.18);
+}
+
+.dock .seg {
+  height: 32px;
+  padding: 2px;
+}
+
+.dock .seg button {
+  height: 28px;
+}
+
+.dock-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--color-ink-3);
+  white-space: nowrap;
+}
+
+/* Floating record popover */
+.record-popover {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  width: 244px;
+  padding: 14px 16px 12px;
+  border-radius: 14px;
+  background: rgba(13, 16, 22, 0.94);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(245, 242, 235, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 28px 60px -24px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* Bento grid on the model page */
+.bento {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 1024px) {
+  .bento {
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+    grid-template-rows: auto 1fr;
+    align-items: stretch;
+  }
+
+  .bento > * {
+    height: 100%;
+  }
+}
+
+.bento-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--color-elevated);
+  padding: 20px 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-runway {
+    height: auto;
+  }
+
+  .hero-pin {
+    position: relative;
+  }
+}
+
+/* Official logo lockup with an optical prism fringe. */
+.prism-logo {
+  --prism: 1;
+  --sheen: 32%;
+  position: relative;
+  display: block;
+  isolation: isolate;
+  line-height: 0;
+}
+
+.prism-logo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.prism-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.prism-crimson {
+  filter: url(#prism-crimson);
+  opacity: 0.9;
+  transform: translate3d(calc(-2.6px * var(--prism)), 0, 0) scale(1.01);
+}
+
+.prism-cobalt {
+  filter: url(#prism-cobalt);
+  opacity: 0.9;
+  transform: translate3d(calc(2.6px * var(--prism)), 0, 0) scale(0.99);
+}
+
+.prism-crimson-wide {
+  filter: url(#prism-crimson-wide);
+  opacity: 0.42;
+  transform: translate3d(calc(-6.5px * var(--prism)), 0, 0) scale(1.02);
+}
+
+.prism-cobalt-wide {
+  filter: url(#prism-cobalt-wide);
+  opacity: 0.42;
+  transform: translate3d(calc(6.5px * var(--prism)), 0, 0) scale(0.98);
+}
+
+.prism-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.5;
+  background: linear-gradient(
+    104deg,
+    rgba(255, 255, 255, 0) calc(var(--sheen) - 26%),
+    rgba(255, 240, 214, 0.16) calc(var(--sheen) - 11%),
+    rgba(255, 255, 255, 0.78) var(--sheen),
+    rgba(160, 205, 255, 0.2) calc(var(--sheen) + 9%),
+    rgba(255, 255, 255, 0) calc(var(--sheen) + 24%)
+  );
+  -webkit-mask-image: var(--prism-mask);
+  mask-image: var(--prism-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.prism-base {
+  position: relative;
+  z-index: 1;
 }
 
 @media (max-width: 767px) {
