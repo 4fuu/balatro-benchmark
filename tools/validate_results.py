@@ -567,8 +567,7 @@ def _check_model(
         )
         if complete:
             scores = [float(summary["score"]) for summary in scored]
-            depths = [int(summary["depth"]) for summary in scored]
-            expected = round(sum(scores) / len(scores) + 5 * min(depths) / 9, 1)
+            expected = round(sum(scores) / len(scores), 1)
             actual = model.get("score")
             _check(
                 errors,

@@ -125,17 +125,13 @@ def test_per_run_scores_and_the_model_composite_follow_the_formula(tmp_path: Pat
     assert win is not None and loss is not None
 
     model = score_model([win, loss])
-    depths = [9, 3]
-    cv = statistics.pstdev(depths) / (sum(depths) / len(depths))
-    consistency = 1 - cv
-
     for raw, scored in zip((win, loss), model["runs"]):
-        expected = 0.5 * raw["axes"]["stability"] + 0.5 * consistency
-        assert scored["axes"]["stability"] == pytest.approx(expected)
+        assert scored["axes"]["stability"] == pytest.approx(raw["axes"]["stability"])
         assert scored["score"] == axis_score(scored["axes"])
 
     mean_score = sum(run["score"] for run in model["runs"]) / len(model["runs"])
-    assert model["score"] == round(mean_score + 5 * min(depths) / 9, 1)
+    assert model["score"] == round(mean_score, 1)
+    assert abs(sum(model["group_scores"].values()) - model["score"]) <= 0.2
 
 
 def test_level_growth_needs_at_least_two_cash_out_snapshots(tmp_path: Path) -> None:

@@ -43,6 +43,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="append or update models without dropping the existing bundle",
     )
     parser.add_argument("--source-commit", help="commit recorded in the manifest")
+    parser.add_argument("--client", help="client adapter recorded in the manifest")
     args = parser.parse_args(argv)
 
     try:
@@ -58,6 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             out=args.out,
             merge=args.merge,
             source_commit=args.source_commit,
+            client=args.client,
         )
     except (OSError, ValueError) as exc:
         print(f"publish_results: error: {exc}", file=sys.stderr)

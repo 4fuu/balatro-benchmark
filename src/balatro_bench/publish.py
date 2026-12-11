@@ -312,13 +312,56 @@ _REASONING_COLUMNS = (
 )
 
 
-def reasoning_tokens(run_dir: Path) -> int:
-    """Best-effort reasoning-token total from a run's agent session database.
+def _reasoning_from_transcript(run_dir: Path) -> int:
+    transcript = _transcript(run_dir)
+    usage = transcript.get("usage")
+    if isinstance(usage, dict):
+        for key in (
+            "reasoning",
+            "reasoning_tokens",
+            "reasoningTokens",
+            "thinking_tokens",
+            "thinkingTokens",
+        ):
+            val = _int(usage.get(key))
+            if val > 0:
+                return val
+    raw_events = transcript.get("raw_events")
+    if isinstance(raw_events, list):
+        total = _reasoning_from_json(raw_events)
+        if total > 0:
+            return total
+    return 0
 
-    The schema belongs to the client, not the benchmark, so a missing file, a
-    different schema, or an unreadable value all fall back to zero. The
-    database is opened read-only and never copied into the public bundle.
+
+def _latest_session_id(connection: sqlite3.Connection, tables: Sequence[str]) -> Any:
+    if "sessions" not in tables:
+        return None
+    try:
+        cols = [
+            str(row[1])
+            for row in connection.execute('pragma table_info("sessions")')
+        ]
+        if "id" not in cols:
+            return None
+        row = connection.execute(
+            'select "id" from "sessions" order by rowid desc limit 1'
+        ).fetchone()
+        return row[0] if row else None
+    except sqlite3.Error:
+        return None
+
+
+def reasoning_tokens(run_dir: Path) -> int:
+    """Best-effort single-run reasoning-token total.
+
+    Prefers per-run transcript usage, then falls back to reading only the
+    latest session from ``agent-sessions.sqlite`` so ``HISTORY=1`` runs never
+    double-count earlier seeds.
     """
+    from_transcript = _reasoning_from_transcript(run_dir)
+    if from_transcript > 0:
+        return from_transcript
     path = Path(run_dir) / "agent-sessions.sqlite"
     if not path.is_file():
         return 0
@@ -333,6 +376,7 @@ def reasoning_tokens(run_dir: Path) -> int:
                 "select name from sqlite_master where type = 'table'"
             )
         ]
+        latest_sid = _latest_session_id(connection, tables)
         numeric_total = 0
         numeric_found = False
         for table in tables:
@@ -341,6 +385,15 @@ def reasoning_tokens(run_dir: Path) -> int:
                 for row in connection.execute(f'pragma table_info("{table}")')
             ]
             lowered = {column.lower(): (column, kind) for column, kind in info}
+            col_names = {column.lower() for column, _ in info}
+            where_sql = ""
+            params: tuple[Any, ...] = ()
+            if latest_sid is not None and "session_id" in col_names:
+                where_sql = ' where "session_id" = ?'
+                params = (latest_sid,)
+            elif latest_sid is not None and table == "sessions":
+                where_sql = ' where "id" = ?'
+                params = (latest_sid,)
             for candidate in _REASONING_COLUMNS:
                 match = lowered.get(candidate.lower())
                 if match is None:
@@ -352,7 +405,8 @@ def reasoning_tokens(run_dir: Path) -> int:
                     continue
                 try:
                     value = connection.execute(
-                        f'select coalesce(sum("{column}"), 0) from "{table}"'
+                        f'select coalesce(sum("{column}"), 0) from "{table}"{where_sql}',
+                        params,
                     ).fetchone()[0]
                     numeric_total += _int(value)
                     numeric_found = True
@@ -367,6 +421,15 @@ def reasoning_tokens(run_dir: Path) -> int:
                 str(row[1])
                 for row in connection.execute(f'pragma table_info("{table}")')
             ]
+            col_names = {c.lower() for c in columns}
+            where_parts = []
+            params = ()
+            if latest_sid is not None and "session_id" in col_names:
+                where_parts.append('"session_id" = ?')
+                params = (latest_sid,)
+            elif latest_sid is not None and table == "sessions":
+                where_parts.append('"id" = ?')
+                params = (latest_sid,)
             for column in columns:
                 if not any(
                     marker in column.lower()
@@ -382,10 +445,11 @@ def reasoning_tokens(run_dir: Path) -> int:
                     )
                 ):
                     continue
+                cond = " and ".join(where_parts + [f'"{column}" is not null'])
                 try:
                     rows = connection.execute(
-                        f'select "{column}" from "{table}" '
-                        f'where "{column}" is not null limit 5000'
+                        f'select "{column}" from "{table}" where {cond} limit 5000',
+                        params,
                     )
                     for row in rows:
                         text = row[0]
@@ -456,9 +520,12 @@ def _final_board(
         if isinstance(joker, dict) and (joker.get("name") or joker.get("key"))
     ]
     vouchers = [
-        str(voucher.get("name") or voucher.get("key"))
+        voucher
+        if isinstance(voucher, str)
+        else str(voucher.get("name") or voucher.get("key"))
         for voucher in last_replay.get("vouchers") or []
-        if isinstance(voucher, dict) and (voucher.get("name") or voucher.get("key"))
+        if (isinstance(voucher, str) and voucher)
+        or (isinstance(voucher, dict) and (voucher.get("name") or voucher.get("key")))
     ]
     levels = {
         str(hand): _int(level)
@@ -850,6 +917,7 @@ def publish_results(
     out: Path = Path("results/v1"),
     merge: bool = False,
     source_commit: str | None = None,
+    client: str | None = None,
     generated_at: datetime | None = None,
 ) -> dict[str, Any]:
     """Write a public results/v1 bundle from the selected local runs.
@@ -903,7 +971,7 @@ def publish_results(
         stake = int(stake_value) if stake_value else 1
     except ValueError as exc:
         raise ValueError(f"selected runs have an invalid stake: {stake_value!r}") from exc
-    clients = _clients(refs)
+    clients = [client] if client else _clients(refs)
 
     new_models: dict[str, dict[str, Any]] = {}
     new_runs: dict[str, dict[str, Any]] = {}

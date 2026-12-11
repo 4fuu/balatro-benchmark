@@ -9,41 +9,41 @@ gameplay score.
 
 ```text
 run_score = round(100 * sum(weight[axis] * axis), 1)
-model_score = round(mean(run_scores) + 5 * worst_depth / 9, 1)
+model_score = round(mean(run_scores), 1)
 group_contribution = round(100 * sum(weight[axis] * axis_mean[axis]), 1)
 ```
 
-`worst_depth` is the model's minimum `depth` over scored runs. The bonus rewards
-consistency: a model cannot rank highly on one deep run while failing others.
+All scores lie strictly on `[0, 100]`, and the three group contributions sum to
+`model_score` (up to rounding).
 
 ## Axes and weights
 
-### Outcome: `0.55`
+### Outcome: `0.60`
 
 | Axis | Weight | Definition |
 |---|---:|---|
-| `depth` | `0.25` | `depth / 9`, where `depth = 9` for a win and `max_ante` otherwise. |
-| `win` | `0.12` | `1.0` if the run was won, otherwise `0.0`. |
-| `scaling` | `0.11` | `clamp(slope / 0.5)`, where `slope` is the least-squares slope of `log10(mean hand score + 1)` against ante. |
-| `level_growth` | `0.07` | `clamp(slope / 0.4)`, where `slope` is the least-squares slope of `log2(main hand level + 1)` against ante, measured at replay `cash_out` snapshots. Returns `0.0` with fewer than two snapshots. |
+| `depth` | `0.28` | `depth / 9`, where `depth = 9` for a win and `max_ante` otherwise. |
+| `win` | `0.16` | `1.0` if the run was won, otherwise `0.0`. |
+| `scaling` | `0.10` | `clamp(slope / 0.5)`, where `slope` is the least-squares slope of `log10(mean hand score + 1)` against ante. |
+| `level_growth` | `0.06` | `clamp(slope / 0.4)`, where `slope` is the least-squares slope of `log2(main hand level + 1)` against ante, measured at replay `cash_out` snapshots. Returns `0.0` with fewer than two snapshots. |
 
-### Strategy: `0.30`
+### Strategy: `0.28`
 
 | Axis | Weight | Definition |
 |---|---:|---|
 | `boss_clear` | `0.10` | Share of encountered Boss Blinds cleared; `0.0` if none were encountered. |
 | `debuff_avoid` | `0.06` | `1 - mean(debuffed cards played / cards played)` across boss-round plays; `1.0` if there are no boss plays. |
-| `economy` | `0.06` | Mean of (a) early interest discipline: at least `$25` at the Ante 3 cash-out, or the share of Ante ≤ 3 cash-outs that reached `$25`; and (b) targeted rerolls: rerolls followed by a buy within five successful actions, divided by rerolls, or `0.0` with no rerolls. |
-| `build_craft` | `0.08` | Mean of (a) build scaling across Ante ≤ 3 cash-out snapshots: holding a growth joker or main hand level ≥ 2, averaged with chips/+mult/xmult class diversity times `min(jokers / 4, 1)`; and (b) hand discipline: mean of 5-card play share, an Ante 1 Round 1 one-hand clear, and ≥ 4-card discard share. |
+| `economy` | `0.05` | Mean of (a) early interest discipline: at least `$25` at the Ante 3 cash-out, or the share of Ante ≤ 3 cash-outs that reached `$25`; and (b) targeted rerolls: rerolls followed by a buy within five successful actions, divided by rerolls, or `0.0` with no rerolls. |
+| `build_craft` | `0.07` | Mean of (a) build scaling across Ante ≤ 3 cash-out snapshots: holding a growth joker or main hand level ≥ 2, averaged with chips/+mult/xmult class diversity times `min(jokers / 4, 1)`; and (b) hand discipline: mean of 5-card play share, an Ante 1 Round 1 one-hand clear, and ≥ 4-card discard share. |
 
-### Execution: `0.15`
+### Execution: `0.12`
 
 | Axis | Weight | Definition |
 |---|---:|---|
-| `clear_eff` | `0.08` | Mean of `clamp((4 - hands per round) / 3)` and `clamp((3 - hands per boss) / 2)`. |
-| `stability` | `0.07` | `1 - invalid_rate`, minus `0.5` clamped at zero when `discard_share` falls outside `[0.15, 0.65]`. For model-level reporting, the mean per-run value is blended 50/50 with `1 - clamp(cv(depths))`, where `cv = pstdev(depths) / mean(depths)`. |
+| `clear_eff` | `0.06` | Mean of `clamp((4 - hands per round) / 3)` and `clamp((3 - hands per boss) / 2)`. |
+| `stability` | `0.06` | `1 - invalid_rate`, minus `0.5` clamped at zero when `discard_share` falls outside `[0.15, 0.65]`. |
 
-Weights sum to `0.55 + 0.30 + 0.15 = 1.00`.
+Weights sum to `0.60 + 0.28 + 0.12 = 1.00`.
 
 ## Replay verification
 

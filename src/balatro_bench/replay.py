@@ -205,7 +205,7 @@ def _snapshot(server: BenchServer) -> dict[str, Any]:
         ],
         "hand_levels": {t: h.get("level") for t, h in (v.get("hands") or {}).items()},
         "vouchers": [
-            {k: voucher.get(k) for k in ("key", "name")}
+            voucher if isinstance(voucher, str) else {k: voucher.get(k) for k in ("key", "name")}
             for voucher in v.get("vouchers") or []
         ],
         "shop": v.get("shop"),

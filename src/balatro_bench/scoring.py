@@ -29,22 +29,22 @@ GROUPS: dict[str, tuple[str, ...]] = {
 }
 
 GROUP_WEIGHTS: dict[str, float] = {
-    "outcome": 0.55,
-    "strategy": 0.30,
-    "execution": 0.15,
+    "outcome": 0.60,
+    "strategy": 0.28,
+    "execution": 0.12,
 }
 
 WEIGHTS: dict[str, float] = {
-    "depth": 0.25,
-    "win": 0.12,
-    "scaling": 0.11,
-    "level_growth": 0.07,
+    "depth": 0.28,
+    "win": 0.16,
+    "scaling": 0.10,
+    "level_growth": 0.06,
     "boss_clear": 0.10,
     "debuff_avoid": 0.06,
-    "economy": 0.06,
-    "build_craft": 0.08,
-    "clear_eff": 0.08,
-    "stability": 0.07,
+    "economy": 0.05,
+    "build_craft": 0.07,
+    "clear_eff": 0.06,
+    "stability": 0.06,
 }
 
 AXIS_GROUP: dict[str, str] = {
@@ -74,7 +74,7 @@ AXIS_DESCRIPTIONS: dict[str, str] = {
     "economy": "Mean of early interest discipline and targeted reroll conversion.",
     "build_craft": "Mean of early build scaling/synergy and hand/discard discipline.",
     "clear_eff": "Mean of hands-per-round and hands-per-boss efficiency.",
-    "stability": "Invalid-call discipline, blended at model level with depth consistency.",
+    "stability": "Invalid-call and discard-share execution reliability.",
 }
 
 RADAR_KEYS: tuple[str, ...] = (
@@ -445,31 +445,20 @@ def axis_score(axes: Mapping[str, Any]) -> float:
 
 
 def score_model(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Aggregate evaluated runs into one model record.
+    """Aggregate evaluated runs into one model record on a strict 0-100 scale.
 
-    Stability is the only axis that needs model context: each run's
-    invalid-call discipline is blended 50/50 with depth consistency across the
-    model's runs before per-run scores are computed.
+    The composite score is the mean of scored run scores, matching the sum of
+    the three group contributions (outcome + strategy + execution).
     """
     if not runs:
         raise ValueError("a model needs at least one replay-verified run")
-    depths = [int(run["depth"]) for run in runs]
-    mean_depth = _mean(depths)
-    cv = statistics.pstdev(depths) / mean_depth if mean_depth else 0.0
-    consistency = 1.0 - clamp(cv)
 
     scored: list[dict[str, Any]] = []
     for run in runs:
         axes = dict(run["axes"])
-        axes["stability"] = clamp(
-            0.5 * float(axes["stability"]) + 0.5 * consistency
-        )
         scored.append({**run, "axes": axes, "score": axis_score(axes)})
 
-    composite = round(
-        _mean(run["score"] for run in scored) + 5 * min(depths) / 9,
-        1,
-    )
+    composite = round(_mean(run["score"] for run in scored), 1)
     axes_mean = {
         key: round(_mean(run["axes"][key] for run in scored), 4) for key in WEIGHTS
     }
