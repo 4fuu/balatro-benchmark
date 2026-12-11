@@ -106,6 +106,37 @@ def test_convenience_mode_installs_the_shipped_catalog(fake_pi: Path, tmp_path: 
     assert "sk-secret" not in fake_pi.read_text()
 
 
+def test_usage_sums_every_assistant_request(fake_pi: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BALATRO_BENCH_PI_MODEL", "group/deepseek-flash")
+    monkeypatch.setenv("BALATRO_BENCH_PI_API_KEY", "k")
+    binary = tmp_path / "fake-pi-usage"
+    binary.write_text(f"""#!{sys.executable}
+import json
+for role, usage in (
+    ("user", None),
+    ("assistant", {{"input": 100, "output": 10, "cacheRead": 1000, "cacheWrite": 0, "reasoning": 4, "totalTokens": 1110}}),
+    ("toolResult", None),
+    ("assistant", {{"input": 50, "output": 7, "cacheRead": 900, "cacheWrite": 1, "reasoning": 2, "totalTokens": 958}}),
+):
+    message = {{"role": role, "content": []}}
+    if usage:
+        message["usage"] = usage
+    print(json.dumps({{"type": "message_end", "message": message}}))
+""")
+    binary.chmod(0o755)
+    monkeypatch.setenv("BALATRO_BENCH_PI_BIN", str(binary))
+
+    transcript = PiClient().run(SERVER_COMMAND, SERVER_ENV, tmp_path, "play")
+
+    assert transcript.error is None
+    assert transcript.usage["input"] == 150
+    assert transcript.usage["output"] == 17
+    assert transcript.usage["cacheRead"] == 1900
+    assert transcript.usage["cacheWrite"] == 1
+    assert transcript.usage["reasoning"] == 6
+    assert transcript.usage["requests"] == 2
+
+
 def test_explicit_model_selection_with_supplied_config(fake_pi: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BALATRO_BENCH_PI_PROVIDER", "custom")
     monkeypatch.setenv("BALATRO_BENCH_PI_MODEL", "m2")

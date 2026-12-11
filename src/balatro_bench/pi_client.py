@@ -167,11 +167,20 @@ def _events(stdout: str) -> list[dict[str, Any]]:
     return events
 
 
+#: Per-request token fields pi reports on every assistant message.
+USAGE_FIELDS = ("input", "output", "cacheRead", "cacheWrite", "reasoning", "totalTokens")
+
+
 def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
-    """Pull the final text, the game tool calls, and the usage out of pi's event stream."""
+    """Pull the final text, the game tool calls, and the usage out of pi's event stream.
+
+    Usage is summed over every assistant message: each one carries the tokens of
+    one model request, and the last message's usage alone is only the final turn.
+    """
     final_text = ""
     tool_calls: list[dict[str, Any]] = []
-    usage: dict[str, Any] = {}
+    usage: dict[str, Any] = {field: 0 for field in USAGE_FIELDS}
+    requests = 0
 
     for event in events:
         kind = event.get("type")
@@ -180,8 +189,11 @@ def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, A
             for block in message.get("content") or []:
                 if block.get("type") == "text" and block.get("text"):
                     final_text = str(block["text"])
-            if isinstance(message.get("usage"), Mapping):
-                usage = dict(message["usage"])
+            reported = message.get("usage")
+            if message.get("role") == "assistant" and isinstance(reported, Mapping):
+                requests += 1
+                for field in USAGE_FIELDS:
+                    usage[field] += int(reported.get(field) or 0)
         elif kind == "agent_end":
             for message in event.get("messages") or []:
                 if message.get("role") != "assistant":
@@ -198,6 +210,7 @@ def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, A
                                     "ok": True,
                                 }
                             )
+    usage["requests"] = requests
     return final_text, tool_calls, usage
 
 
