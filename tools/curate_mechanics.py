@@ -1,7 +1,7 @@
 """Curate mechanics tables from the committed wiki snapshot.
 
 Produces data/boss_debuffs.json, data/joker_mechanics.json and
-data/consumable_kinds.json: the static semantics the v4 scoring axes need
+data/consumable_kinds.json: the static semantics the v1 scoring axes need
 (which boss counters which build, which jokers are xmult/additive/chips/
 growth/economy, which consumables are planets). Directions only, no recipes.
 """
