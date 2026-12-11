@@ -215,6 +215,11 @@ export function buildReplay(run: RunDetail): ReplayModel {
   let prevPlayScore: number | null = null;
   let prevRound = Number.NaN;
   let roundChipSum = 0;
+  // The engine only reports the blind on some frames of a round (selecting it,
+  // playing inside it), so the last known blind of the round is carried forward.
+  let roundBlindKey: string | null = null;
+  let roundBlindName: string | null = null;
+  let roundBlindTarget: number | null = null;
   let hasEnriched = false;
   let maxDollars = 0;
 
@@ -222,6 +227,22 @@ export function buildReplay(run: RunDetail): ReplayModel {
     const e = timeline[i];
     const seq = e.seq;
     const frameChanges = bySeq.get(seq) ?? [];
+
+    if (e.round !== prevRound) {
+      roundStarts.push(i);
+      prevRound = e.round;
+      roundChipSum = 0;
+      roundBlindKey = null;
+      roundBlindName = null;
+      roundBlindTarget = null;
+    }
+
+    if (e.blind_key) roundBlindKey = e.blind_key;
+    if (e.blind_name) roundBlindName = e.blind_name;
+    if (typeof e.blind_target === 'number') roundBlindTarget = e.blind_target;
+
+    const blindType = blindTypeFromKey(roundBlindKey ?? undefined) ?? blindTypeOf(e.round);
+    if (roundStarts[roundStarts.length - 1] === i && blindType === 'boss') bossStarts.push(i);
 
     const justAddedJokers: string[] = [];
     const justRemovedJokers: string[] = [];
@@ -244,18 +265,11 @@ export function buildReplay(run: RunDetail): ReplayModel {
       mergeLevels(levels, bc.hand_levels, leveledUpHands);
     }
 
-    const blindType = blindTypeFromKey(e.blind_key) ?? blindTypeOf(e.round);
     const isPlay = e.name === PLAY;
     const isDiscard = e.name === DISCARD;
     const scoreTotal = typeof e.score_total === 'number' ? e.score_total : null;
     const isBest = isPlay && bestScoreFinal > 0 && scoreTotal === bestScoreFinal;
 
-    if (e.round !== prevRound) {
-      roundStarts.push(i);
-      if (blindType === 'boss') bossStarts.push(i);
-      prevRound = e.round;
-      roundChipSum = 0;
-    }
 
     const prevHandScore = isPlay ? prevPlayScore : null;
     if (isPlay && scoreTotal !== null) {
@@ -298,9 +312,9 @@ export function buildReplay(run: RunDetail): ReplayModel {
       blindSlot: e.round > 0 ? ((e.round - 1) % 3) + 1 : 0,
       roundChips: typeof e.round_chips === 'number' ? e.round_chips : roundChipSum,
       roundChipsEstimated: typeof e.round_chips !== 'number',
-      blindTarget: typeof e.blind_target === 'number' ? e.blind_target : null,
-      blindKey: e.blind_key ?? null,
-      blindName: e.blind_name ?? null,
+      blindTarget: typeof e.blind_target === 'number' ? e.blind_target : roundBlindTarget,
+      blindKey: e.blind_key ?? roundBlindKey,
+      blindName: e.blind_name ?? roundBlindName,
       scoreChips: typeof e.score_chips === 'number' ? e.score_chips : null,
       scoreMult: typeof e.score_mult === 'number' ? e.score_mult : null,
       jokers: [...jokers],
@@ -402,21 +416,32 @@ const SUIT_ALIASES: Record<string, string> = {
   c: 'C',
   d: 'D',
 };
+const SUIT_GLYPHS: Record<string, string> = { '♠': 'S', '♥': 'H', '♣': 'C', '♦': 'D' };
 
 export function normRank(r: string): string {
   return RANK_ALIASES[r] ?? r;
 }
 
 export function normSuit(s: string): string {
-  return SUIT_ALIASES[s.toLowerCase()] ?? s.toUpperCase();
+  return SUIT_GLYPHS[s] ?? SUIT_ALIASES[s.toLowerCase()] ?? s.toUpperCase();
 }
 
-/** Parse a compact card string such as `AS`, `10H`, `KH`, `QS`. */
+/**
+ * Parse one played-card token. The engine renders them suit-first with a
+ * glyph (`♥4`, `♣K`, `♦10`), but rank-first tokens (`K♠`, `10H`) and bare
+ * labels (`face down`, `m_stone`) also occur, so all three are accepted.
+ */
 export function parseCardToken(token: string): ReplayCard {
-  const trimmed = token.trim();
-  const suit = trimmed.slice(-1).toUpperCase();
-  const rank = trimmed.slice(0, -1);
-  return { r: normRank(rank), s: normSuit(suit) };
+  const raw = token.trim();
+  const lower = raw.toLowerCase();
+  if (lower === 'face down' || lower === 'face_down') return { r: '?', s: '?', f: true };
+  if (lower.startsWith('m_')) return { r: '?', s: '?', e: lower };
+
+  const head = raw.slice(0, 1);
+  const tail = raw.slice(-1);
+  if (SUIT_GLYPHS[head]) return { r: normRank(raw.slice(1)), s: normSuit(head) };
+  if (SUIT_GLYPHS[tail]) return { r: normRank(raw.slice(0, -1)), s: normSuit(tail) };
+  return { r: normRank(raw.slice(0, -1)), s: normSuit(tail) };
 }
 
 export function parseCardTokens(tokens: string[] | null): ReplayCard[] {

@@ -24,6 +24,9 @@ const SPEEDS = [0.5, 1, 2, 4];
 
 export const PlaybackBar: Component<Props> = props => {
   const last = () => Math.max(0, props.model.frames.length - 1);
+  // The run is remounted per route, but a stale index (carried by a reused
+  // page) must never point past the end of this run's timeline.
+  const current = () => Math.max(0, Math.min(last(), props.index));
   const pct = (i: number) => (last() === 0 ? 0 : (i / last()) * 100);
 
   const pins = () =>
@@ -37,7 +40,7 @@ export const PlaybackBar: Component<Props> = props => {
     else if (target === 'best') {
       if (props.model.bestHandFrameIndex >= 0) props.onSeek(props.model.bestHandFrameIndex);
     } else {
-      const next = props.model.bossStarts.find(i => i > props.index) ?? props.model.bossStarts[0];
+      const next = props.model.bossStarts.find(i => i > current()) ?? props.model.bossStarts[0];
       if (next !== undefined) props.onSeek(next);
     }
   };
@@ -86,7 +89,7 @@ export const PlaybackBar: Component<Props> = props => {
         </div>
 
         <div class="num ml-auto text-[12px] text-ink-3">
-          seq #{props.model.frames[props.index]?.seq ?? 0} · {t(RC.playback.step)} {props.index + 1} /{' '}
+          seq #{props.model.frames[current()]?.seq ?? 0} · {t(RC.playback.step)} {current() + 1} /{' '}
           {props.model.frames.length}
         </div>
       </div>
@@ -96,7 +99,7 @@ export const PlaybackBar: Component<Props> = props => {
           <div class="absolute inset-x-0 top-[8px] h-[2px] bg-[rgba(245,242,235,0.1)]" />
           <div
             class="absolute top-[8px] left-0 h-[2px] bg-cobalt"
-            style={{ width: `${pct(props.index)}%` }}
+            style={{ width: `${pct(current())}%` }}
           />
           <For each={pins()}>
             {pin => (
@@ -115,7 +118,7 @@ export const PlaybackBar: Component<Props> = props => {
             min="0"
             max={last()}
             step="1"
-            value={props.index}
+            value={current()}
             aria-label={t(RC.playback.step)}
             class="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent opacity-0"
             onInput={e => props.onSeek(Number(e.currentTarget.value))}

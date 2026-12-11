@@ -7,6 +7,14 @@
 
 import { jokerName, locale, phaseLabel, t, voucherName } from '../../lib/i18n';
 import { humanizeId } from '../../lib/format';
+import {
+  BLIND_NAMES,
+  CONSUMABLE_NAMES,
+  EXTRA_JOKER_NAMES,
+  EXTRA_VOUCHER_NAMES,
+  PACK_NAMES,
+  TAG_NAMES,
+} from './gameTermsReplay';
 
 export type ReplayPair = { zh: string; en: string };
 
@@ -144,104 +152,65 @@ export const BLIND_LABEL: Record<'small' | 'big' | 'boss' | 'none', ReplayPair> 
   none: { zh: '开局', en: 'Pre-round' },
 };
 
-const BOSS_NAMES: Record<string, ReplayPair> = {
-  the_hook: { zh: '钩子', en: 'The Hook' },
-  the_wall: { zh: '高墙', en: 'The Wall' },
-  the_needle: { zh: '针', en: 'The Needle' },
-  the_manacle: { zh: '手铐', en: 'The Manacle' },
-  the_water: { zh: '水', en: 'The Water' },
-  the_psychic: { zh: '通灵', en: 'The Psychic' },
-  the_eye: { zh: '眼', en: 'The Eye' },
-  the_mouth: { zh: '嘴', en: 'The Mouth' },
-  the_plant: { zh: '植物', en: 'The Plant' },
-  the_sword: { zh: '剑', en: 'The Sword' },
-  the_flint: { zh: '燧石', en: 'The Flint' },
-  the_hierophant: { zh: '教皇', en: 'The Hierophant' },
-  the_club: { zh: '梅花', en: 'The Club' },
-  the_goad: { zh: '刺棒', en: 'The Goad' },
-  the_head: { zh: '头', en: 'The Head' },
-  the_window: { zh: '窗', en: 'The Window' },
-  the_arm: { zh: '手臂', en: 'The Arm' },
-  the_tooth: { zh: '牙齿', en: 'The Tooth' },
-  the_wheel: { zh: '轮', en: 'The Wheel' },
-  the_bell: { zh: '钟', en: 'The Bell' },
-  the_final: { zh: '终局', en: 'The Final' },
-  cerulean_bell: { zh: '天蓝之钟', en: 'Cerulean Bell' },
-  crimson_heart: { zh: '深红之心', en: 'Crimson Heart' },
-  verdant_leaf: { zh: '翠绿之叶', en: 'Verdant Leaf' },
-  violet_vessel: { zh: '紫色容器', en: 'Violet Vessel' },
-  amber_acorn: { zh: '琥珀橡果', en: 'Amber Acorn' },
+const EXTRA_ITEM_NAMES: Record<string, ReplayPair> = {
+  face_down: { zh: '背面朝下', en: 'Face down' },
+  m_stone: { zh: '石头牌', en: 'Stone card' },
 };
 
 const ENHANCEMENT_LABEL: Record<string, ReplayPair> = {
-  m_bonus: { zh: '奖励', en: 'Bonus' },
-  m_mult: { zh: '倍率', en: 'Mult' },
-  m_wild: { zh: '万能', en: 'Wild' },
-  m_glass: { zh: '玻璃', en: 'Glass' },
-  m_steel: { zh: '钢铁', en: 'Steel' },
-  m_stone: { zh: '石头', en: 'Stone' },
-  m_gold: { zh: '黄金', en: 'Gold' },
-  m_lucky: { zh: '幸运', en: 'Lucky' },
+  m_bonus: { zh: '奖励牌', en: 'Bonus card' },
+  m_mult: { zh: '倍率牌', en: 'Mult card' },
+  m_wild: { zh: '万能牌', en: 'Wild card' },
+  m_glass: { zh: '玻璃牌', en: 'Glass card' },
+  m_steel: { zh: '钢铁牌', en: 'Steel card' },
+  m_stone: { zh: '石头牌', en: 'Stone card' },
+  m_gold: { zh: '黄金牌', en: 'Gold card' },
+  m_lucky: { zh: '幸运牌', en: 'Lucky card' },
 };
 
 const EDITION_LABEL: Record<string, ReplayPair> = {
   foil: { zh: '闪箔', en: 'Foil' },
-  holo: { zh: '全息', en: 'Holographic' },
-  holographic: { zh: '全息', en: 'Holographic' },
+  holo: { zh: '镭射', en: 'Holographic' },
+  holographic: { zh: '镭射', en: 'Holographic' },
   polychrome: { zh: '多彩', en: 'Polychrome' },
   negative: { zh: '负片', en: 'Negative' },
 };
 
 const SEAL_LABEL: Record<string, ReplayPair> = {
-  red: { zh: '红封', en: 'Red seal' },
-  blue: { zh: '蓝封', en: 'Blue seal' },
-  gold: { zh: '金封', en: 'Gold seal' },
-  purple: { zh: '紫封', en: 'Purple seal' },
+  red: { zh: '红色蜡封', en: 'Red seal' },
+  blue: { zh: '蓝色蜡封', en: 'Blue seal' },
+  gold: { zh: '金色蜡封', en: 'Gold seal' },
+  purple: { zh: '紫色蜡封', en: 'Purple seal' },
 };
 
 const SUIT_LABEL: Record<string, ReplayPair> = {
   S: { zh: '黑桃', en: 'Spades' },
-  H: { zh: '红心', en: 'Hearts' },
+  H: { zh: '红桃', en: 'Hearts' },
   C: { zh: '梅花', en: 'Clubs' },
   D: { zh: '方片', en: 'Diamonds' },
 };
 
-const slug = (key: string): string =>
-  key
-    .toLowerCase()
-    .replace(/^(bl|b|blind)_/, '')
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_|_$/g, '');
-
-const BOSS_KEYS = new Set(Object.keys(BOSS_NAMES));
+const BLIND_TYPE_BY_KEY: Record<string, 'small' | 'big' | 'boss'> = {
+  bl_small: 'small',
+  bl_big: 'big',
+};
 
 export const blindLabel = (type: 'small' | 'big' | 'boss' | 'none'): string => t(BLIND_LABEL[type]);
 
-export const isBossKey = (key: string): boolean => BOSS_KEYS.has(slug(key));
-
-/** Blind type from an engine blind key, or `undefined` when the key is unknown. */
+/** Blind type from an engine blind key; every key that is not a plain blind is a boss. */
 export function blindTypeFromKey(key: string | undefined): 'small' | 'big' | 'boss' | undefined {
   if (!key) return undefined;
-  const k = slug(key);
-  if (BOSS_KEYS.has(k) || k.includes('boss')) return 'boss';
-  if (k.includes('small')) return 'small';
-  if (k.includes('big')) return 'big';
-  return undefined;
+  if (BLIND_TYPE_BY_KEY[key]) return BLIND_TYPE_BY_KEY[key];
+  return key.startsWith('bl_') ? 'boss' : undefined;
 }
 
-/**
- * Prefer the localized name for a known blind key; fall back to the engine's
- * own `blind_name`, then to the positional blind type.
- */
+/** Localized blind name: the game's own table first, then the engine label. */
 export function blindName(
   key: string | undefined,
   name: string | undefined,
   type: 'small' | 'big' | 'boss' | 'none',
 ): string {
-  if (key) {
-    const hit = BOSS_NAMES[slug(key)];
-    if (hit) return t(hit);
-  }
+  if (key && BLIND_NAMES[key]) return t(BLIND_NAMES[key]);
   if (name) return name;
   return t(BLIND_LABEL[type]);
 }
@@ -258,12 +227,29 @@ export const sealLabel = (key: string | undefined): string =>
 export const suitLabel = (suit: string): string =>
   SUIT_LABEL[suit] ? t(SUIT_LABEL[suit]) : suit;
 
-/** Localized name for a joker / voucher / consumable / shop entry. */
+const ITEM_TABLES = [CONSUMABLE_NAMES, PACK_NAMES, TAG_NAMES, BLIND_NAMES];
+
+/** Localized name for a joker / voucher / consumable / booster / tag / blind id. */
 export function itemName(key: string, fallback?: string): string {
   if (!key) return fallback ?? '';
-  if (key.startsWith('j_')) return jokerName(key);
-  if (key.startsWith('v_')) return voucherName(key);
-  return fallback && locale() === 'en' ? fallback : humanizeId(key);
+  if (key.startsWith('j_')) {
+    if (EXTRA_JOKER_NAMES[key]) return t(EXTRA_JOKER_NAMES[key]);
+    return jokerName(key);
+  }
+  if (key.startsWith('v_')) {
+    if (EXTRA_VOUCHER_NAMES[key]) return t(EXTRA_VOUCHER_NAMES[key]);
+    return voucherName(key);
+  }
+  for (const table of ITEM_TABLES) {
+    const hit = table[key];
+    if (hit) return t(hit);
+  }
+  if (EXTRA_ITEM_NAMES[key]) return t(EXTRA_ITEM_NAMES[key]);
+  // Booster keys carry a trailing card count (`p_arcana_normal_4`).
+  const pack = key.match(/^(p_[a-z]+_[a-z]+)_\d+$/);
+  if (pack && PACK_NAMES[pack[1]]) return t(PACK_NAMES[pack[1]]);
+  if (fallback && fallback !== key && locale() === 'en') return fallback;
+  return humanizeId(key);
 }
 
 export const isZh = (): boolean => locale() === 'zh';

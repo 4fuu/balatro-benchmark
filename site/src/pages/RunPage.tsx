@@ -45,8 +45,11 @@ export const RunPage: Component<Props> = props => {
   const [tab, setTab] = createSignal<Tab>('log');
   const [openAnte, setOpenAnte] = createSignal<number | null>(null);
 
-  const frame = createMemo(() => model().frames[index()] ?? model().frames[0]);
   const lastIndex = () => Math.max(0, model().frames.length - 1);
+  // The page is reused when the route switches to another run, so the step
+  // index is clamped to this run and reset whenever the run changes.
+  const current = createMemo(() => Math.max(0, Math.min(lastIndex(), index())));
+  const frame = createMemo(() => model().frames[current()]);
 
   const seek = (next: number, scroll = false) => {
     const clamped = Math.max(0, Math.min(lastIndex(), next));
@@ -54,21 +57,30 @@ export const RunPage: Component<Props> = props => {
     if (scroll && stageHost) stageHost.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  createEffect(
+    () => props.run.run_id,
+    () => {
+      setIndex(0);
+      setPlaying(false);
+      setOpenAnte(null);
+    },
+  );
+
   const step = (delta: number) => {
     setPlaying(false);
-    seek(index() + delta);
+    seek(current() + delta);
   };
 
   const roundStep = (delta: number) => {
     setPlaying(false);
     const m = model();
+    const at = current();
     if (delta > 0) {
-      const next = nextRoundStart(m, index());
+      const next = nextRoundStart(m, at);
       seek(next ?? lastIndex());
     } else {
-      const current = m.roundStarts.filter(s => s <= index()).pop() ?? 0;
-      const prev = index() > current ? current : (prevRoundStart(m, index()) ?? 0);
-      seek(prev);
+      const start = m.roundStarts.filter(s => s <= at).pop() ?? 0;
+      seek(at > start ? start : (prevRoundStart(m, at) ?? 0));
     }
   };
 
@@ -108,7 +120,7 @@ export const RunPage: Component<Props> = props => {
     ({ on, rate, size }) => {
       if (!on || size <= 1) return;
       const id = window.setInterval(() => {
-        const next = index() + 1;
+        const next = current() + 1;
         if (next > lastIndex()) {
           setPlaying(false);
           return;
@@ -303,14 +315,14 @@ export const RunPage: Component<Props> = props => {
             {f => (
               <BalatroTableStage
                 frame={f()}
-                prev={model().frames[index() - 1]}
-                next={model().frames[index() + 1]}
+                prev={model().frames[current() - 1]}
+                next={model().frames[current() + 1]}
               />
             )}
           </Show>
           <PlaybackBar
             model={model()}
-            index={index()}
+            index={current()}
             playing={playing()}
             speed={speed()}
             onSeek={i => {
@@ -328,7 +340,7 @@ export const RunPage: Component<Props> = props => {
       <div data-reveal class="mt-6">
         <RunTelemetryChart
           model={model()}
-          index={index()}
+          index={current()}
           onSeek={i => {
             setPlaying(false);
             seek(i, true);
@@ -375,7 +387,7 @@ export const RunPage: Component<Props> = props => {
         <Show when={tab() === 'log'}>
           <AnteRoundBreakdown
             model={model()}
-            index={index()}
+            index={current()}
             openAnte={openAnte()}
             onToggleAnte={toggleAnte}
             onSeek={i => {
@@ -386,7 +398,14 @@ export const RunPage: Component<Props> = props => {
         </Show>
 
         <Show when={tab() === 'axes'}>
-          <Show when={props.run.axes} fallback={<p class="text-[13px] leading-[1.7] text-ink-2">{tr(COPY.run.unscoredNote)}</p>}>
+          <Show
+            when={props.run.axes}
+            fallback={
+              <div class="rounded-[14px] bg-elevated p-6">
+                <p class="text-[13px] leading-[1.7] text-ink-2">{tr(COPY.run.unscoredNote)}</p>
+              </div>
+            }
+          >
             <div class="grid gap-4 lg:grid-cols-3">
               <For each={GROUP_ORDER}>
                 {group => (
@@ -425,7 +444,7 @@ export const RunPage: Component<Props> = props => {
         </Show>
 
         <Show when={tab() === 'build'}>
-          <div class="grid gap-4 lg:grid-cols-3">
+          <div class="grid items-start gap-4 lg:grid-cols-2">
             <div class="rounded-[14px] bg-elevated p-5">
               <div class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.build.jokers)}</div>
               <div class="rack mt-3">
@@ -464,18 +483,23 @@ export const RunPage: Component<Props> = props => {
                   )}
                 </For>
               </div>
-            </div>
-
-            <div class="rounded-[14px] bg-elevated p-5">
-              <div class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.build.dollars)}</div>
-              <div class="num mt-3 text-[28px] leading-none text-gold">${props.run.final_board.dollars}</div>
-              <div class="mt-5 text-[12px] tracking-[0.06em] text-ink-3">{tr(COPY.run.maxAnte)}</div>
-              <div class="num mt-2 text-[15px] text-ink">{props.run.outcome.max_ante}</div>
-              <div class="mt-5 text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.invalidRate)}</div>
-              <div class="num mt-2 text-[15px] text-ink">
-                {props.run.outcome.tool_calls > 0
-                  ? `${((props.run.outcome.invalid_tool_calls / props.run.outcome.tool_calls) * 100).toFixed(1)}%`
-                  : '—'}
+              <div class="mt-5 grid grid-cols-3 gap-4">
+                <div>
+                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.build.dollars)}</div>
+                  <div class="num mt-1.5 text-[18px] leading-none text-gold">${props.run.final_board.dollars}</div>
+                </div>
+                <div>
+                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{tr(COPY.run.maxAnte)}</div>
+                  <div class="num mt-1.5 text-[18px] leading-none text-ink">{props.run.outcome.max_ante}</div>
+                </div>
+                <div>
+                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.invalidRate)}</div>
+                  <div class="num mt-1.5 text-[18px] leading-none text-ink">
+                    {props.run.outcome.tool_calls > 0
+                      ? `${((props.run.outcome.invalid_tool_calls / props.run.outcome.tool_calls) * 100).toFixed(1)}%`
+                      : '—'}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -499,6 +523,20 @@ export const RunPage: Component<Props> = props => {
                     </div>
                   )}
                 </For>
+              </div>
+              <div class="mt-4 grid grid-cols-2 gap-4">
+                <div>
+                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.calls)}</div>
+                  <div class="num mt-1.5 text-[14px] text-ink">{formatInt(props.run.outcome.tool_calls)}</div>
+                </div>
+                <div>
+                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.invalidRate)}</div>
+                  <div class="num mt-1.5 text-[14px] text-ink">
+                    {props.run.outcome.tool_calls > 0
+                      ? `${((props.run.outcome.invalid_tool_calls / props.run.outcome.tool_calls) * 100).toFixed(1)}%`
+                      : '—'}
+                  </div>
+                </div>
               </div>
             </div>
 

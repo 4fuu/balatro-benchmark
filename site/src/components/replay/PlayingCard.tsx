@@ -84,7 +84,7 @@ export const PlayingCard: Component<CardProps> = props => {
         size().w,
         size().h,
         props.raised && '-translate-y-[6px]',
-        debuffed() && 'opacity-75 saturate-50',
+        debuffed() && 'opacity-90',
       ]}
       style={{
         background: face(),
@@ -106,11 +106,11 @@ export const PlayingCard: Component<CardProps> = props => {
           <span class="pointer-events-none absolute inset-[5px] rounded-[4px] shadow-[inset_0_0_0_1px_rgba(230,194,122,0.35)]" />
         }
       >
-        <div class={['flex items-start justify-between leading-none', SUIT_CLASS[suit()] ?? 'text-ink']}>
+        <div class={['flex flex-col items-start leading-none', SUIT_CLASS[suit()] ?? 'text-ink']}>
           <span class={['num font-medium', size().rank]}>{rank()}</span>
-          <span class={size().suit}>{SUIT_GLYPH[suit()] ?? '?'}</span>
+          <span class={['mt-[1px]', size().suit]}>{SUIT_GLYPH[suit()] ?? '?'}</span>
         </div>
-        <div class={['self-center leading-none', SUIT_CLASS[suit()] ?? 'text-ink', size().suit]}>
+        <div class={['self-end leading-none', SUIT_CLASS[suit()] ?? 'text-ink', size().suit]}>
           {SUIT_GLYPH[suit()] ?? '?'}
         </div>
         <div class="flex items-center justify-between">
