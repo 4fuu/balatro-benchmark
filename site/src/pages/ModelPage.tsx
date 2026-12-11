@@ -4,7 +4,7 @@ import { DotBar } from '../components/DotBar';
 import { RadarChart } from '../components/RadarChart';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { AXIS_LABEL, COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
-import { formatCompact, formatInt, padRank } from '../lib/format';
+import { formatCompact, formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { afterFlush, panelEnter, revealOnScroll } from '../lib/motion';
 import { navigate } from '../lib/router';
 import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
@@ -20,6 +20,15 @@ interface Props {
   model: ModelDetail;
   rank: number;
 }
+
+const CardHead: Component<{ title: string; meta?: string }> = props => (
+  <div class="flex items-baseline justify-between gap-3">
+    <h2 class="text-[12px] tracking-[0.06em] text-ink-3">{props.title}</h2>
+    <Show when={props.meta}>
+      <span class="num text-[11.5px] text-ink-3">{props.meta}</span>
+    </Show>
+  </div>
+);
 
 export const ModelPage: Component<Props> = props => {
   let root: HTMLElement | undefined;
@@ -51,22 +60,35 @@ export const ModelPage: Component<Props> = props => {
     })),
   );
 
+  const tokenTotal = createMemo(() => totalTokens(props.model.usage));
+
+  const tokenParts = createMemo(() => {
+    const u = props.model.usage;
+    const total = tokenTotal();
+    return [
+      { label: t(COPY.run.tokenInput), value: u.input, share: u.input / total, nested: false },
+      { label: t(COPY.run.tokenOutputIncl), value: u.output, share: u.output / total, nested: false },
+      { label: t(COPY.run.tokenReasoning), value: u.reasoning, share: u.reasoning / total, nested: true },
+      { label: t(COPY.run.tokenCache), value: u.cache_read, share: u.cache_read / total, nested: false },
+    ];
+  });
+
   const facts = createMemo(() => [
     {
       label: t(COPY.model.wins),
       value: `${props.model.wins} / ${props.model.runs_scored}`,
+      sub: formatPercent(props.model.win_rate, 0),
+      gold: props.model.wins > 0,
     },
-    { label: t(COPY.model.meanAnte), value: props.model.mean_ante.toFixed(1) },
+    { label: t(COPY.model.meanAnte), value: props.model.mean_ante.toFixed(2) },
     { label: t(COPY.model.maxAnte), value: String(props.model.max_ante) },
     {
       label: t(COPY.model.bestHand),
       value: formatInt(props.model.best_hand),
       sub: handName(props.model.best_hand_type),
     },
-    {
-      label: t(COPY.model.tokens),
-      value: `${formatCompact(props.model.usage.output)} / ${formatCompact(props.model.usage.reasoning)}`,
-    },
+    { label: t(COPY.record.invalidRate), value: formatPercent(props.model.invalid_rate, 2) },
+    { label: t(COPY.run.duration), value: formatDuration(props.model.wall_time_seconds) },
   ]);
 
   const runs = createMemo(() =>
@@ -108,54 +130,138 @@ export const ModelPage: Component<Props> = props => {
         </div>
       </header>
 
-      <section class="mt-10 grid items-start gap-8 lg:grid-cols-[1fr_380px]">
-        <div data-reveal-group class="rounded-[14px] bg-elevated px-6 py-2">
-          <For each={GROUP_ORDER}>
-            {group => (
-              <div data-reveal class="hairline-b flex items-center gap-6 py-5 last:border-b-0">
-                <div class="w-[140px] shrink-0">
-                  <div class="text-[14px] text-ink">{t(GROUP_LABEL[group])}</div>
-                  <div class="mt-1.5 text-[24px] leading-none text-ink">
-                    <ScoreNumber value={props.model.group_scores[group]} />
-                    <span class="num text-[12px] text-ink-3">/{GROUP_MAX[group]}</span>
+      <section data-reveal-group class="bento mt-10">
+        {/* Top left: the three capability groups */}
+        <article data-reveal class="bento-card">
+          <CardHead title={t(COPY.model.overview)} meta={`${props.model.score.toFixed(1)} / 100`} />
+          <div class="mt-4 flex flex-1 flex-col">
+            <For each={GROUP_ORDER}>
+              {group => (
+                <div class="hairline-b flex flex-1 items-center gap-6 py-4 last:border-b-0">
+                  <div class="w-[112px] shrink-0">
+                    <div class="text-[14px] text-ink">{t(GROUP_LABEL[group])}</div>
+                    <div class="mt-1.5 text-[22px] leading-none text-ink">
+                      <ScoreNumber value={props.model.group_scores[group]} />
+                      <span class="num text-[12px] text-ink-3">/{GROUP_MAX[group]}</span>
+                    </div>
+                  </div>
+                  <div class="flex-1">
+                    <DotBar
+                      value={props.model.group_scores[group] / GROUP_MAX[group]}
+                      dots={24}
+                      label={`${props.model.group_scores[group]} / ${GROUP_MAX[group]}`}
+                    />
                   </div>
                 </div>
-                <div class="flex-1">
-                  <DotBar
-                    value={props.model.group_scores[group] / GROUP_MAX[group]}
-                    dots={24}
-                    label={`${props.model.group_scores[group]} / ${GROUP_MAX[group]}`}
-                  />
-                </div>
-              </div>
-            )}
-          </For>
-        </div>
+              )}
+            </For>
+          </div>
+        </article>
 
-        <div class="flex flex-col gap-6">
-          <div data-reveal class="rounded-[14px] bg-elevated px-5 py-4">
-            <div class="text-[12px] text-ink-3">{t(COPY.model.behavior)}</div>
-            <div class="mx-auto mt-2 max-w-[260px]">
+        {/* Top right: behaviour radar */}
+        <article data-reveal class="bento-card">
+          <CardHead title={t(COPY.model.behavior)} />
+          <div class="flex flex-1 items-center justify-center">
+            <div class="w-full max-w-[300px]">
               <RadarChart items={radar().map(r => ({ label: r.label, value: r.value }))} />
             </div>
           </div>
+        </article>
 
-          <div data-reveal class="rounded-[14px] bg-elevated px-5 py-2">
+        {/* Bottom left: token breakdown and the per-seed depth strip */}
+        <article data-reveal class="bento-card">
+          <CardHead title={t(COPY.model.tokens)} meta={formatCompact(tokenTotal())} />
+          <div class="mt-3">
+            <For each={tokenParts()}>
+              {part => (
+                <div class={['hairline-b py-2.5 last:border-b-0', part.nested ? 'pl-3' : ''].join(' ')}>
+                  <div class="flex items-baseline justify-between gap-3">
+                    <span class={['text-[12.5px]', part.nested ? 'text-ink-3' : 'text-ink-2'].join(' ')}>
+                      {part.nested ? `↳ ${part.label}` : part.label}
+                    </span>
+                    <span class="flex items-baseline gap-2">
+                      <span class="num text-[10.5px] text-ink-3">{formatPercent(part.share, 1)}</span>
+                      <span class={['num text-[13px]', part.nested ? 'text-ink-3' : 'text-ink'].join(' ')}>
+                        {formatInt(part.value)}
+                      </span>
+                    </span>
+                  </div>
+                  <div class="mt-2 h-[2px] w-full bg-[rgba(245,242,235,0.06)]">
+                    <div
+                      class={['h-[2px]', part.nested ? 'bg-gold/50' : 'bg-cobalt'].join(' ')}
+                      style={{ width: `${Math.max(1.5, part.share * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </For>
+          </div>
+
+          <div class="mt-5">
+            <CardHead title={t(COPY.model.seedStrip)} meta={`${props.model.runs_scored} / ${runs().length}`} />
+            <div class="mt-3 grid grid-cols-10 gap-1.5">
+              <For each={runs()}>
+                {run => (
+                  <button
+                    type="button"
+                    title={`${run.seed} · ${run.depth}/${MAX_ANTE}`}
+                    aria-label={`${run.seed} · ${run.depth}/${MAX_ANTE}`}
+                    class="group flex cursor-pointer flex-col items-center gap-1.5"
+                    onClick={() => navigate(`#/run/${run.run_id}`)}
+                  >
+                    <span class="flex h-[62px] w-full flex-col-reverse gap-[2px]">
+                      <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
+                        {i => (
+                          <span
+                            class="block w-full flex-1 rounded-[1px] transition-colors"
+                            style={{
+                              'background-color':
+                                i < run.depth
+                                  ? run.won
+                                    ? 'var(--color-gold)'
+                                    : run.scored
+                                      ? 'var(--color-cobalt)'
+                                      : 'rgba(245, 242, 235, 0.22)'
+                                  : 'rgba(245, 242, 235, 0.07)',
+                            }}
+                          />
+                        )}
+                      </For>
+                    </span>
+                    <span class="num text-[10.5px] text-ink-2 transition-colors group-hover:text-ink">
+                      {run.depth}
+                    </span>
+                    <span class="num w-full truncate text-center text-[9px] tracking-tighter text-ink-3">
+                      {run.seed}
+                    </span>
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
+        </article>
+
+        {/* Bottom right: the core record */}
+        <article data-reveal class="bento-card">
+          <CardHead title={t(COPY.columns.record)} />
+          <div class="mt-3 flex flex-1 flex-col">
             <For each={facts()}>
               {fact => (
-                <div class="hairline-b flex items-baseline justify-between gap-4 py-3 last:border-b-0">
+                <div class="hairline-b flex flex-1 items-baseline justify-between gap-4 py-3 last:border-b-0">
                   <span class="text-[12.5px] text-ink-2">{fact.label}</span>
-                  <span class="text-right">
-                    <span class="num text-[13.5px] text-ink">{fact.value}</span>
+                  <span class="flex items-baseline gap-2 text-right">
                     <Show when={fact.sub}>
-                      <span class="ml-2 text-[11.5px] text-ink-3">{fact.sub}</span>
+                      <span class="text-[11.5px] text-ink-3">{fact.sub}</span>
                     </Show>
+                    <span class={['num text-[13.5px]', fact.gold ? 'text-gold' : 'text-ink'].join(' ')}>
+                      {fact.value}
+                    </span>
                   </span>
                 </div>
               )}
             </For>
           </div>
-        </div>
+        </article>
       </section>
 
       <nav class="tabbar mt-12" role="tablist">
@@ -272,4 +378,3 @@ export const ModelPage: Component<Props> = props => {
     </main>
   );
 };
-

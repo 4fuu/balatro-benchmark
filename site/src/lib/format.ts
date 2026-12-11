@@ -1,4 +1,4 @@
-import type { GroupKey } from './types';
+import type { GroupKey, Usage } from './types';
 
 export const GROUPS: Array<{ key: GroupKey; zh: string; en: string; max: number }> = [
   { key: 'outcome', zh: '结果', en: 'Outcome', max: 60 },
@@ -32,9 +32,20 @@ export function formatScore(n: number | null | undefined): string {
 
 export function formatCompact(n: number): string {
   if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
   if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
   return String(Math.round(n));
+}
+
+/**
+ * The canonical token total for a model or a run.
+ *
+ * `input` already excludes cached tokens and `reasoning` is already inside
+ * `output`, so the sum below counts every token exactly once. The vendor
+ * `total` field is never trusted for display.
+ */
+export function totalTokens(u: Usage): number {
+  return (u.input || 0) + (u.output || 0) + (u.cache_read || 0) + (u.cache_write || 0);
 }
 
 export function formatDuration(seconds: number): string {

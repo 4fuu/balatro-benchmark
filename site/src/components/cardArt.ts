@@ -433,6 +433,41 @@ export function createJokerArt(spec: JokerSpec, w = 1024, h = 1434): CardArt {
   });
 }
 
+/**
+ * Cookie for the key spotlight: a vertical blade of light with a soft edge, so
+ * the lit band that crosses the foil is a straight luminous half-plane rather
+ * than a round hotspot. Outside the texture the light is black.
+ */
+export function createBladeCookie(w = 256, h = 256): HTMLCanvasElement {
+  const canvas = makeCanvas(w, h);
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+
+  // The card fills roughly x 0.25..0.75 of the light's frame, so the lit half
+  // runs from the left edge of the card to a hard edge at its centre line.
+  const g = ctx.createLinearGradient(0, 0, w, 0);
+  g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  g.addColorStop(0.12, 'rgba(0, 0, 0, 0)');
+  g.addColorStop(0.26, 'rgba(255, 240, 214, 0.72)');
+  g.addColorStop(0.4, 'rgba(255, 250, 240, 1)');
+  g.addColorStop(0.492, 'rgba(255, 250, 240, 1)');
+  g.addColorStop(0.522, 'rgba(0, 0, 0, 0)');
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  // fade the band out towards the top and bottom of the frame
+  const v = ctx.createLinearGradient(0, 0, 0, h);
+  v.addColorStop(0, 'rgba(0, 0, 0, 1)');
+  v.addColorStop(0.16, 'rgba(0, 0, 0, 0)');
+  v.addColorStop(0.84, 'rgba(0, 0, 0, 0)');
+  v.addColorStop(1, 'rgba(0, 0, 0, 1)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, w, h);
+  return canvas;
+}
+
 /** Soft round sprite used for dust motes. */
 export function createDustCanvas(size = 64): HTMLCanvasElement {
   const canvas = makeCanvas(size, size);

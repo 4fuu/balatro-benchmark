@@ -2,19 +2,14 @@ import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 import { applyDocumentLocale, COPY, locale, t, titleFor, toggleLocale } from '../lib/i18n';
 import { route } from '../lib/router';
+import { gsap, reducedMotion } from '../lib/motion';
 
 const SCORING_URL = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring.md';
 const REPO_URL = 'https://github.com/4fuu/balatro-benchmark';
 
 export const TopNav: Component = () => {
+  let header: HTMLElement | undefined;
   const [scrolled, setScrolled] = createSignal(false);
-
-  onSettled(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  });
 
   const routeName = createMemo(() => route().name);
 
@@ -35,56 +30,71 @@ export const TopNav: Component = () => {
 
   const active = createMemo(() => (routeName() === 'runs' ? 'runs' : 'home'));
 
-  const linkClass = (key: string) => ({
-    'text-[13px] transition-colors duration-150': true,
-    'text-ink': active() === key,
-    'text-ink-2 hover:text-ink': active() !== key,
+  onSettled(() => {
+    const el = header;
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    if (!el || reducedMotion()) {
+      return () => window.removeEventListener('scroll', onScroll);
+    }
+
+    gsap.fromTo(
+      el,
+      { y: -18, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.7, ease: 'power3.out', delay: 0.1 },
+    );
+    return () => window.removeEventListener('scroll', onScroll);
   });
 
   return (
     <header
-      class="fixed inset-x-0 top-0 z-40 h-[60px] transition-colors duration-300"
-      style={{
-        'background-color': scrolled() ? 'rgba(6, 7, 10, 0.72)' : 'rgba(6, 7, 10, 0.35)',
-        'backdrop-filter': 'blur(14px) saturate(140%)',
-        '-webkit-backdrop-filter': 'blur(14px) saturate(140%)',
-        'border-bottom': '1px solid var(--hairline)',
-      }}
+      ref={el => (header = el)}
+      class="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-3"
     >
-      <div class="shell flex h-full items-center justify-between gap-4">
-        <a href="#/" class="group flex items-center gap-2.5 text-ink" aria-label="Balatro Bench">
+      <nav
+        aria-label="Primary"
+        data-scrolled={scrolled() ? 'true' : 'false'}
+        class="nav-capsule pointer-events-auto flex h-[44px] max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-full px-1.5"
+      >
+        <a
+          href="#/"
+          aria-label="Balatro Bench"
+          class="group flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[rgba(245,242,235,0.06)]"
+        >
           <span class="block h-[9px] w-[9px] rotate-45 border border-gold/70 transition-transform duration-300 group-hover:rotate-[135deg]" />
-          <span class="text-[14px] font-medium tracking-[0.01em]">{t(COPY.brand)}</span>
-          <span class="num rounded-full bg-[rgba(245,242,235,0.06)] px-1.5 py-[2px] text-[10.5px] leading-none text-ink-2">
-            {t(COPY.brandTag)}
-          </span>
         </a>
 
-        <nav class="flex items-center gap-4 sm:gap-6">
-          <a href="#/" class={linkClass('home')}>
-            {t(COPY.nav.leaderboard)}
-          </a>
-          <a href="#/runs" class={linkClass('runs')}>
-            {t(COPY.nav.runs)}
-          </a>
-          <a href={SCORING_URL} target="_blank" rel="noreferrer" class="link-quiet text-[13px]">
-            {t(COPY.nav.standard)}
-          </a>
-          <a href={REPO_URL} target="_blank" rel="noreferrer" class="link-quiet hidden text-[13px] sm:inline">
-            {t(COPY.nav.github)}
-          </a>
-          <button
-            type="button"
-            class="lang"
-            aria-label="切换语言 / Switch language"
-            onClick={() => toggleLocale()}
-          >
-            <span data-on={locale() === 'zh' ? 'true' : 'false'}>中</span>
-            <span class="mx-1 text-ink-3">/</span>
-            <span data-on={locale() === 'en' ? 'true' : 'false'}>EN</span>
-          </button>
-        </nav>
-      </div>
+        <a href="#/" class="nav-link" data-active={active() === 'home' ? 'true' : 'false'}>
+          {t(COPY.nav.leaderboard)}
+        </a>
+        <a href="#/runs" class="nav-link" data-active={active() === 'runs' ? 'true' : 'false'}>
+          {t(COPY.nav.runs)}
+        </a>
+        <a href={SCORING_URL} target="_blank" rel="noreferrer" class="nav-link">
+          {t(COPY.nav.standard)}
+          <span aria-hidden="true" class="text-[10px] text-ink-3">
+            ↗
+          </span>
+        </a>
+        <a href={REPO_URL} target="_blank" rel="noreferrer" class="nav-link nav-link-wide">
+          {t(COPY.nav.github)}
+        </a>
+
+        <span aria-hidden="true" class="nav-divider mx-1.5 shrink-0" />
+
+        <button
+          type="button"
+          class="lang shrink-0"
+          aria-label="切换语言 / Switch language"
+          onClick={() => toggleLocale()}
+        >
+          <span data-on={locale() === 'zh' ? 'true' : 'false'}>中</span>
+          <span class="mx-1 text-ink-3">/</span>
+          <span data-on={locale() === 'en' ? 'true' : 'false'}>EN</span>
+        </button>
+      </nav>
     </header>
   );
 };

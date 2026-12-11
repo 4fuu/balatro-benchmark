@@ -37,6 +37,7 @@ export function toRunIndex(run: RunDetail): RunIndexEntry {
     score: run.score,
     best_hand: run.outcome.best_hand,
     best_hand_type: run.outcome.best_hand_type,
+    usage: run.usage,
     output: run.usage.output,
     reasoning: run.usage.reasoning,
     wall_time_seconds: run.outcome.wall_time_seconds,

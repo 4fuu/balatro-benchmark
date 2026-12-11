@@ -37,10 +37,14 @@ export interface Manifest {
 }
 
 export interface Usage {
+  /** Excludes cached tokens. */
   input: number;
+  /** Already contains `reasoning`. */
   output: number;
   reasoning: number;
   cache_read: number;
+  cache_write?: number;
+  /** Vendor-reported total; never trusted for display. */
   total: number;
 }
 
@@ -164,6 +168,7 @@ export interface RunIndexEntry {
   score: number | null;
   best_hand: number;
   best_hand_type: string;
+  usage: Usage;
   output: number;
   reasoning: number;
   wall_time_seconds: number;
