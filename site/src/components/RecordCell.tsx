@@ -1,7 +1,7 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, onSettled, Show } from 'solid-js';
 import { Portal } from '@solidjs/web';
-import { COPY, t } from '../lib/i18n';
+import { COPY, locale, t } from '../lib/i18n';
 import { formatPercent } from '../lib/format';
 import { gsap, reducedMotion } from '../lib/motion';
 import type { LeaderboardModel } from '../lib/types';
@@ -23,12 +23,6 @@ export const RecordCell: Component<Props> = props => {
   let card: HTMLDivElement | undefined;
   const [open, setOpen] = createSignal(false);
   let closeTimer = 0;
-
-  const summary = createMemo(() =>
-    t(COPY.record.summary)
-      .replace('{mean}', props.model.mean_ante.toFixed(1))
-      .replace('{max}', String(props.model.max_ante)),
-  );
 
   const facts = createMemo(() => [
     {
@@ -116,10 +110,27 @@ export const RecordCell: Component<Props> = props => {
         onFocus={show}
         onBlur={hide}
       >
-        <span class="num text-ink-2">{summary()}</span>
+        <span class="inline-flex items-baseline gap-1.5 text-ink-2">
+          <Show
+            when={locale() === 'zh'}
+            fallback={
+              <>
+                <span class="num">A{props.model.mean_ante.toFixed(1)}</span>
+                <span class="text-ink-3">·</span>
+                <span class="font-sans text-[12px] font-medium text-ink-3">Max</span>
+                <span class="num">{props.model.max_ante}</span>
+              </>
+            }
+          >
+            <span class="num">{props.model.mean_ante.toFixed(1)}</span>
+            <span class="text-ink-3">·</span>
+            <span class="font-sans text-[12px] font-medium text-ink-3">最深</span>
+            <span class="num">{props.model.max_ante}</span>
+          </Show>
+        </span>
         <Show when={props.model.wins > 0}>
-          <span class="shrink-0 rounded-full bg-gold/12 px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em] text-gold">
-            {props.model.wins}
+          <span class="shrink-0 rounded-full bg-gold/12 px-1.5 py-[2.5px] font-sans text-[10.5px] leading-none font-medium tracking-[0.03em] text-gold">
+            <span class="num">{props.model.wins}</span>
             {t(COPY.badge.winCount)}
           </span>
         </Show>

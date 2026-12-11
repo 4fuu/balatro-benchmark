@@ -226,24 +226,24 @@ export const Home: Component<Props> = props => {
             <h2 data-reveal class="display text-[24px] text-ink sm:text-[28px]">
               {t(COPY.board.title)}
             </h2>
-            <p data-reveal class="num text-[12px] text-ink-3">
+            <p data-reveal class="font-sans text-[12px] font-medium text-ink-3">
               <For each={metaStrip()}>
                 {(item, i) => (
                   <>
                     <Show when={i() > 0}>
-                      <span class="mx-2">·</span>
+                      <span class="mx-2 opacity-60">·</span>
                     </Show>
                     <Show
                       when={item.lead}
                       fallback={
                         <>
-                          <span class="text-ink-2">{item.value}</span>
+                          <span class="num font-medium text-ink-2">{item.value}</span>
                           <span class="ml-1">{item.label}</span>
                         </>
                       }
                     >
                       <span>{item.label}</span>
-                      <span class="ml-1 text-ink-2">{item.value}</span>
+                      <span class="num ml-1 font-medium text-ink-2">{item.value}</span>
                     </Show>
                   </>
                 )}
