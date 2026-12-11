@@ -344,8 +344,9 @@ def _latest_session_id(connection: sqlite3.Connection, tables: Sequence[str]) ->
         ]
         if "id" not in cols:
             return None
+        order_col = '"updated_at" desc, rowid desc' if "updated_at" in cols else "rowid desc"
         row = connection.execute(
-            'select "id" from "sessions" order by rowid desc limit 1'
+            f'select "id" from "sessions" order by {order_col} limit 1'
         ).fetchone()
         return row[0] if row else None
     except sqlite3.Error:
