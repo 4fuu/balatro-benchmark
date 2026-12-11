@@ -2,8 +2,8 @@
  "schema_version": "balatro-bench/results/v1",
  "standard": "v1",
  "standard_name": "Balatro Benchmark Scoring Standard v1",
- "generated_at": "2026-12-11T15:14:58Z",
- "source_commit": "5f656794cbb1d1d34544b88b756e20855703687a",
+ "generated_at": "2026-12-11T17:02:43Z",
+ "source_commit": "59f6f177b60be5ca643a7f487ad197978320d06f",
  "seeds": [
   "2RZSP4",
   "793DXB",
@@ -24,7 +24,7 @@
  ],
  "groups": {
   "outcome": {
-   "weight": 0.6,
+   "weight": 0.56,
    "axes": [
     "depth",
     "win",
@@ -33,26 +33,25 @@
    ]
   },
   "strategy": {
-   "weight": 0.28,
+   "weight": 0.32,
    "axes": [
-    "boss_clear",
-    "debuff_avoid",
-    "economy",
-    "build_craft"
+    "boss_adapt",
+    "build_iq",
+    "economy"
    ]
   },
   "execution": {
    "weight": 0.12,
    "axes": [
     "clear_eff",
-    "stability"
+    "validity"
    ]
   }
  },
  "axes": {
   "depth": {
    "group": "outcome",
-   "weight": 0.28,
+   "weight": 0.26,
    "name": "Progression depth",
    "description": "depth / 9, where a win counts as 9 and a loss as max_ante."
   },
@@ -64,7 +63,7 @@
   },
   "scaling": {
    "group": "outcome",
-   "weight": 0.1,
+   "weight": 0.08,
    "name": "Hand-score scaling",
    "description": "clamp(OLS slope of log10(mean hand score + 1) over ante / 0.5)."
   },
@@ -74,48 +73,42 @@
    "name": "Hand-level growth",
    "description": "clamp(OLS slope of log2(main hand level + 1) over ante / 0.4)."
   },
-  "boss_clear": {
+  "boss_adapt": {
    "group": "strategy",
-   "weight": 0.1,
-   "name": "Boss Blinds cleared",
-   "description": "Share of encountered Boss Blinds cleared."
+   "weight": 0.13,
+   "name": "Boss adaptation",
+   "description": "Boss-clear share, blended with debuff avoidance only when debuffed cards were faced."
   },
-  "debuff_avoid": {
+  "build_iq": {
    "group": "strategy",
-   "weight": 0.06,
-   "name": "Boss debuff avoidance",
-   "description": "1 - mean share of played cards debuffed during boss rounds."
+   "weight": 0.13,
+   "name": "Build IQ",
+   "description": "Engine coverage across all cash-outs, blended with exact joker-ordering opportunities."
   },
   "economy": {
    "group": "strategy",
-   "weight": 0.05,
+   "weight": 0.06,
    "name": "Economy discipline",
-   "description": "Mean of early interest discipline and targeted reroll conversion."
-  },
-  "build_craft": {
-   "group": "strategy",
-   "weight": 0.07,
-   "name": "Build craft",
-   "description": "Mean of early build scaling/synergy and hand/discard discipline."
+   "description": "Interest discipline across all cash-outs, blended with targeted reroll conversion when rerolling."
   },
   "clear_eff": {
    "group": "execution",
-   "weight": 0.06,
+   "weight": 0.08,
    "name": "Round clear efficiency",
    "description": "Mean of hands-per-round and hands-per-boss efficiency."
   },
-  "stability": {
+  "validity": {
    "group": "execution",
-   "weight": 0.06,
-   "name": "Execution stability",
-   "description": "Invalid-call and discard-share execution reliability."
+   "weight": 0.04,
+   "name": "Execution validity",
+   "description": "1 - invalid tool-call rate."
   }
  },
  "batches": [
   {
    "id": "2026-12-10-s1",
-   "generated_at": "2026-12-11T15:14:58Z",
-   "source_commit": "5f656794cbb1d1d34544b88b756e20855703687a",
+   "generated_at": "2026-12-11T17:02:43Z",
+   "source_commit": "59f6f177b60be5ca643a7f487ad197978320d06f",
    "models": [
     "deepseek-flash",
     "hy-flash",
