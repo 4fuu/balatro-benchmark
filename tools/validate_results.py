@@ -74,6 +74,29 @@ TIMELINE_KEYS = frozenset(
         "hand_type",
     }
 )
+TIMELINE_OPTIONAL_KEYS = frozenset(
+    {
+        "blind_key",
+        "blind_name",
+        "blind_target",
+        "round_chips",
+        "score_chips",
+        "score_mult",
+        "played",
+        "hand",
+        "jokers",
+        "consumables",
+        "shop",
+        "tags",
+    }
+)
+TIMELINE_CARD_KEYS = frozenset({"r", "s", "e", "ed", "sl", "d", "f"})
+TIMELINE_RANKS = frozenset(
+    {"A", "K", "Q", "J", "10", "9", "8", "7", "6", "5", "4", "3", "2", "?"}
+)
+TIMELINE_SUITS = frozenset({"S", "H", "C", "D", "?"})
+TIMELINE_SHOP_KEYS = frozenset({"cards", "boosters", "vouchers"})
+TIMELINE_SHOP_ITEM_KEYS = frozenset({"k", "n", "cost", "ed"})
 MODEL_FIELDS = (
     "key",
     "name",
@@ -262,6 +285,146 @@ def _check_manifest(
             )
 
 
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value)
+
+
+def _check_timeline_optional(
+    event: Mapping[str, Any], path: str, errors: list[str]
+) -> None:
+    for key in ("blind_key", "blind_name"):
+        if key in event:
+            _check(errors, _is_text(event[key]), f"{path}.{key} must be a non-empty string")
+    for key in ("blind_target", "round_chips"):
+        if key in event:
+            _check(errors, _is_int(event[key]), f"{path}.{key} must be an integer")
+    for key in ("score_chips", "score_mult"):
+        if key in event:
+            _check(errors, _is_number(event[key]), f"{path}.{key} must be a number")
+
+    if "played" in event:
+        played = event["played"]
+        _check(
+            errors,
+            isinstance(played, list)
+            and bool(played)
+            and all(_is_text(label) for label in played),
+            f"{path}.played must be a non-empty list of non-empty strings",
+        )
+
+    if "hand" in event:
+        hand = event["hand"]
+        if not isinstance(hand, list) or not hand:
+            errors.append(f"{path}.hand must be a non-empty list of cards")
+        else:
+            for index, card in enumerate(hand):
+                card_path = f"{path}.hand[{index}]"
+                if not isinstance(card, dict):
+                    errors.append(f"{card_path} must be an object")
+                    continue
+                _check(
+                    errors,
+                    set(card) <= TIMELINE_CARD_KEYS and {"r", "s"} <= set(card),
+                    f"{card_path} has wrong keys",
+                )
+                _check(errors, card.get("r") in TIMELINE_RANKS, f"{card_path}.r is invalid")
+                _check(errors, card.get("s") in TIMELINE_SUITS, f"{card_path}.s is invalid")
+                for key in ("e", "ed", "sl"):
+                    if key in card:
+                        _check(errors, _is_text(card[key]), f"{card_path}.{key} is invalid")
+                if "e" in card:
+                    _check(errors, card["e"] != "c_base", f"{card_path}.e must not be c_base")
+                for key in ("d", "f"):
+                    if key in card:
+                        _check(errors, card[key] is True, f"{card_path}.{key} must be true")
+
+    if "jokers" in event:
+        jokers = event["jokers"]
+        if not isinstance(jokers, list) or not jokers:
+            errors.append(f"{path}.jokers must be a non-empty list")
+        else:
+            for index, joker in enumerate(jokers):
+                joker_path = f"{path}.jokers[{index}]"
+                if not isinstance(joker, dict):
+                    errors.append(f"{joker_path} must be an object")
+                    continue
+                _check(
+                    errors,
+                    set(joker) in ({"k", "n"}, {"k", "n", "ed"})
+                    and _is_text(joker.get("k"))
+                    and _is_text(joker.get("n")),
+                    f"{joker_path} must carry k and n",
+                )
+                if "ed" in joker:
+                    _check(errors, _is_text(joker["ed"]), f"{joker_path}.ed is invalid")
+
+    if "consumables" in event:
+        consumables = event["consumables"]
+        if not isinstance(consumables, list) or not consumables:
+            errors.append(f"{path}.consumables must be a non-empty list")
+        else:
+            for index, consumable in enumerate(consumables):
+                item_path = f"{path}.consumables[{index}]"
+                if not isinstance(consumable, dict):
+                    errors.append(f"{item_path} must be an object")
+                    continue
+                _check(
+                    errors,
+                    set(consumable) == {"k", "n"}
+                    and _is_text(consumable.get("k"))
+                    and _is_text(consumable.get("n")),
+                    f"{item_path} must carry k and n",
+                )
+
+    if "shop" in event:
+        _check(
+            errors,
+            event.get("phase") == "shop",
+            f"{path}.shop is only valid in the shop phase",
+        )
+        shop = event["shop"]
+        if not isinstance(shop, dict) or not shop:
+            errors.append(f"{path}.shop must be a non-empty object")
+        else:
+            _check(
+                errors,
+                set(shop) <= TIMELINE_SHOP_KEYS,
+                f"{path}.shop has unknown keys",
+            )
+            for key in sorted(TIMELINE_SHOP_KEYS):
+                if key not in shop:
+                    continue
+                offers = shop[key]
+                if not isinstance(offers, list) or not offers:
+                    errors.append(f"{path}.shop.{key} must be a non-empty list")
+                    continue
+                for index, offer in enumerate(offers):
+                    item_path = f"{path}.shop.{key}[{index}]"
+                    if not isinstance(offer, dict):
+                        errors.append(f"{item_path} must be an object")
+                        continue
+                    _check(
+                        errors,
+                        set(offer) <= TIMELINE_SHOP_ITEM_KEYS
+                        and {"k", "n"} <= set(offer)
+                        and _is_text(offer.get("k"))
+                        and _is_text(offer.get("n")),
+                        f"{item_path} must carry k and n",
+                    )
+                    if "cost" in offer:
+                        _check(errors, _is_int(offer["cost"]), f"{item_path}.cost is invalid")
+                    if "ed" in offer:
+                        _check(errors, _is_text(offer["ed"]), f"{item_path}.ed is invalid")
+
+    if "tags" in event:
+        tags = event["tags"]
+        _check(
+            errors,
+            isinstance(tags, list) and bool(tags) and all(_is_text(tag) for tag in tags),
+            f"{path}.tags must be a non-empty list of non-empty strings",
+        )
+
+
 def _check_run(
     run: Mapping[str, Any],
     summary: Mapping[str, Any],
@@ -351,8 +514,8 @@ def _check_run(
                 continue
             _check(
                 errors,
-                set(event) == TIMELINE_KEYS,
-                f"{path}: timeline[{index}] keys are incomplete",
+                TIMELINE_KEYS <= set(event) <= (TIMELINE_KEYS | TIMELINE_OPTIONAL_KEYS),
+                f"{path}: timeline[{index}] keys are incomplete or unknown",
             )
             _check(errors, _is_int(event.get("seq")), f"{path}: timeline[{index}].seq")
             _check(errors, isinstance(event.get("name"), str), f"{path}: timeline[{index}].name")
@@ -375,6 +538,7 @@ def _check_run(
                 event.get("hand_type") is None or isinstance(event.get("hand_type"), str),
                 f"{path}: timeline[{index}].hand_type",
             )
+            _check_timeline_optional(event, f"{path}: timeline[{index}]", errors)
 
     if run.get("scored"):
         axes = run.get("axes")
