@@ -1,0 +1,160 @@
+{
+ "schema_version": "balatro-bench/results/v1",
+ "standard": "v1",
+ "standard_name": "Balatro Benchmark Scoring Standard v1",
+ "generated_at": "2026-12-11T08:41:33Z",
+ "source_commit": "b169b5c5b0b573e4a1b69cb363a4c131e4a32730",
+ "seeds": [
+  "2RZSP4",
+  "793DXB",
+  "9XBDAS",
+  "CT4XG9",
+  "CTU2QS",
+  "EKXNNC",
+  "FNYHOU",
+  "LLN3GU",
+  "N345QK",
+  "ZFKSS6"
+ ],
+ "deck": "b_red",
+ "stake": 1,
+ "client": "uat",
+ "clients": [
+  "uat"
+ ],
+ "groups": {
+  "outcome": {
+   "weight": 0.6,
+   "axes": [
+    "depth",
+    "win",
+    "scaling",
+    "level_growth"
+   ]
+  },
+  "strategy": {
+   "weight": 0.28,
+   "axes": [
+    "boss_clear",
+    "debuff_avoid",
+    "economy",
+    "build_craft"
+   ]
+  },
+  "execution": {
+   "weight": 0.12,
+   "axes": [
+    "clear_eff",
+    "stability"
+   ]
+  }
+ },
+ "axes": {
+  "depth": {
+   "group": "outcome",
+   "weight": 0.28,
+   "name": "Progression depth",
+   "description": "depth / 9, where a win counts as 9 and a loss as max_ante."
+  },
+  "win": {
+   "group": "outcome",
+   "weight": 0.16,
+   "name": "Won the run",
+   "description": "1.0 when the run won, otherwise 0.0."
+  },
+  "scaling": {
+   "group": "outcome",
+   "weight": 0.1,
+   "name": "Hand-score scaling",
+   "description": "clamp(OLS slope of log10(mean hand score + 1) over ante / 0.5)."
+  },
+  "level_growth": {
+   "group": "outcome",
+   "weight": 0.06,
+   "name": "Hand-level growth",
+   "description": "clamp(OLS slope of log2(main hand level + 1) over ante / 0.4)."
+  },
+  "boss_clear": {
+   "group": "strategy",
+   "weight": 0.1,
+   "name": "Boss Blinds cleared",
+   "description": "Share of encountered Boss Blinds cleared."
+  },
+  "debuff_avoid": {
+   "group": "strategy",
+   "weight": 0.06,
+   "name": "Boss debuff avoidance",
+   "description": "1 - mean share of played cards debuffed during boss rounds."
+  },
+  "economy": {
+   "group": "strategy",
+   "weight": 0.05,
+   "name": "Economy discipline",
+   "description": "Mean of early interest discipline and targeted reroll conversion."
+  },
+  "build_craft": {
+   "group": "strategy",
+   "weight": 0.07,
+   "name": "Build craft",
+   "description": "Mean of early build scaling/synergy and hand/discard discipline."
+  },
+  "clear_eff": {
+   "group": "execution",
+   "weight": 0.06,
+   "name": "Round clear efficiency",
+   "description": "Mean of hands-per-round and hands-per-boss efficiency."
+  },
+  "stability": {
+   "group": "execution",
+   "weight": 0.06,
+   "name": "Execution stability",
+   "description": "Invalid-call and discard-share execution reliability."
+  }
+ },
+ "batches": [
+  {
+   "id": "2026-12-10-s1",
+   "generated_at": "2026-12-11T08:41:33Z",
+   "source_commit": "b169b5c5b0b573e4a1b69cb363a4c131e4a32730",
+   "models": [
+    "deepseek-flash",
+    "hy-flash",
+    "step-5"
+   ],
+   "runs": [
+    "20261210-143458Z-deepseek-flash-EKXNNC",
+    "20261210-143458Z-step-5-EKXNNC",
+    "20261210-145934Z-hy-flash-EKXNNC",
+    "20261210-150300Z-deepseek-flash-9XBDAS",
+    "20261210-150300Z-step-5-9XBDAS",
+    "20261210-150843Z-hy-flash-9XBDAS",
+    "20261210-151832Z-step-5-FNYHOU",
+    "20261210-152150Z-step-5-793DXB",
+    "20261210-152729Z-hy-flash-FNYHOU",
+    "20261210-153331Z-hy-flash-793DXB",
+    "20261210-153746Z-step-5-CTU2QS",
+    "20261210-153957Z-hy-flash-CTU2QS",
+    "20261210-154628Z-deepseek-flash-FNYHOU",
+    "20261210-155043Z-hy-flash-N345QK",
+    "20261210-155735Z-step-5-N345QK",
+    "20261210-160158Z-hy-flash-ZFKSS6",
+    "20261210-160820Z-step-5-ZFKSS6",
+    "20261210-161258Z-hy-flash-CT4XG9",
+    "20261210-161838Z-hy-flash-2RZSP4",
+    "20261210-162221Z-hy-flash-LLN3GU",
+    "20261210-162616Z-deepseek-flash-793DXB",
+    "20261210-162858Z-step-5-CT4XG9",
+    "20261210-164031Z-step-5-2RZSP4",
+    "20261210-165430Z-step-5-LLN3GU",
+    "20261210-183812Z-deepseek-flash-N345QK",
+    "20261210-192057Z-deepseek-flash-ZFKSS6",
+    "20261210-194602Z-deepseek-flash-CT4XG9",
+    "20261210-195829Z-deepseek-flash-2RZSP4",
+    "20261210-212313Z-deepseek-flash-CTU2QS",
+    "20261210-230421Z-deepseek-flash-LLN3GU"
+   ],
+   "runs_total": 30,
+   "runs_scored": 29
+  }
+ ]
+}

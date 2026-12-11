@@ -1,0 +1,2214 @@
+{
+ "schema_version": "balatro-bench/run/v1",
+ "standard": "v1",
+ "run_id": "20261210-162616Z-deepseek-flash-793DXB",
+ "model_key": "deepseek-flash",
+ "seed": "793DXB",
+ "scored": true,
+ "replay_verified": true,
+ "outcome": {
+  "won": false,
+  "ending": "game_over",
+  "max_ante": 5,
+  "depth": 5,
+  "rounds_played": 15,
+  "best_hand": 11390,
+  "best_hand_type": "Straight",
+  "dollars": 64,
+  "tool_calls": 170,
+  "invalid_tool_calls": 1,
+  "wall_time_seconds": 4221.101
+ },
+ "usage": {
+  "input": 287113,
+  "output": 185820,
+  "cache_read": 33794048,
+  "total": 34266981,
+  "reasoning": 129459
+ },
+ "score": 48.5,
+ "axes": {
+  "depth": 0.5556,
+  "win": 0.0,
+  "scaling": 0.4617,
+  "level_growth": 0.0,
+  "boss_clear": 0.8,
+  "debuff_avoid": 0.9429,
+  "economy": 0.75,
+  "build_craft": 0.4117,
+  "clear_eff": 0.35,
+  "stability": 0.9941
+ },
+ "final_board": {
+  "jokers": [
+   "j_crazy",
+   "j_todo_list",
+   "j_juggler",
+   "j_banner",
+   "j_card_sharp"
+  ],
+  "hand_levels": {
+   "Five of a Kind": 1,
+   "Flush": 4,
+   "Flush Five": 1,
+   "Flush House": 1,
+   "Four of a Kind": 1,
+   "Full House": 1,
+   "High Card": 1,
+   "Pair": 2,
+   "Straight": 5,
+   "Straight Flush": 1,
+   "Three of a Kind": 1,
+   "Two Pair": 1
+  },
+  "vouchers": [
+   "v_clearance_sale",
+   "v_grabber",
+   "v_nacho_tong"
+  ],
+  "dollars": 64
+ },
+ "build_changes": [
+  {
+   "seq": 6,
+   "ante": 1,
+   "round": 1,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Five of a Kind": 1,
+    "Flush": 1,
+    "Flush Five": 1,
+    "Flush House": 1,
+    "Four of a Kind": 1,
+    "Full House": 1,
+    "High Card": 1,
+    "Pair": 1,
+    "Straight": 1,
+    "Straight Flush": 1,
+    "Three of a Kind": 1,
+    "Two Pair": 1
+   }
+  },
+  {
+   "seq": 19,
+   "ante": 1,
+   "round": 1,
+   "added_jokers": [
+    "j_crazy"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 58,
+   "ante": 1,
+   "round": 2,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Two Pair": 2
+   }
+  },
+  {
+   "seq": 95,
+   "ante": 2,
+   "round": 4,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Flush": 2
+   }
+  },
+  {
+   "seq": 98,
+   "ante": 2,
+   "round": 4,
+   "added_jokers": [
+    "j_todo_list"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 123,
+   "ante": 2,
+   "round": 5,
+   "added_jokers": [
+    "j_hanging_chad"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 127,
+   "ante": 2,
+   "round": 5,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Straight": 2
+   }
+  },
+  {
+   "seq": 132,
+   "ante": 2,
+   "round": 5,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Flush": 3
+   }
+  },
+  {
+   "seq": 146,
+   "ante": 2,
+   "round": 6,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Two Pair": 1
+   }
+  },
+  {
+   "seq": 182,
+   "ante": 3,
+   "round": 7,
+   "added_jokers": [
+    "j_ride_the_bus"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 213,
+   "ante": 3,
+   "round": 8,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Straight": 3
+   }
+  },
+  {
+   "seq": 217,
+   "ante": 3,
+   "round": 8,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Straight": 4
+   }
+  },
+  {
+   "seq": 220,
+   "ante": 3,
+   "round": 8,
+   "added_jokers": [
+    "j_juggler"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 251,
+   "ante": 4,
+   "round": 9,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Pair": 2
+   }
+  },
+  {
+   "seq": 257,
+   "ante": 4,
+   "round": 9,
+   "added_jokers": [],
+   "removed_jokers": [
+    "j_ride_the_bus"
+   ],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 258,
+   "ante": 4,
+   "round": 9,
+   "added_jokers": [
+    "j_even_steven"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 283,
+   "ante": 4,
+   "round": 10,
+   "added_jokers": [],
+   "removed_jokers": [
+    "j_hanging_chad"
+   ],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 284,
+   "ante": 4,
+   "round": 10,
+   "added_jokers": [
+    "j_card_sharp"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 310,
+   "ante": 4,
+   "round": 11,
+   "added_jokers": [],
+   "removed_jokers": [
+    "j_even_steven"
+   ],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 311,
+   "ante": 4,
+   "round": 11,
+   "added_jokers": [
+    "j_banner"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 317,
+   "ante": 4,
+   "round": 11,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Straight": 5
+   }
+  },
+  {
+   "seq": 374,
+   "ante": 5,
+   "round": 13,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Flush": 4
+   }
+  }
+ ],
+ "tool_counts": {
+  "balatro_select_blind": 15,
+  "balatro_discard_hand": 27,
+  "balatro_play_hand": 33,
+  "balatro_cash_out": 14,
+  "balatro_open_booster": 22,
+  "balatro_pick_pack_card": 24,
+  "balatro_next_round": 14,
+  "balatro_redeem_voucher": 3,
+  "balatro_buy_card": 7,
+  "balatro_use_consumable": 2,
+  "balatro_skip_pack": 2,
+  "balatro_reroll_shop": 2,
+  "balatro_sell_card": 3,
+  "balatro_reorder_jokers": 2
+ },
+ "timeline": [
+  {
+   "seq": 6,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "selecting_hand",
+   "dollars": 4,
+   "score_total": null,
+   "hand_type": null
+  },
+  {
+   "seq": 8,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "selecting_hand",
+   "dollars": 4,
+   "score_total": null,
+   "hand_type": null
+  },
+  {
+   "seq": 10,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "selecting_hand",
+   "dollars": 4,
+   "score_total": 200,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 12,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "round_eval",
+   "dollars": 4,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 14,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "shop",
+   "dollars": 9,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 17,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "pack_opening",
+   "dollars": 5,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 19,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "shop",
+   "dollars": 5,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 22,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "pack_opening",
+   "dollars": 1,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 30,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "shop",
+   "dollars": 1,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 34,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "blind_select",
+   "dollars": 1,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 36,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 1,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 39,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 1,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 41,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 1,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 45,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 1,
+   "score_total": 116,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 47,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "round_eval",
+   "dollars": 1,
+   "score_total": 1690,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 49,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "shop",
+   "dollars": 8,
+   "score_total": 1690,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 52,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "pack_opening",
+   "dollars": 4,
+   "score_total": 1690,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 58,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "shop",
+   "dollars": 4,
+   "score_total": 1690,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 62,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "blind_select",
+   "dollars": 4,
+   "score_total": 1690,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 65,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 1,
+   "round": 3,
+   "phase": "selecting_hand",
+   "dollars": 4,
+   "score_total": 1690,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 67,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 3,
+   "phase": "selecting_hand",
+   "dollars": 4,
+   "score_total": 1690,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 69,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 3,
+   "phase": "round_eval",
+   "dollars": 4,
+   "score_total": 2106,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 71,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 2,
+   "round": 3,
+   "phase": "shop",
+   "dollars": 12,
+   "score_total": 2106,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 74,
+   "name": "balatro_redeem_voucher",
+   "ok": true,
+   "ante": 2,
+   "round": 3,
+   "phase": "shop",
+   "dollars": 2,
+   "score_total": 2106,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 79,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 2,
+   "round": 3,
+   "phase": "blind_select",
+   "dollars": 2,
+   "score_total": 2106,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 82,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "selecting_hand",
+   "dollars": 2,
+   "score_total": 2106,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 86,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "selecting_hand",
+   "dollars": 2,
+   "score_total": 2106,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 88,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "round_eval",
+   "dollars": 5,
+   "score_total": 1820,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 90,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "shop",
+   "dollars": 13,
+   "score_total": 1820,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 93,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "pack_opening",
+   "dollars": 9,
+   "score_total": 1820,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 95,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "shop",
+   "dollars": 9,
+   "score_total": 1820,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 98,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "shop",
+   "dollars": 5,
+   "score_total": 1820,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 101,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "blind_select",
+   "dollars": 5,
+   "score_total": 1820,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 103,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "selecting_hand",
+   "dollars": 5,
+   "score_total": 1820,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 106,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "selecting_hand",
+   "dollars": 9,
+   "score_total": 336,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 108,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "selecting_hand",
+   "dollars": 13,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 110,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "selecting_hand",
+   "dollars": 17,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 114,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "selecting_hand",
+   "dollars": 17,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 116,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "selecting_hand",
+   "dollars": 17,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 118,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "round_eval",
+   "dollars": 24,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 120,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "shop",
+   "dollars": 33,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 123,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "shop",
+   "dollars": 29,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 125,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "pack_opening",
+   "dollars": 25,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 127,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "shop",
+   "dollars": 25,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 130,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "pack_opening",
+   "dollars": 21,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 132,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "shop",
+   "dollars": 21,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 135,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "blind_select",
+   "dollars": 21,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 138,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 2,
+   "round": 6,
+   "phase": "selecting_hand",
+   "dollars": 21,
+   "score_total": 360,
+   "hand_type": "Pair"
+  },
+  {
+   "seq": 146,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 6,
+   "phase": "selecting_hand",
+   "dollars": 21,
+   "score_total": 816,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 148,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 6,
+   "phase": "round_eval",
+   "dollars": 21,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 150,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 3,
+   "round": 6,
+   "phase": "shop",
+   "dollars": 33,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 153,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 3,
+   "round": 6,
+   "phase": "pack_opening",
+   "dollars": 29,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 157,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 3,
+   "round": 6,
+   "phase": "shop",
+   "dollars": 29,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 163,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 3,
+   "round": 6,
+   "phase": "shop",
+   "dollars": 26,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 167,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 3,
+   "round": 6,
+   "phase": "blind_select",
+   "dollars": 26,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 169,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "selecting_hand",
+   "dollars": 26,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 173,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "selecting_hand",
+   "dollars": 26,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 175,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "round_eval",
+   "dollars": 26,
+   "score_total": 3596,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 177,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "shop",
+   "dollars": 38,
+   "score_total": 3596,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 180,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "pack_opening",
+   "dollars": 30,
+   "score_total": 3596,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 182,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "pack_opening",
+   "dollars": 30,
+   "score_total": 3596,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 185,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "shop",
+   "dollars": 30,
+   "score_total": 3596,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 188,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "blind_select",
+   "dollars": 30,
+   "score_total": 3596,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 190,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "selecting_hand",
+   "dollars": 30,
+   "score_total": 3596,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 194,
+   "name": "balatro_use_consumable",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "selecting_hand",
+   "dollars": 30,
+   "score_total": 3596,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 196,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "selecting_hand",
+   "dollars": 30,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 200,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "selecting_hand",
+   "dollars": 30,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 204,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "selecting_hand",
+   "dollars": 30,
+   "score_total": 840,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 206,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "round_eval",
+   "dollars": 30,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 208,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "shop",
+   "dollars": 42,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 211,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "pack_opening",
+   "dollars": 36,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 213,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "shop",
+   "dollars": 36,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 215,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "pack_opening",
+   "dollars": 32,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 217,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "shop",
+   "dollars": 32,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 220,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "shop",
+   "dollars": 28,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 222,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "blind_select",
+   "dollars": 28,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 226,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 3,
+   "round": 9,
+   "phase": "selecting_hand",
+   "dollars": 28,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 228,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 9,
+   "phase": "selecting_hand",
+   "dollars": 28,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 230,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 9,
+   "phase": "selecting_hand",
+   "dollars": 28,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 236,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 9,
+   "phase": "selecting_hand",
+   "dollars": 28,
+   "score_total": 3683,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 238,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 9,
+   "phase": "selecting_hand",
+   "dollars": 28,
+   "score_total": 3150,
+   "hand_type": "Full House"
+  },
+  {
+   "seq": 240,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "round_eval",
+   "dollars": 31,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 242,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "shop",
+   "dollars": 44,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 246,
+   "name": "balatro_redeem_voucher",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "shop",
+   "dollars": 34,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 249,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "pack_opening",
+   "dollars": 30,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 251,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "shop",
+   "dollars": 30,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 252,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "pack_opening",
+   "dollars": 26,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 254,
+   "name": "balatro_skip_pack",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "shop",
+   "dollars": 26,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 255,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "shop",
+   "dollars": 21,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 257,
+   "name": "balatro_sell_card",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "shop",
+   "dollars": 24,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 258,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "shop",
+   "dollars": 20,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 261,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "blind_select",
+   "dollars": 20,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 263,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "selecting_hand",
+   "dollars": 20,
+   "score_total": 975,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 267,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "selecting_hand",
+   "dollars": 20,
+   "score_total": 1728,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 273,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "selecting_hand",
+   "dollars": 20,
+   "score_total": 1728,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 276,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "round_eval",
+   "dollars": 20,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 278,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "shop",
+   "dollars": 31,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 281,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "pack_opening",
+   "dollars": 27,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 283,
+   "name": "balatro_sell_card",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "pack_opening",
+   "dollars": 29,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 284,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "shop",
+   "dollars": 29,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 286,
+   "name": "balatro_reorder_jokers",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "shop",
+   "dollars": 29,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 288,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "pack_opening",
+   "dollars": 25,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 290,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "shop",
+   "dollars": 25,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 293,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "shop",
+   "dollars": 22,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 295,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "blind_select",
+   "dollars": 22,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 297,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "selecting_hand",
+   "dollars": 22,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 299,
+   "name": "balatro_use_consumable",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "selecting_hand",
+   "dollars": 22,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 303,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "selecting_hand",
+   "dollars": 22,
+   "score_total": 7527,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 305,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "round_eval",
+   "dollars": 22,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 307,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "shop",
+   "dollars": 35,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 310,
+   "name": "balatro_sell_card",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "shop",
+   "dollars": 37,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 311,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "shop",
+   "dollars": 32,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 314,
+   "name": "balatro_reorder_jokers",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "shop",
+   "dollars": 32,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 315,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "pack_opening",
+   "dollars": 28,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 317,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "shop",
+   "dollars": 28,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 318,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "pack_opening",
+   "dollars": 20,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 320,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "pack_opening",
+   "dollars": 32,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 322,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "shop",
+   "dollars": 32,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 325,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "blind_select",
+   "dollars": 32,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 328,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 4,
+   "round": 12,
+   "phase": "selecting_hand",
+   "dollars": 32,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 332,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 12,
+   "phase": "selecting_hand",
+   "dollars": 32,
+   "score_total": 11390,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 334,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 12,
+   "phase": "selecting_hand",
+   "dollars": 32,
+   "score_total": 5550,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 340,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 12,
+   "phase": "selecting_hand",
+   "dollars": 32,
+   "score_total": 5550,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 342,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 12,
+   "phase": "selecting_hand",
+   "dollars": 36,
+   "score_total": 3780,
+   "hand_type": "Straight Flush"
+  },
+  {
+   "seq": 344,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "round_eval",
+   "dollars": 36,
+   "score_total": 1260,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 346,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "shop",
+   "dollars": 49,
+   "score_total": 1260,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 349,
+   "name": "balatro_redeem_voucher",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "shop",
+   "dollars": 39,
+   "score_total": 1260,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 351,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "pack_opening",
+   "dollars": 36,
+   "score_total": 1260,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 353,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "shop",
+   "dollars": 36,
+   "score_total": 1260,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 354,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "pack_opening",
+   "dollars": 33,
+   "score_total": 1260,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 356,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "shop",
+   "dollars": 33,
+   "score_total": 1260,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 359,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "blind_select",
+   "dollars": 33,
+   "score_total": 1260,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 361,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "selecting_hand",
+   "dollars": 33,
+   "score_total": 1260,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 365,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "selecting_hand",
+   "dollars": 33,
+   "score_total": 1260,
+   "hand_type": "Three of a Kind"
+  },
+  {
+   "seq": 367,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "round_eval",
+   "dollars": 33,
+   "score_total": 11058,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 369,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "shop",
+   "dollars": 46,
+   "score_total": 11058,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 372,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "pack_opening",
+   "dollars": 42,
+   "score_total": 11058,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 374,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "shop",
+   "dollars": 42,
+   "score_total": 11058,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 375,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "pack_opening",
+   "dollars": 36,
+   "score_total": 11058,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 377,
+   "name": "balatro_skip_pack",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "shop",
+   "dollars": 36,
+   "score_total": 11058,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 378,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "blind_select",
+   "dollars": 36,
+   "score_total": 11058,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 380,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "selecting_hand",
+   "dollars": 36,
+   "score_total": 11058,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 384,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "selecting_hand",
+   "dollars": 36,
+   "score_total": 11058,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 388,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "selecting_hand",
+   "dollars": 36,
+   "score_total": 11058,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 392,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "selecting_hand",
+   "dollars": 36,
+   "score_total": 1560,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 396,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "selecting_hand",
+   "dollars": 36,
+   "score_total": 4602,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 398,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "selecting_hand",
+   "dollars": 36,
+   "score_total": 4602,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 400,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "selecting_hand",
+   "dollars": 36,
+   "score_total": 4602,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 402,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "selecting_hand",
+   "dollars": 40,
+   "score_total": 9246,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 404,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "round_eval",
+   "dollars": 40,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 406,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "shop",
+   "dollars": 51,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 409,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "pack_opening",
+   "dollars": 45,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 411,
+   "name": "balatro_pick_pack_card",
+   "ok": false,
+   "ante": 5,
+   "round": 14,
+   "phase": "pack_opening",
+   "dollars": 45,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 414,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "pack_opening",
+   "dollars": 45,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 416,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "shop",
+   "dollars": 53,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 419,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "pack_opening",
+   "dollars": 49,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 421,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "shop",
+   "dollars": 49,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 422,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "shop",
+   "dollars": 44,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 424,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "blind_select",
+   "dollars": 44,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 426,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 44,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 430,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 44,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 432,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 44,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 434,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 44,
+   "score_total": 2825,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 436,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 44,
+   "score_total": 3220,
+   "hand_type": "Flush"
+  },
+  {
+   "seq": 438,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 44,
+   "score_total": 1376,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 440,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 44,
+   "score_total": 1376,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 442,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 44,
+   "score_total": 1944,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 444,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 64,
+   "score_total": 7980,
+   "hand_type": "Straight"
+  },
+  {
+   "seq": 446,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 64,
+   "score_total": 1584,
+   "hand_type": "Two Pair"
+  },
+  {
+   "seq": 449,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 15,
+   "phase": "game_over",
+   "dollars": 64,
+   "score_total": 686,
+   "hand_type": "Full House"
+  }
+ ]
+}
