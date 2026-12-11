@@ -9,14 +9,29 @@ from __future__ import annotations
 import collections
 import json
 import math
+from pathlib import Path
+
 
 def clamp(v, lo=0.0, hi=1.0):
     return max(lo, min(hi, v))
 
 
+def _read_jsonl(path: Path) -> list[dict]:
+    with path.open(encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
+
+
 def run_metrics(d):
-    r = json.load(open(d + "/server-result.json"))
-    ev = [json.loads(l) for l in open(d + "/events.jsonl")]
+    directory = Path(d)
+    result_path = directory / "server-result.json"
+    if not result_path.is_file():
+        result_path = directory / "result.json"
+    with result_path.open(encoding="utf-8") as handle:
+        r = json.load(handle)
+    events_path = directory / "events.enriched.jsonl"
+    if not events_path.is_file():
+        events_path = directory / "events.jsonl"
+    ev = _read_jsonl(events_path)
     ok = [e for e in ev if e["ok"] and e["kind"] == "tool"]
     n = lambda name: sum(1 for e in ok if e["name"] == name)
     plays = [e for e in ok if e["name"] == "balatro_play_hand"]
@@ -26,20 +41,22 @@ def run_metrics(d):
     rounds = max(r["rounds_played"], 1)
     calls = max(r["tool_calls"], 1)
     usage = {}
-    text = open(d + "/compose.log", errors="replace").read()
-    dec = json.JSONDecoder()
-    i = 0
-    while True:
-        i = text.find('"usage":', i)
-        if i < 0:
-            break
-        try:
-            obj, _ = dec.raw_decode(text, i + len('"usage":'))
-            if isinstance(obj, dict) and "lastCall" in obj:
-                usage = obj
-        except Exception:
-            pass
-        i += 8
+    compose_path = directory / "compose.log"
+    if compose_path.is_file():
+        text = compose_path.read_text(errors="replace")
+        dec = json.JSONDecoder()
+        i = 0
+        while True:
+            i = text.find('"usage":', i)
+            if i < 0:
+                break
+            try:
+                obj, _ = dec.raw_decode(text, i + len('"usage":'))
+                if isinstance(obj, dict) and "lastCall" in obj:
+                    usage = obj
+            except Exception:
+                pass
+            i += 8
     tokens_out = usage.get("completionTokens", 0)
     plays_n, disc_n = n("balatro_play_hand"), n("balatro_discard_hand")
     sel_n, skip_n = n("balatro_select_blind"), n("balatro_skip_blind")

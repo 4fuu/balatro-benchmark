@@ -1,0 +1,1058 @@
+"""Publish recorded runs as the public ``results/v1`` bundle.
+
+The bundle is a sanitized projection of local runs: leaderboard, full model
+records, and compact per-run records. Raw client events, agent notes, compose
+logs, workspace files, and session databases never cross into it. Token usage
+is reported next to the score, never folded into it.
+
+Batches can be merged so later runs append or update individual models without
+discarding the rest of a published bundle.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import json
+import re
+import shutil
+import sqlite3
+import subprocess
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Sequence
+
+from .scoring import (
+    STANDARD,
+    STANDARD_NAME,
+    axis_definitions,
+    evaluate_run,
+    group_definitions,
+    read_result,
+    score_model,
+)
+
+RESULTS_SCHEMA = "balatro-bench/results/v1"
+LEADERBOARD_SCHEMA = "balatro-bench/leaderboard/v1"
+MODEL_SCHEMA = "balatro-bench/model/v1"
+RUN_SCHEMA = "balatro-bench/run/v1"
+
+MAX_RUN_BYTES = 512 * 1024
+
+FORBIDDEN_KEYS = frozenset({"raw_events", "notes", "compose_log"})
+FORBIDDEN_STRINGS = (
+    "magpie-gateway",
+    "sk-",
+    "API_KEY",
+    "agent-sessions.sqlite",
+)
+
+MODEL_CATALOG: dict[str, dict[str, str]] = {
+    "deepseek-flash": {
+        "name": "DeepSeek V4.1 Flash",
+        "provider": "deepseek",
+        "model_id": "group/deepseek-flash",
+    },
+    "minimax-pro": {
+        "name": "MiniMax-M4",
+        "provider": "minimax",
+        "model_id": "group/minimax-pro",
+    },
+    "qwen4-max": {
+        "name": "Qwen4 Max",
+        "provider": "qwen",
+        "model_id": "qwen-token-plan/qwen4-max",
+    },
+    "step-5": {
+        "name": "Step 5",
+        "provider": "stepfun",
+        "model_id": "stepfun-cn/step-5",
+    },
+    "hy-flash": {
+        "name": "Hy4 Flash (Tencent Cloud)",
+        "provider": "tencent",
+        "model_id": "group/hy-flash",
+    },
+}
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@dataclass(frozen=True)
+class RunRef:
+    """One recorded run selected for publication."""
+
+    run_id: str
+    run_dir: Path
+    label: str
+    seed: str
+
+
+def slug(value: str, limit: int = 60) -> str:
+    slugged = re.sub(r"[^A-Za-z0-9._-]+", "-", value).strip("-._")
+    return (slugged or "model")[:limit]
+
+
+def model_key(label: str) -> str:
+    return slug(label)
+
+
+def infer_label(run_id: str, seed: str | None = None) -> str:
+    """Infer a model label from a run directory name.
+
+    Names look like ``<stamp>Z-<label>-<seed>`` for container runs and
+    ``<stamp>Z-<client>-<seed>-<hex>`` for local runs. The seed is
+    removed exactly when known; otherwise the last token is treated as the
+    seed.
+    """
+    rest = re.sub(r"^\d{8}-\d{6}Z-", "", run_id)
+    rest = re.sub(r"-[0-9a-f]{6}$", "", rest)
+    if seed:
+        suffix = "-" + slug(seed)
+        if rest.lower().endswith(suffix.lower()):
+            rest = rest[: -len(suffix)]
+    elif "-" in rest:
+        head, tail = rest.rsplit("-", 1)
+        if tail:
+            rest = head
+    return rest or run_id
+
+
+def _manifest_label_overrides(runs_dir: Path) -> dict[str, str]:
+    path = runs_dir / "manifest.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    runs = data.get("runs")
+    overrides: dict[str, str] = {}
+    if isinstance(runs, dict):
+        for run_id, value in runs.items():
+            if isinstance(value, dict):
+                label = value.get("label") or value.get("model")
+            else:
+                label = value
+            if label:
+                overrides[str(run_id)] = str(label)
+    elif isinstance(runs, list):
+        for value in runs:
+            if isinstance(value, dict) and (value.get("run_id") or value.get("id")):
+                label = value.get("label") or value.get("model")
+                if label:
+                    overrides[str(value.get("run_id") or value.get("id"))] = str(label)
+    return overrides
+
+
+def _result_or_none(run_dir: Path) -> dict[str, Any] | None:
+    try:
+        return read_result(run_dir)
+    except (FileNotFoundError, OSError, ValueError):
+        return None
+
+
+def _items(value: Iterable[str] | str | None) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return list(value)
+
+
+def discover_runs(
+    runs_dir: Path,
+    *,
+    labels: Iterable[str] | str | None = None,
+    since: str | None = None,
+    pattern: str | None = None,
+    seeds: Iterable[str] | str | None = None,
+) -> list[RunRef]:
+    """Select recorded runs by label, run-id prefix, glob, and seed."""
+    runs_dir = Path(runs_dir)
+    if not runs_dir.is_dir():
+        raise NotADirectoryError(f"runs directory does not exist: {runs_dir}")
+    wanted_labels = {label for label in _items(labels) if label}
+    wanted_seeds = {seed for seed in _items(seeds) if seed}
+    overrides = _manifest_label_overrides(runs_dir)
+
+    selected: list[RunRef] = []
+    for directory in sorted(runs_dir.iterdir()):
+        if not directory.is_dir():
+            continue
+        result = _result_or_none(directory)
+        if result is None:
+            continue
+        run_id = directory.name
+        if since and run_id < since:
+            continue
+        if pattern and not fnmatch.fnmatch(run_id, pattern):
+            continue
+        seed = str(result.get("seed") or "")
+        if wanted_seeds and seed not in wanted_seeds:
+            continue
+        label = overrides.get(run_id) or infer_label(run_id, seed)
+        if wanted_labels and label not in wanted_labels:
+            continue
+        selected.append(RunRef(run_id=run_id, run_dir=directory, label=label, seed=seed))
+    return selected
+
+
+def resolve_model_meta(
+    label: str, overrides: Mapping[str, Mapping[str, str]] | None = None
+) -> dict[str, str]:
+    entry: dict[str, str] = dict(MODEL_CATALOG.get(label, {}))
+    if overrides and label in overrides:
+        entry.update({key: str(value) for key, value in overrides[label].items()})
+    return {
+        "key": model_key(label),
+        "name": entry.get("name") or label,
+        "provider": entry.get("provider") or "",
+        "model_id": entry.get("model_id") or label,
+    }
+
+
+def load_model_meta(path: Path | None) -> dict[str, dict[str, str]]:
+    if path is None:
+        return {}
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"model metadata must be a JSON object: {path}")
+    out: dict[str, dict[str, str]] = {}
+    for label, entry in data.items():
+        if not isinstance(entry, dict):
+            raise ValueError(f"model metadata for {label!r} must be an object")
+        out[str(label)] = {
+            key: str(value) for key, value in entry.items()
+            if key in ("name", "provider", "model_id") and value is not None
+        }
+    return out
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not Path(path).is_file():
+        return []
+    with Path(path).open(encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
+
+
+def _events_for(run_dir: Path) -> list[dict[str, Any]]:
+    enriched = run_dir / "events.enriched.jsonl"
+    if enriched.is_file():
+        return _read_jsonl(enriched)
+    return _read_jsonl(run_dir / "events.jsonl")
+
+
+def _transcript(run_dir: Path) -> dict[str, Any]:
+    path = run_dir / "transcript.json"
+    if not path.is_file():
+        return {}
+    try:
+        return _read_json(path)
+    except (OSError, ValueError):
+        return {}
+
+
+def _int(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _usage_from_transcript(run_dir: Path) -> dict[str, int]:
+    usage = _transcript(run_dir).get("usage") or {}
+    if not isinstance(usage, dict):
+        usage = {}
+    input_tokens = _int(usage.get("input") or usage.get("input_tokens"))
+    output_tokens = _int(usage.get("output") or usage.get("output_tokens"))
+    cache_read = _int(usage.get("cacheRead") or usage.get("cache_read"))
+    total = _int(usage.get("totalTokens") or usage.get("total"))
+    if not total:
+        total = input_tokens + output_tokens
+    return {
+        "input": input_tokens,
+        "output": output_tokens,
+        "cache_read": cache_read,
+        "total": total,
+    }
+
+
+def _reasoning_from_json(value: Any) -> int:
+    total = 0
+    if isinstance(value, dict):
+        for key, item in value.items():
+            name = str(key).lower()
+            if isinstance(item, (int, float)) and name in {
+                "reasoning",
+                "reasoning_tokens",
+                "reasoningtokens",
+                "thinking_tokens",
+                "thinkingtokens",
+            }:
+                total += int(item)
+            elif isinstance(item, (dict, list)):
+                total += _reasoning_from_json(item)
+    elif isinstance(value, list):
+        for item in value:
+            total += _reasoning_from_json(item)
+    return total
+
+
+_REASONING_COLUMNS = (
+    "reasoning_tokens",
+    "reasoningTokens",
+    "reasoning",
+    "thinking_tokens",
+    "thinkingTokens",
+)
+
+
+def reasoning_tokens(run_dir: Path) -> int:
+    """Best-effort reasoning-token total from a run's agent session database.
+
+    The schema belongs to the client, not the benchmark, so a missing file, a
+    different schema, or an unreadable value all fall back to zero. The
+    database is opened read-only and never copied into the public bundle.
+    """
+    path = Path(run_dir) / "agent-sessions.sqlite"
+    if not path.is_file():
+        return 0
+    try:
+        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return 0
+    try:
+        tables = [
+            str(row[0])
+            for row in connection.execute(
+                "select name from sqlite_master where type = 'table'"
+            )
+        ]
+        numeric_total = 0
+        numeric_found = False
+        for table in tables:
+            info = [
+                (str(row[1]), str(row[2] or ""))
+                for row in connection.execute(f'pragma table_info("{table}")')
+            ]
+            lowered = {column.lower(): (column, kind) for column, kind in info}
+            for candidate in _REASONING_COLUMNS:
+                match = lowered.get(candidate.lower())
+                if match is None:
+                    continue
+                column, kind = match
+                if kind and not any(
+                    marker in kind.upper() for marker in ("INT", "REAL", "NUM", "DEC")
+                ):
+                    continue
+                try:
+                    value = connection.execute(
+                        f'select coalesce(sum("{column}"), 0) from "{table}"'
+                    ).fetchone()[0]
+                    numeric_total += _int(value)
+                    numeric_found = True
+                except sqlite3.Error:
+                    continue
+                break
+        if numeric_found:
+            return numeric_total
+        json_total = 0
+        for table in tables:
+            columns = [
+                str(row[1])
+                for row in connection.execute(f'pragma table_info("{table}")')
+            ]
+            for column in columns:
+                if not any(
+                    marker in column.lower()
+                    for marker in (
+                        "usage",
+                        "meta",
+                        "extra",
+                        "payload",
+                        "message",
+                        "data",
+                        "reasoning",
+                        "thinking",
+                    )
+                ):
+                    continue
+                try:
+                    rows = connection.execute(
+                        f'select "{column}" from "{table}" '
+                        f'where "{column}" is not null limit 5000'
+                    )
+                    for row in rows:
+                        text = row[0]
+                        if not isinstance(text, str) or "reasoning" not in text.lower():
+                            continue
+                        try:
+                            json_total += _reasoning_from_json(json.loads(text))
+                        except ValueError:
+                            continue
+                except sqlite3.Error:
+                    continue
+        return json_total
+    except sqlite3.Error:
+        return 0
+    finally:
+        connection.close()
+    return 0
+
+
+def extract_usage(run_dir: Path) -> dict[str, int]:
+    usage = _usage_from_transcript(run_dir)
+    usage["reasoning"] = reasoning_tokens(run_dir)
+    return usage
+
+
+def _wall_time(run_dir: Path, events: Sequence[Mapping[str, Any]]) -> float:
+    path = run_dir / "result.json"
+    if path.is_file():
+        try:
+            value = _read_json(path).get("wall_time_seconds")
+            if isinstance(value, (int, float)):
+                return round(float(value), 3)
+        except (OSError, ValueError):
+            pass
+    stamps: list[datetime] = []
+    for event in events:
+        stamp = event.get("ts")
+        if not isinstance(stamp, str):
+            continue
+        try:
+            stamps.append(datetime.fromisoformat(stamp.replace("Z", "+00:00")))
+        except ValueError:
+            continue
+    if len(stamps) >= 2:
+        return round((max(stamps) - min(stamps)).total_seconds(), 3)
+    return 0.0
+
+
+def _depth_from_result(result: Mapping[str, Any]) -> int:
+    if result.get("won"):
+        return 9
+    return max(0, _int(result.get("max_ante")))
+
+
+def _final_board(
+    events: Sequence[Mapping[str, Any]], result: Mapping[str, Any]
+) -> dict[str, Any]:
+    last_replay: dict[str, Any] | None = None
+    for event in events:
+        replay = event.get("replay")
+        if isinstance(replay, dict):
+            last_replay = replay
+    if last_replay is None:
+        return {"jokers": [], "hand_levels": {}, "vouchers": [], "dollars": _int(result.get("dollars"))}
+    jokers = [
+        str(joker.get("name") or joker.get("key"))
+        for joker in last_replay.get("jokers") or []
+        if isinstance(joker, dict) and (joker.get("name") or joker.get("key"))
+    ]
+    vouchers = [
+        str(voucher.get("name") or voucher.get("key"))
+        for voucher in last_replay.get("vouchers") or []
+        if isinstance(voucher, dict) and (voucher.get("name") or voucher.get("key"))
+    ]
+    levels = {
+        str(hand): _int(level)
+        for hand, level in (last_replay.get("hand_levels") or {}).items()
+    }
+    return {
+        "jokers": jokers,
+        "hand_levels": levels,
+        "vouchers": vouchers,
+        "dollars": _int(last_replay.get("dollars", result.get("dollars"))),
+    }
+
+
+def _build_changes(events: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    changes: list[dict[str, Any]] = []
+    previous_jokers: dict[str, str] = {}
+    previous_vouchers: set[str] = set()
+    previous_levels: dict[str, int] = {}
+    for event in events:
+        replay = event.get("replay")
+        if not isinstance(replay, dict):
+            continue
+        jokers = {
+            str(joker.get("key") or joker.get("name")): str(joker.get("name") or joker.get("key"))
+            for joker in replay.get("jokers") or []
+            if isinstance(joker, dict) and (joker.get("key") or joker.get("name"))
+        }
+        vouchers = {
+            str(voucher.get("key") or voucher.get("name")): str(
+                voucher.get("name") or voucher.get("key")
+            )
+            for voucher in replay.get("vouchers") or []
+            if isinstance(voucher, dict) and (voucher.get("key") or voucher.get("name"))
+        }
+        levels = {
+            str(hand): _int(level)
+            for hand, level in (replay.get("hand_levels") or {}).items()
+        }
+        added_jokers = [
+            name for key, name in jokers.items() if key not in previous_jokers
+        ]
+        removed_jokers = [
+            name for key, name in previous_jokers.items() if key not in jokers
+        ]
+        added_vouchers = [
+            name for key, name in vouchers.items() if key not in previous_vouchers
+        ]
+        level_changes = {
+            hand: level
+            for hand, level in levels.items()
+            if previous_levels.get(hand) != level
+        }
+        if added_jokers or removed_jokers or added_vouchers or level_changes:
+            state = event.get("state") if isinstance(event.get("state"), dict) else {}
+            changes.append(
+                {
+                    "seq": _int(event.get("seq")),
+                    "ante": _int(state.get("ante")),
+                    "round": _int(state.get("round")),
+                    "added_jokers": added_jokers,
+                    "removed_jokers": removed_jokers,
+                    "added_vouchers": added_vouchers,
+                    "hand_levels": level_changes,
+                }
+            )
+        previous_jokers = jokers
+        previous_vouchers = set(vouchers)
+        previous_levels = levels
+    return changes
+
+
+def _timeline(events: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    timeline: list[dict[str, Any]] = []
+    for event in events:
+        if event.get("kind") != "tool":
+            continue
+        state = event.get("state") if isinstance(event.get("state"), dict) else {}
+        score = state.get("last_score")
+        if not isinstance(score, dict):
+            score = {}
+        timeline.append(
+            {
+                "seq": _int(event.get("seq")),
+                "name": str(event.get("name") or ""),
+                "ok": bool(event.get("ok")),
+                "ante": _int(state.get("ante")),
+                "round": _int(state.get("round")),
+                "phase": state.get("phase"),
+                "dollars": _int(state.get("dollars")),
+                "score_total": score.get("total"),
+                "hand_type": score.get("hand_type"),
+            }
+        )
+    return timeline
+
+
+def _tool_counts(events: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for event in events:
+        if event.get("kind") != "tool":
+            continue
+        name = str(event.get("name") or "")
+        counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+def build_run_record(
+    ref: RunRef,
+    key: str,
+    evaluated: Mapping[str, Any] | None,
+    scored_run: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    result = read_result(ref.run_dir)
+    events = _events_for(ref.run_dir)
+    depth = (
+        int(scored_run["depth"])
+        if scored_run is not None
+        else _depth_from_result(result)
+    )
+    record = {
+        "schema_version": RUN_SCHEMA,
+        "standard": STANDARD,
+        "run_id": ref.run_id,
+        "model_key": key,
+        "seed": str(result.get("seed") or ref.seed),
+        "scored": evaluated is not None,
+        "replay_verified": evaluated is not None,
+        "outcome": {
+            "won": bool(result.get("won")),
+            "ending": result.get("ended") or result.get("phase"),
+            "max_ante": _int(result.get("max_ante")),
+            "depth": depth,
+            "rounds_played": _int(result.get("rounds_played")),
+            "best_hand": _int(result.get("best_hand")),
+            "best_hand_type": result.get("best_hand_name"),
+            "dollars": _int(result.get("dollars")),
+            "tool_calls": _int(result.get("tool_calls")),
+            "invalid_tool_calls": _int(result.get("invalid_tool_calls")),
+            "wall_time_seconds": _wall_time(ref.run_dir, events),
+        },
+        "usage": extract_usage(ref.run_dir),
+        "score": float(scored_run["score"]) if scored_run is not None else None,
+        "axes": (
+            {axis: round(float(value), 4) for axis, value in scored_run["axes"].items()}
+            if scored_run is not None
+            else None
+        ),
+        "final_board": _final_board(events, result),
+        "build_changes": _build_changes(events),
+        "tool_counts": _tool_counts(events),
+        "timeline": _timeline(events),
+    }
+    return record
+
+
+def _serialize(record: Mapping[str, Any]) -> str:
+    return json.dumps(record, ensure_ascii=False, indent=1) + "\n"
+
+
+def _fit_run_record(record: dict[str, Any]) -> str:
+    text = _serialize(record)
+    while len(text.encode("utf-8")) > MAX_RUN_BYTES and record["timeline"]:
+        if len(record["timeline"]) <= 50:
+            record["timeline"] = []
+        else:
+            keep = max(50, len(record["timeline"]) // 2)
+            record["timeline"] = record["timeline"][-keep:]
+        text = _serialize(record)
+    while len(text.encode("utf-8")) > MAX_RUN_BYTES and record["build_changes"]:
+        record["build_changes"] = record["build_changes"][len(record["build_changes"]) // 2:]
+        text = _serialize(record)
+    if len(text.encode("utf-8")) > MAX_RUN_BYTES:
+        raise ValueError(f"run record for {record['run_id']} exceeds {MAX_RUN_BYTES} bytes")
+    return text
+
+
+def _privacy_violations(value: Any, path: str = "$") -> list[str]:
+    violations: list[str] = []
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if str(key) in FORBIDDEN_KEYS:
+                violations.append(f"{path}.{key}: forbidden key")
+            for needle in FORBIDDEN_STRINGS:
+                if needle in str(key):
+                    violations.append(f"{path}.{key}: forbidden string in key")
+            violations.extend(_privacy_violations(item, f"{path}.{key}"))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            violations.extend(_privacy_violations(item, f"{path}[{index}]"))
+    elif isinstance(value, str):
+        for needle in FORBIDDEN_STRINGS:
+            if needle in value:
+                violations.append(f"{path}: forbidden string {needle!r}")
+    return violations
+
+
+def assert_public(record: Mapping[str, Any], where: str) -> None:
+    violations = _privacy_violations(record)
+    if violations:
+        raise ValueError(f"refusing to publish {where}: {violations[0]}")
+
+
+def _write_json(path: Path, data: Mapping[str, Any], where: str) -> None:
+    assert_public(data, where)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def _build_model(
+    refs: Sequence[RunRef],
+    meta: Mapping[str, str],
+    batch_id: str,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    evaluated: list[tuple[RunRef, dict[str, Any]]] = []
+    skipped: list[RunRef] = []
+    for ref in refs:
+        evaluated_run = evaluate_run(ref.run_dir)
+        if evaluated_run is None:
+            skipped.append(ref)
+        else:
+            evaluated.append((ref, evaluated_run))
+
+    if not evaluated:
+        names = ", ".join(ref.run_id for ref in skipped[:3])
+        raise ValueError(
+            f"model {meta['key']!r} has no replay-verified runs ({names}); "
+            "enrich them with balatro_bench.replay before publishing"
+        )
+
+    aggregate = score_model([run for _, run in evaluated])
+    run_records: list[dict[str, Any]] = []
+    summaries: list[dict[str, Any]] = []
+    usage = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "total": 0}
+    wall_time = 0.0
+
+    for (ref, _), scored_run in zip(evaluated, aggregate["runs"]):
+        record = build_run_record(ref, meta["key"], True, scored_run)
+        run_records.append(record)
+        summaries.append(
+            {
+                "run_id": ref.run_id,
+                "seed": record["seed"],
+                "score": record["score"],
+                "depth": record["outcome"]["depth"],
+                "won": record["outcome"]["won"],
+                "scored": True,
+                "replay_verified": True,
+            }
+        )
+    for ref in skipped:
+        record = build_run_record(ref, meta["key"], None, None)
+        run_records.append(record)
+        summaries.append(
+            {
+                "run_id": ref.run_id,
+                "seed": record["seed"],
+                "score": None,
+                "depth": record["outcome"]["depth"],
+                "won": record["outcome"]["won"],
+                "scored": False,
+                "replay_verified": False,
+            }
+        )
+
+    for record in run_records:
+        for key, value in record["usage"].items():
+            usage[key] = usage.get(key, 0) + int(value)
+        wall_time += float(record["outcome"]["wall_time_seconds"])
+
+    summaries.sort(key=lambda item: item["run_id"])
+    scored_values = [run for _, run in evaluated]
+    wins = sum(1 for run in scored_values if run["won"])
+    best_run = max(scored_values, key=lambda run: run["best_hand"])
+    tool_calls = sum(run["tool_calls"] for run in scored_values)
+    invalid_calls = sum(run["invalid_tool_calls"] for run in scored_values)
+    model = {
+        "schema_version": MODEL_SCHEMA,
+        "standard": STANDARD,
+        "key": meta["key"],
+        "name": meta["name"],
+        "provider": meta["provider"],
+        "model_id": meta["model_id"],
+        "score": aggregate["score"],
+        "group_scores": aggregate["group_scores"],
+        "axes_mean": {
+            axis: round(value, 4) for axis, value in aggregate["axes_mean"].items()
+        },
+        "radar": {key: round(value, 4) for key, value in aggregate["radar"].items()},
+        "runs_total": len(refs),
+        "runs_scored": len(evaluated),
+        "wins": wins,
+        "win_rate": round(wins / len(evaluated), 4),
+        "mean_ante": round(
+            sum(run["max_ante"] for run in scored_values) / len(scored_values), 3
+        ),
+        "max_ante": max(run["max_ante"] for run in scored_values),
+        "worst_depth": min(run["depth"] for run in scored_values),
+        "best_hand": best_run["best_hand"],
+        "best_hand_type": best_run["best_hand_type"],
+        "invalid_rate": round(invalid_calls / tool_calls, 4) if tool_calls else 0.0,
+        "usage": usage,
+        "wall_time_seconds": round(wall_time, 3),
+        "skipped": sorted(ref.run_id for ref in skipped),
+        "runs": summaries,
+        "batch_ids": [batch_id],
+    }
+    return model, run_records
+
+
+def _leaderboard_entry(model: Mapping[str, Any]) -> dict[str, Any]:
+    fields = (
+        "key",
+        "name",
+        "provider",
+        "model_id",
+        "score",
+        "group_scores",
+        "runs_total",
+        "runs_scored",
+        "wins",
+        "win_rate",
+        "mean_ante",
+        "max_ante",
+        "worst_depth",
+        "best_hand",
+        "best_hand_type",
+        "invalid_rate",
+        "usage",
+        "wall_time_seconds",
+    )
+    return {field: model[field] for field in fields}
+
+
+def _load_bundle(out_dir: Path) -> tuple[dict[str, Any] | None, dict[str, dict[str, Any]], list[dict[str, Any]]]:
+    manifest: dict[str, Any] | None = None
+    manifest_path = out_dir / "manifest.json"
+    if manifest_path.is_file():
+        manifest = _read_json(manifest_path)
+    models: dict[str, dict[str, Any]] = {}
+    models_dir = out_dir / "models"
+    if models_dir.is_dir():
+        for path in sorted(models_dir.glob("*.json")):
+            data = _read_json(path)
+            key = str(data.get("key") or path.stem)
+            models[key] = data
+    batches = manifest.get("batches") if isinstance(manifest, dict) else None
+    return manifest, models, list(batches or [])
+
+
+def _git_commit() -> str:
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    return completed.stdout.strip()
+
+
+def _common_value(refs: Sequence[RunRef], field: str) -> Any:
+    values = sorted({str(read_result(ref.run_dir).get(field) or "") for ref in refs})
+    if len(values) > 1:
+        raise ValueError(f"selected runs mix {field} values: {values}")
+    return values[0] if values else ""
+
+
+def _clients(refs: Sequence[RunRef]) -> list[str]:
+    clients: set[str] = set()
+    for ref in refs:
+        transcript = _transcript(ref.run_dir)
+        client = transcript.get("client") or read_result(ref.run_dir).get("client")
+        if client:
+            clients.add(str(client))
+    return sorted(clients)
+
+
+def publish_results(
+    runs_dir: Path,
+    *,
+    labels: Iterable[str] | str | None = None,
+    since: str | None = None,
+    pattern: str | None = None,
+    seeds: Iterable[str] | str | None = None,
+    model_meta: Mapping[str, Mapping[str, str]] | None = None,
+    batch_id: str | None = None,
+    out: Path = Path("results/v1"),
+    merge: bool = False,
+    source_commit: str | None = None,
+    generated_at: datetime | None = None,
+) -> dict[str, Any]:
+    """Write a public results/v1 bundle from the selected local runs.
+
+    With ``merge``, models already in the bundle stay untouched unless the new
+    selection includes them. A selected model is rebuilt from the runs chosen
+    for this batch; that is how a later batch updates one model without
+    rewriting the rest of the leaderboard.
+    """
+    runs_dir = Path(runs_dir)
+    out = Path(out)
+    refs = discover_runs(
+        runs_dir, labels=labels, since=since, pattern=pattern, seeds=seeds
+    )
+    if not refs:
+        raise ValueError("no recorded runs matched the selection")
+
+    wanted = [label for label in _items(labels) if label]
+    present = {ref.label for ref in refs}
+    missing = [label for label in wanted if label not in present]
+    if missing:
+        raise ValueError(f"no runs found for labels: {', '.join(sorted(missing))}")
+
+    metas: dict[str, dict[str, str]] = {}
+    keys: set[str] = set()
+    for label in sorted(present):
+        meta = resolve_model_meta(label, model_meta)
+        if meta["key"] in keys:
+            raise ValueError(f"labels collide on model key {meta['key']!r}")
+        keys.add(meta["key"])
+        metas[label] = meta
+
+    grouped: dict[str, list[RunRef]] = {}
+    for ref in refs:
+        grouped.setdefault(ref.label, []).append(ref)
+
+    now = generated_at or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    stamp = now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    resolved_batch = batch_id or now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    commit = source_commit if source_commit is not None else _git_commit()
+
+    old_manifest, models, old_batches = (
+        _load_bundle(out) if merge else (None, {}, [])
+    )
+
+    deck = _common_value(refs, "deck")
+    stake_value = _common_value(refs, "stake")
+    try:
+        stake = int(stake_value) if stake_value else 1
+    except ValueError as exc:
+        raise ValueError(f"selected runs have an invalid stake: {stake_value!r}") from exc
+    clients = _clients(refs)
+
+    new_models: dict[str, dict[str, Any]] = {}
+    new_runs: dict[str, dict[str, Any]] = {}
+    new_keys: set[str] = set()
+    for label in sorted(grouped):
+        meta = metas[label]
+        model, run_records = _build_model(grouped[label], meta, resolved_batch)
+        new_models[meta["key"]] = model
+        new_keys.add(meta["key"])
+        for record in run_records:
+            if record["run_id"] in new_runs:
+                raise ValueError(f"duplicate run id across models: {record['run_id']}")
+            new_runs[record["run_id"]] = record
+
+    if old_manifest is not None:
+        old_deck = old_manifest.get("deck")
+        old_stake = old_manifest.get("stake")
+        if old_deck and deck and str(old_deck) != deck:
+            raise ValueError(
+                f"cannot merge runs on deck {deck!r} into a bundle on deck {old_deck!r}"
+            )
+        if old_stake is not None and stake != int(old_stake):
+            raise ValueError(
+                f"cannot merge runs on stake {stake} into a bundle on stake {old_stake}"
+            )
+        deck = deck or str(old_deck or "")
+        stake = int(old_stake) if old_stake is not None else stake
+
+    out.mkdir(parents=True, exist_ok=True)
+    models_dir = out / "models"
+    runs_dir_out = out / "runs"
+    if merge:
+        new_run_ids = set(new_runs)
+        for key, old_model in models.items():
+            if key in new_keys:
+                continue
+            overlap = {
+                str(run.get("run_id"))
+                for run in old_model.get("runs") or []
+                if isinstance(run, dict) and run.get("run_id") in new_run_ids
+            }
+            if overlap:
+                raise ValueError(
+                    f"run ids already published under model {key!r}: {sorted(overlap)[0]}"
+                )
+        models = {
+            key: value for key, value in models.items() if key not in new_keys
+        }
+        for path in sorted(runs_dir_out.glob("*.json")) if runs_dir_out.is_dir() else []:
+            try:
+                data = _read_json(path)
+            except (OSError, ValueError):
+                continue
+            if str(data.get("model_key")) in new_keys:
+                path.unlink()
+    else:
+        models = {}
+        for directory in (models_dir, runs_dir_out):
+            if directory.is_dir():
+                shutil.rmtree(directory)
+        old_batches = []
+    models.update(new_models)
+
+    for run_id, record in sorted(new_runs.items()):
+        text = _fit_run_record(record)
+        assert_public(record, f"run {run_id}")
+        path = runs_dir_out / f"{run_id}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    for key, model in sorted(new_models.items()):
+        _write_json(models_dir / f"{key}.json", model, f"model {key}")
+
+    referenced: set[str] = set()
+    for model in models.values():
+        for run in model.get("runs") or []:
+            if isinstance(run, dict) and run.get("run_id"):
+                referenced.add(str(run["run_id"]))
+    if runs_dir_out.is_dir():
+        for path in sorted(runs_dir_out.glob("*.json")):
+            if path.stem not in referenced:
+                path.unlink()
+    for run_id in referenced:
+        if not (runs_dir_out / f"{run_id}.json").is_file():
+            raise ValueError(f"model references a missing run record: {run_id}")
+
+    ordered_models = sorted(
+        models.values(), key=lambda item: (-float(item.get("score") or 0), str(item["key"]))
+    )
+    leaderboard = {
+        "schema_version": LEADERBOARD_SCHEMA,
+        "standard": STANDARD,
+        "generated_at": stamp,
+        "models": [_leaderboard_entry(model) for model in ordered_models],
+    }
+    batch = {
+        "id": resolved_batch,
+        "generated_at": stamp,
+        "source_commit": commit,
+        "models": sorted(new_keys),
+        "runs": sorted(new_runs),
+        "runs_total": len(new_runs),
+        "runs_scored": sum(1 for record in new_runs.values() if record["scored"]),
+    }
+    batches = [
+        old for old in old_batches
+        if isinstance(old, dict) and old.get("id") != resolved_batch
+    ]
+    batches.append(batch)
+
+    old_seeds = old_manifest.get("seeds") if isinstance(old_manifest, dict) else []
+    old_clients = old_manifest.get("clients") if isinstance(old_manifest, dict) else []
+    if not isinstance(old_seeds, list):
+        old_seeds = []
+    if not isinstance(old_clients, list):
+        old_clients = []
+    seeds = sorted(
+        {str(seed) for seed in old_seeds}
+        | {ref.seed for ref in refs if ref.seed}
+    )
+    all_clients = sorted({str(value) for value in old_clients} | set(clients))
+    client = all_clients[0] if len(all_clients) == 1 else ("mixed" if all_clients else "unknown")
+    manifest = {
+        "schema_version": RESULTS_SCHEMA,
+        "standard": STANDARD,
+        "standard_name": STANDARD_NAME,
+        "generated_at": stamp,
+        "source_commit": commit,
+        "seeds": seeds,
+        "deck": deck,
+        "stake": stake,
+        "client": client,
+        "clients": all_clients or [client],
+        "groups": group_definitions(),
+        "axes": axis_definitions(),
+        "batches": batches,
+    }
+    _write_json(out / "leaderboard.json", leaderboard, "leaderboard")
+    _write_json(out / "manifest.json", manifest, "manifest")
+
+    return {
+        "out": str(out),
+        "batch_id": resolved_batch,
+        "models": sorted(models),
+        "published_models": sorted(new_keys),
+        "runs_total": len(new_runs),
+        "runs_scored": sum(1 for record in new_runs.values() if record["scored"]),
+        "skipped": sorted(
+            run_id for run_id, record in new_runs.items() if not record["scored"]
+        ),
+        "merged": merge,
+        "generated_at": stamp,
+    }

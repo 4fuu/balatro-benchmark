@@ -204,6 +204,10 @@ def _snapshot(server: BenchServer) -> dict[str, Any]:
             {k: c.get(k) for k in ("id", "key", "name")} for c in v.get("consumables") or []
         ],
         "hand_levels": {t: h.get("level") for t, h in (v.get("hands") or {}).items()},
+        "vouchers": [
+            {k: voucher.get(k) for k in ("key", "name")}
+            for voucher in v.get("vouchers") or []
+        ],
         "shop": v.get("shop"),
         "tags": v.get("tags"),
         "last_score": v.get("last_score"),
