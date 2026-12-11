@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import json
-import statistics
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from jackdaw.engine import data as engine_data
 
 from balatro_bench.scoring import (
     GROUPS,
@@ -31,21 +31,21 @@ STRONG_JOKERS = [
 ]
 
 
-def test_the_v1_weights_cover_ten_axes_and_sum_to_one() -> None:
-    assert len(WEIGHTS) == 10
+def test_the_v1_weights_cover_nine_axes_and_sum_to_one() -> None:
+    assert len(WEIGHTS) == 9
     assert sum(WEIGHTS.values()) == pytest.approx(1.0)
     assert set(WEIGHTS) == {
         "depth",
         "win",
         "scaling",
         "level_growth",
-        "boss_clear",
-        "debuff_avoid",
+        "boss_adapt",
+        "build_iq",
         "economy",
-        "build_craft",
         "clear_eff",
-        "stability",
+        "validity",
     }
+    assert GROUP_WEIGHTS == {"outcome": 0.56, "strategy": 0.32, "execution": 0.12}
     assert set(GROUPS) == {"outcome", "strategy", "execution"}
     for group, axes in GROUPS.items():
         assert sum(WEIGHTS[axis] for axis in axes) == pytest.approx(GROUP_WEIGHTS[group])
@@ -55,6 +55,80 @@ def test_the_v1_weights_cover_ten_axes_and_sum_to_one() -> None:
     assert sum(entry["weight"] for entry in definitions.values()) == pytest.approx(1.0)
     assert set(group_definitions()) == set(GROUPS)
     assert len(RADAR_KEYS) == 6
+
+
+def test_axis_score_is_strictly_bounded() -> None:
+    assert axis_score({axis: 1.0 for axis in WEIGHTS}) == 100.0
+    assert axis_score({axis: 0.0 for axis in WEIGHTS}) == 0.0
+
+
+def test_curated_joker_mechanics_use_engine_keys_and_wiki_types() -> None:
+    mechanics = json.loads(
+        (ROOT / "data" / "joker_mechanics.json").read_text(encoding="utf-8")
+    )
+    centers = engine_data.load("centers")
+    engine_keys = {
+        entry["key"]
+        for entry in centers.values()
+        if isinstance(entry, dict) and entry.get("set") == "Joker"
+    }
+    assert set(mechanics) == engine_keys
+
+    photograph = mechanics["j_photograph"]
+    assert photograph["xmult"] is True
+    assert photograph["econ"] is False
+    assert photograph["on_card"] is True
+
+    gros_michel = mechanics["j_gros_michel"]
+    assert gros_michel["add_mult"] is True
+    assert gros_michel["econ"] is False
+
+    assert mechanics["j_abstract"]["add_mult"] is True
+    assert mechanics["j_gluttenous_joker"]["add_mult"] is True
+    assert mechanics["j_scholar"]["chips"] is True
+    assert mechanics["j_scholar"]["add_mult"] is True
+    assert mechanics["j_hanging_chad"]["retrigger"] is True
+
+    for key in (
+        "j_duo",
+        "j_trio",
+        "j_family",
+        "j_order",
+        "j_tribe",
+        "j_todo_list",
+        "j_baseball",
+        "j_ancient",
+        "j_idol",
+    ):
+        assert key in mechanics
+
+    for axis in ("j_baron", "j_shoot_the_moon", "j_raised_fist"):
+        assert mechanics[axis]["in_hand"] is True
+    for axis in ("j_bloodstone", "j_triboulet", "j_smiley", "j_walkie_talkie"):
+        assert mechanics[axis]["on_card"] is True
+
+    for key, entry in mechanics.items():
+        assert key.startswith("j_")
+        assert entry["econ"] is (entry["wiki_type"] == "Economy")
+
+
+def test_every_published_joker_key_resolves_in_the_mechanics_table() -> None:
+    mechanics = json.loads(
+        (ROOT / "data" / "joker_mechanics.json").read_text(encoding="utf-8")
+    )
+    keys: set[str] = set()
+    for path in (ROOT / "results" / "v1" / "runs").glob("*.json"):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        keys.update(str(key) for key in record.get("final_board", {}).get("jokers") or [])
+        for change in record.get("build_changes") or []:
+            keys.update(str(key) for key in change.get("added_jokers") or [])
+            keys.update(str(key) for key in change.get("removed_jokers") or [])
+        for event in record.get("timeline") or []:
+            for joker in event.get("jokers") or []:
+                if isinstance(joker, dict) and joker.get("k"):
+                    keys.add(str(joker["k"]))
+    assert keys
+    assert keys - set(mechanics) == set()
 
 
 def test_win_and_depth_dominate_the_score(tmp_path: Path) -> None:
@@ -126,7 +200,7 @@ def test_per_run_scores_and_the_model_composite_follow_the_formula(tmp_path: Pat
 
     model = score_model([win, loss])
     for raw, scored in zip((win, loss), model["runs"]):
-        assert scored["axes"]["stability"] == pytest.approx(raw["axes"]["stability"])
+        assert scored["axes"]["validity"] == pytest.approx(raw["axes"]["validity"])
         assert scored["score"] == axis_score(scored["axes"])
 
     mean_score = sum(run["score"] for run in model["runs"]) / len(model["runs"])
@@ -161,64 +235,191 @@ def test_level_growth_needs_at_least_two_cash_out_snapshots(tmp_path: Path) -> N
     assert flat["axes"]["level_growth"] == 0.0
 
 
-def test_boss_debuff_avoidance_uses_boss_round_plays(tmp_path: Path) -> None:
+def test_boss_adapt_gates_debuff_avoidance_on_exposure(tmp_path: Path) -> None:
     clean = evaluate_run(
         make_run(tmp_path / "runs", "20261210-000030Z-alpha-SEED30", debuffed=0)
     )
     punished = evaluate_run(
         make_run(tmp_path / "runs", "20261210-000031Z-alpha-SEED31", debuffed=2)
     )
+    won = evaluate_run(
+        make_run(
+            tmp_path / "runs",
+            "20261210-000032Z-alpha-SEED32",
+            won=True,
+            max_ante=3,
+            debuffed=0,
+        )
+    )
 
-    assert clean is not None and punished is not None
-    assert clean["axes"]["debuff_avoid"] == pytest.approx(1.0)
-    assert punished["axes"]["debuff_avoid"] == pytest.approx(0.6)
+    assert clean is not None and punished is not None and won is not None
+    assert clean["axes"]["boss_adapt"] == pytest.approx(2 / 3)
+    assert punished["axes"]["boss_adapt"] == pytest.approx(0.75 * (2 / 3) + 0.25 * 0.6)
+    assert won["axes"]["boss_adapt"] == pytest.approx(1.0)
 
 
-def test_economy_rewards_interest_and_targeted_rerolls(tmp_path: Path) -> None:
-    disciplined = evaluate_run(
+def test_economy_smooths_interest_and_skips_the_reroll_penalty(tmp_path: Path) -> None:
+    rich = evaluate_run(
         make_run(
             tmp_path / "runs",
             "20261210-000040Z-alpha-SEED40",
-            dollars={1: 10, 2: 10, 3: 30},
-            rerolls=True,
+            dollars={1: 30, 2: 30, 3: 30},
         )
     )
-    loose = evaluate_run(
+    poor = evaluate_run(
         make_run(
             tmp_path / "runs",
             "20261210-000041Z-alpha-SEED41",
             dollars={1: 5, 2: 5, 3: 5},
         )
     )
+    targeted = evaluate_run(
+        make_run(
+            tmp_path / "runs",
+            "20261210-000042Z-alpha-SEED42",
+            dollars={1: 30, 2: 30, 3: 30},
+            rerolls=True,
+        )
+    )
 
-    assert disciplined is not None and loose is not None
-    assert disciplined["axes"]["economy"] == pytest.approx(1.0)
-    assert loose["axes"]["economy"] == pytest.approx(0.0)
+    assert rich is not None and poor is not None and targeted is not None
+    assert rich["axes"]["economy"] == pytest.approx(1.0)
+    assert poor["axes"]["economy"] == pytest.approx(0.2)
+    assert targeted["axes"]["economy"] == pytest.approx(1.0)
 
 
-def test_build_craft_rewards_growth_and_class_diversity(tmp_path: Path) -> None:
-    strong = evaluate_run(
+def test_build_iq_rewards_independent_add_mult_before_xmult(tmp_path: Path) -> None:
+    add = {"key": "j_gros_michel", "name": "Gros Michel"}
+    xmult = {"key": "j_duo", "name": "The Duo"}
+    ordered = evaluate_run(
         make_run(
             tmp_path / "runs",
             "20261210-000050Z-alpha-SEED50",
-            max_ante=3,
-            levels=[1, 2, 3],
-            jokers=STRONG_JOKERS,
+            max_ante=1,
+            jokers=[add, xmult],
         )
     )
-    weak = evaluate_run(
+    reversed_order = evaluate_run(
         make_run(
             tmp_path / "runs",
             "20261210-000051Z-alpha-SEED51",
-            max_ante=3,
-            levels=[1, 1, 1],
+            max_ante=1,
+            jokers=[xmult, add],
         )
     )
 
-    assert strong is not None and weak is not None
-    assert strong["axes"]["build_craft"] > weak["axes"]["build_craft"]
-    assert 0.0 <= strong["axes"]["build_craft"] <= 1.0
-    assert 0.0 <= weak["axes"]["build_craft"] <= 1.0
+    assert ordered is not None and reversed_order is not None
+    engine = 0.55 * (2 / 3) * 0.5 + 0.45
+    assert ordered["axes"]["build_iq"] == pytest.approx(0.65 * engine + 0.35)
+    assert reversed_order["axes"]["build_iq"] == pytest.approx(0.65 * engine)
+    assert ordered["axes"]["build_iq"] > reversed_order["axes"]["build_iq"]
+
+
+def test_build_iq_ignores_card_triggered_mult_for_ordering(tmp_path: Path) -> None:
+    add = {"key": "j_gros_michel", "name": "Gros Michel"}
+    photograph = {"key": "j_photograph", "name": "Photograph"}
+    smiley = {"key": "j_smiley", "name": "Smiley Face"}
+    xmult = {"key": "j_duo", "name": "The Duo"}
+    evaluated = evaluate_run(
+        make_run(
+            tmp_path / "runs",
+            "20261210-000052Z-alpha-SEED52",
+            max_ante=1,
+            jokers=[add, photograph],
+        )
+    )
+    card_add = evaluate_run(
+        make_run(
+            tmp_path / "runs",
+            "20261210-000058Z-alpha-SEED58",
+            max_ante=1,
+            jokers=[smiley, xmult],
+        )
+    )
+
+    assert evaluated is not None and card_add is not None
+    engine = 0.55 * (2 / 3) * 0.5 + 0.45
+    assert evaluated["axes"]["build_iq"] == pytest.approx(engine)
+    assert card_add["axes"]["build_iq"] == pytest.approx(engine)
+
+
+def test_build_iq_scores_blueprint_and_brainstorm_positions(tmp_path: Path) -> None:
+    add = {"key": "j_gros_michel", "name": "Gros Michel"}
+    xmult = {"key": "j_duo", "name": "The Duo"}
+    blueprint = {"key": "j_blueprint", "name": "Blueprint"}
+    brainstorm = {"key": "j_brainstorm", "name": "Brainstorm"}
+
+    blueprint_good = evaluate_run(
+        make_run(
+            tmp_path / "runs",
+            "20261210-000053Z-alpha-SEED53",
+            max_ante=1,
+            jokers=[add, blueprint, xmult],
+        )
+    )
+    blueprint_bad = evaluate_run(
+        make_run(
+            tmp_path / "runs",
+            "20261210-000054Z-alpha-SEED54",
+            max_ante=1,
+            jokers=[xmult, add, blueprint],
+        )
+    )
+
+    assert blueprint_good is not None and blueprint_bad is not None
+    engine = 0.55 * (2 / 3) * 0.75 + 0.45
+    assert blueprint_good["axes"]["build_iq"] == pytest.approx(0.65 * engine + 0.35)
+    assert blueprint_bad["axes"]["build_iq"] == pytest.approx(0.65 * engine)
+
+    brainstorm_good = evaluate_run(
+        make_run(
+            tmp_path / "runs",
+            "20261210-000055Z-alpha-SEED55",
+            max_ante=1,
+            jokers=[xmult, brainstorm],
+        )
+    )
+    brainstorm_bad = evaluate_run(
+        make_run(
+            tmp_path / "runs",
+            "20261210-000056Z-alpha-SEED56",
+            max_ante=1,
+            jokers=[brainstorm, xmult],
+        )
+    )
+
+    assert brainstorm_good is not None and brainstorm_bad is not None
+    single_engine = 0.55 * (1 / 3) * 0.5 + 0.45
+    assert brainstorm_good["axes"]["build_iq"] == pytest.approx(
+        0.65 * single_engine + 0.35
+    )
+    assert brainstorm_bad["axes"]["build_iq"] == pytest.approx(0.65 * single_engine)
+
+
+def test_build_iq_reads_all_cash_out_snapshots(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs",
+        "20261210-000057Z-alpha-SEED57",
+        max_ante=5,
+    )
+    path = run / "events.enriched.jsonl"
+    events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    for event in events:
+        if event["name"] == "balatro_cash_out" and event["state"]["ante"] == 5:
+            event["replay"]["jokers"] = [
+                {"key": "j_gros_michel", "name": "Gros Michel"},
+                {"key": "j_duo", "name": "The Duo"},
+            ]
+    path.write_text(
+        "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+    )
+
+    evaluated = evaluate_run(run)
+    assert evaluated is not None
+    late_engine = 0.55 * (2 / 3) * 0.5 + 0.45
+    expected = 0.4 * (late_engine / 5) + 0.6 * late_engine
+    assert evaluated["axes"]["build_iq"] == pytest.approx(expected)
+    assert evaluated["axes"]["build_iq"] > 0.4
 
 
 def test_radar_reports_the_observed_profile_only(tmp_path: Path) -> None:
@@ -231,13 +432,13 @@ def test_radar_reports_the_observed_profile_only(tmp_path: Path) -> None:
     assert all(0.0 <= value <= 1.0 for value in run["radar"].values())
 
 
-def test_stability_penalizes_invalid_calls_and_skewed_discard_share(tmp_path: Path) -> None:
+def test_validity_is_pure_invalid_rate(tmp_path: Path) -> None:
     run = make_run(tmp_path / "runs", "20261210-000070Z-alpha-SEED70", invalid=9)
     evaluated = evaluate_run(run)
     assert evaluated is not None
     result = json.loads((run / "server-result.json").read_text(encoding="utf-8"))
     expected = 1 - 9 / result["tool_calls"]
-    assert evaluated["axes"]["stability"] == pytest.approx(expected)
+    assert evaluated["axes"]["validity"] == pytest.approx(expected)
 
     no_discards = evaluate_run(
         make_run(
@@ -247,7 +448,7 @@ def test_stability_penalizes_invalid_calls_and_skewed_discard_share(tmp_path: Pa
         )
     )
     assert no_discards is not None
-    assert no_discards["axes"]["stability"] == pytest.approx(max(0.0, 1.0 - 0.5))
+    assert no_discards["axes"]["validity"] == pytest.approx(1.0)
 
 
 def test_the_score_cli_discovers_labels_and_writes_its_output(tmp_path: Path) -> None:

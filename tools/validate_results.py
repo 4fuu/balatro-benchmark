@@ -117,6 +117,10 @@ MODEL_FIELDS = (
     "usage",
     "wall_time_seconds",
 )
+LEARNING_KEYS = frozenset(
+    {"scored_count", "early_mean", "late_mean", "delta", "run_scores"}
+)
+LEARNING_RUN_KEYS = frozenset({"run_id", "seed", "score", "max_ante", "won"})
 
 
 def _is_number(value: Any) -> bool:
@@ -545,7 +549,7 @@ def _check_run(
         if not isinstance(axes, dict):
             errors.append(f"{path}: a scored run needs axes")
         else:
-            _check(errors, set(axes) == set(WEIGHTS), f"{path}: axes must be the ten v1 axes")
+            _check(errors, set(axes) == set(WEIGHTS), f"{path}: axes must be the nine v1 axes")
             valid = all(
                 _is_number(axes.get(axis)) and 0.0 <= float(axes[axis]) <= 1.0
                 for axis in WEIGHTS
@@ -577,6 +581,95 @@ def _check_run(
             f"{path}: an unscored run must not be replay verified",
         )
         _check(errors, summary.get("score") is None, f"{path}: summary score must be null")
+
+
+def _check_learning(
+    learning: Any,
+    scored: Sequence[Mapping[str, Any]],
+    path: str,
+    errors: list[str],
+) -> None:
+    if not isinstance(learning, dict):
+        errors.append(f"{path}: learning must be an object")
+        return
+    _check(errors, set(learning) == LEARNING_KEYS, f"{path}: learning has wrong keys")
+    count = learning.get("scored_count")
+    _check(errors, _is_int(count), f"{path}: learning.scored_count must be an integer")
+    _check(
+        errors,
+        _is_int(count) and count == len(scored),
+        f"{path}: learning.scored_count does not match the scored runs",
+    )
+    entries = learning.get("run_scores")
+    if not isinstance(entries, list):
+        errors.append(f"{path}: learning.run_scores must be a list")
+        return
+    _check(
+        errors,
+        len(entries) == len(scored),
+        f"{path}: learning.run_scores does not match the scored runs",
+    )
+    ordered = sorted(scored, key=lambda item: str(item.get("run_id") or ""))
+    scores: list[float] = []
+    for index, (entry, summary) in enumerate(zip(entries, ordered)):
+        if not isinstance(entry, dict):
+            errors.append(f"{path}: learning.run_scores[{index}] must be an object")
+            continue
+        _check(
+            errors,
+            set(entry) == LEARNING_RUN_KEYS,
+            f"{path}: learning.run_scores[{index}] has wrong keys",
+        )
+        _check(
+            errors,
+            entry.get("run_id") == summary.get("run_id"),
+            f"{path}: learning.run_scores[{index}] is out of chronological order",
+        )
+        _check(
+            errors,
+            entry.get("seed") == summary.get("seed"),
+            f"{path}: learning.run_scores[{index}].seed does not match the run summary",
+        )
+        _check(
+            errors,
+            isinstance(entry.get("won"), bool) and entry.get("won") == summary.get("won"),
+            f"{path}: learning.run_scores[{index}].won does not match the run summary",
+        )
+        _check(
+            errors,
+            _is_int(entry.get("max_ante")) and int(entry["max_ante"]) >= 0,
+            f"{path}: learning.run_scores[{index}].max_ante must be a non-negative integer",
+        )
+        summary_score = summary.get("score")
+        entry_score = entry.get("score")
+        if _is_number(summary_score) and _is_number(entry_score):
+            _check(
+                errors,
+                abs(float(entry_score) - float(summary_score)) <= 1e-9,
+                f"{path}: learning.run_scores[{index}].score does not match the run summary",
+            )
+            scores.append(float(entry_score))
+    if len(scores) != len(scored):
+        return
+    if not scores:
+        early = late = 0.0
+    elif len(scores) == 1:
+        early = late = round(scores[0], 1)
+    else:
+        mid = len(scores) // 2
+        early = round(sum(scores[:mid]) / mid, 1)
+        late = round(sum(scores[mid:]) / (len(scores) - mid), 1)
+    for name, expected in (
+        ("early_mean", early),
+        ("late_mean", late),
+        ("delta", round(late - early, 1)),
+    ):
+        actual = learning.get(name)
+        _check(
+            errors,
+            _is_number(actual) and abs(float(actual) - expected) <= 0.05,
+            f"{path}: learning.{name} {actual!r} does not match the run scores ({expected})",
+        )
 
 
 def _check_model(
@@ -624,7 +717,7 @@ def _check_model(
     if not isinstance(axes_mean, dict):
         errors.append(f"{path}: axes_mean must be an object")
     else:
-        _check(errors, set(axes_mean) == set(WEIGHTS), f"{path}: axes_mean must have ten v1 axes")
+        _check(errors, set(axes_mean) == set(WEIGHTS), f"{path}: axes_mean must have nine v1 axes")
         valid = all(
             _is_number(axes_mean.get(axis)) and 0.0 <= float(axes_mean[axis]) <= 1.0
             for axis in WEIGHTS
@@ -723,6 +816,16 @@ def _check_model(
         str(summary.get("run_id")) for summary in summaries if not summary.get("scored")
     )
     _check(errors, model.get("skipped") == skipped, f"{path}: skipped does not match unscored runs")
+
+    learning = model.get("learning")
+    if learning is None:
+        _check(
+            errors,
+            not scored,
+            f"{path}: a model with scored runs needs a learning block",
+        )
+    else:
+        _check_learning(learning, scored, path, errors)
 
     if scored:
         complete = all(

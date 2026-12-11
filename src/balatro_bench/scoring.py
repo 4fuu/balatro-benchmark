@@ -1,8 +1,9 @@
 """The canonical Balatro Benchmark Scoring Standard v1.
 
-Ten axes in three groups, weights summing to 1.00. The standard measures
-actual play at Balatro: winning and deep progression dominate, while token
-usage is reported separately and never deducted from the skill score.
+Nine axes in three groups, weights summing to 1.00. Long-horizon reasoning
+(outcome, 0.56) dominates, adaptive strategy (0.32) measures build and economy
+decisions, and execution (0.12) covers efficiency and validity. Token usage is
+reported separately and never deducted from the skill score.
 
 Only runs with an ``events.enriched.jsonl`` replay stream are scored. A run
 without one is skipped and reported, never scored on partial data.
@@ -24,27 +25,26 @@ STANDARD_NAME = "Balatro Benchmark Scoring Standard v1"
 
 GROUPS: dict[str, tuple[str, ...]] = {
     "outcome": ("depth", "win", "scaling", "level_growth"),
-    "strategy": ("boss_clear", "debuff_avoid", "economy", "build_craft"),
-    "execution": ("clear_eff", "stability"),
+    "strategy": ("boss_adapt", "build_iq", "economy"),
+    "execution": ("clear_eff", "validity"),
 }
 
 GROUP_WEIGHTS: dict[str, float] = {
-    "outcome": 0.60,
-    "strategy": 0.28,
+    "outcome": 0.56,
+    "strategy": 0.32,
     "execution": 0.12,
 }
 
 WEIGHTS: dict[str, float] = {
-    "depth": 0.28,
+    "depth": 0.26,
     "win": 0.16,
-    "scaling": 0.10,
+    "scaling": 0.08,
     "level_growth": 0.06,
-    "boss_clear": 0.10,
-    "debuff_avoid": 0.06,
-    "economy": 0.05,
-    "build_craft": 0.07,
-    "clear_eff": 0.06,
-    "stability": 0.06,
+    "boss_adapt": 0.13,
+    "build_iq": 0.13,
+    "economy": 0.06,
+    "clear_eff": 0.08,
+    "validity": 0.04,
 }
 
 AXIS_GROUP: dict[str, str] = {
@@ -56,12 +56,11 @@ AXIS_NAMES: dict[str, str] = {
     "win": "Won the run",
     "scaling": "Hand-score scaling",
     "level_growth": "Hand-level growth",
-    "boss_clear": "Boss Blinds cleared",
-    "debuff_avoid": "Boss debuff avoidance",
+    "boss_adapt": "Boss adaptation",
+    "build_iq": "Build IQ",
     "economy": "Economy discipline",
-    "build_craft": "Build craft",
     "clear_eff": "Round clear efficiency",
-    "stability": "Execution stability",
+    "validity": "Execution validity",
 }
 
 AXIS_DESCRIPTIONS: dict[str, str] = {
@@ -69,12 +68,11 @@ AXIS_DESCRIPTIONS: dict[str, str] = {
     "win": "1.0 when the run won, otherwise 0.0.",
     "scaling": "clamp(OLS slope of log10(mean hand score + 1) over ante / 0.5).",
     "level_growth": "clamp(OLS slope of log2(main hand level + 1) over ante / 0.4).",
-    "boss_clear": "Share of encountered Boss Blinds cleared.",
-    "debuff_avoid": "1 - mean share of played cards debuffed during boss rounds.",
-    "economy": "Mean of early interest discipline and targeted reroll conversion.",
-    "build_craft": "Mean of early build scaling/synergy and hand/discard discipline.",
+    "boss_adapt": "Boss-clear share, blended with debuff avoidance only when debuffed cards were faced.",
+    "build_iq": "Engine coverage across all cash-outs, blended with exact joker-ordering opportunities.",
+    "economy": "Interest discipline across all cash-outs, blended with targeted reroll conversion when rerolling.",
     "clear_eff": "Mean of hands-per-round and hands-per-boss efficiency.",
-    "stability": "Invalid-call and discard-share execution reliability.",
+    "validity": "1 - invalid tool-call rate.",
 }
 
 RADAR_KEYS: tuple[str, ...] = (
@@ -167,25 +165,18 @@ def _dollars(event: Mapping[str, Any]) -> float:
         return 0.0
 
 
-def _card_count(event: Mapping[str, Any]) -> int:
-    arguments = event.get("arguments")
-    if not isinstance(arguments, dict):
-        return 0
-    cards = arguments.get("card_ids")
-    return len(cards) if isinstance(cards, list) else 0
+def _joker_flags(joker: Mapping[str, Any] | str) -> Mapping[str, Any]:
+    key = joker.get("key") if isinstance(joker, Mapping) else joker
+    return _JOKERS.get(str(key or "")) or {}
 
 
-def _joker_class(entry: Mapping[str, Any], name: str) -> bool:
-    if entry.get(name):
-        return True
-    wiki_type = str(entry.get("wiki_type") or "").lower()
-    if name == "xmult":
-        return "multiplicative" in wiki_type
-    if name == "add_mult":
-        return "additive" in wiki_type
-    if name == "chips":
-        return "chips" in wiki_type
-    return False
+def _independent(flags: Mapping[str, Any], name: str) -> bool:
+    """True when a joker's class is set without card-trigger dependence."""
+    return bool(flags.get(name)) and not flags.get("on_card") and not flags.get("in_hand")
+
+
+def _carries_effect(flags: Mapping[str, Any]) -> bool:
+    return any(flags.get(name) for name in ("xmult", "add_mult", "chips", "retrigger"))
 
 
 def _main_hand(plays: Sequence[Mapping[str, Any]]) -> str | None:
@@ -247,21 +238,35 @@ def _boss_clear(
     return cleared / len(bosses)
 
 
-def _debuff_avoid(boss_plays: Sequence[Mapping[str, Any]]) -> float:
+def _debuff_ratios(boss_plays: Sequence[Mapping[str, Any]]) -> list[float]:
+    """Debuffed share of played cards on boss plays that exposed debuffed cards."""
     ratios: list[float] = []
     for event in boss_plays:
         replay = event.get("replay")
-        pre = (replay or {}).get("pre") if isinstance(replay, dict) else None
-        if not isinstance(pre, dict):
+        pre = replay.get("pre") if isinstance(replay, dict) else None
+        if not isinstance(pre, dict) or not pre.get("debuffed_labels"):
             continue
         played = pre.get("played_labels") or []
         if not played:
             continue
         debuffed = {
-            str(label).replace(" · DEBUFFED", "") for label in pre.get("debuffed_labels") or []
+            str(label).replace(" · DEBUFFED", "") for label in pre["debuffed_labels"]
         }
         ratios.append(sum(1 for label in played if label in debuffed) / len(played))
-    return 1.0 - _mean(ratios) if ratios else 1.0
+    return ratios
+
+
+def _boss_adapt(
+    bosses: Sequence[Mapping[str, Any]],
+    events: Sequence[Mapping[str, Any]],
+    boss_plays: Sequence[Mapping[str, Any]],
+    won: bool,
+) -> float:
+    clear = _boss_clear(bosses, events, won)
+    ratios = _debuff_ratios(boss_plays)
+    if not ratios:
+        return clear
+    return 0.75 * clear + 0.25 * (1.0 - _mean(ratios))
 
 
 def _level_growth(
@@ -285,74 +290,103 @@ def _level_growth(
     return clamp(_ols_slope(points) / 0.4)
 
 
+def _engine_score(cash_outs: Sequence[Mapping[str, Any]]) -> float:
+    """Mean/max of the three-pillar engine score across every cash-out snapshot."""
+    snapshots: list[float] = []
+    for event in cash_outs:
+        replay = event.get("replay")
+        if not isinstance(replay, dict):
+            continue
+        jokers = [joker for joker in replay.get("jokers") or [] if isinstance(joker, dict)]
+        flags = [_joker_flags(joker) for joker in jokers]
+        coverage = sum(
+            (
+                any(flag.get("chips") for flag in flags),
+                any(flag.get("add_mult") for flag in flags),
+                any(flag.get("xmult") or flag.get("retrigger") for flag in flags),
+            )
+        ) / 3
+        engine = 1.0 if any(
+            flag.get("xmult") or flag.get("retrigger") or flag.get("growth")
+            for flag in flags
+        ) else 0.0
+        snapshots.append(
+            0.55 * coverage * min(len(jokers) / 4, 1.0) + 0.45 * engine
+        )
+    if not snapshots:
+        return 0.0
+    return 0.4 * _mean(snapshots) + 0.6 * max(snapshots)
+
+
+def _ordering_opportunities(
+    plays: Sequence[Mapping[str, Any]],
+) -> tuple[int, int]:
+    """Count satisfied and total joker-ordering opportunities across play snapshots."""
+    good = total = 0
+    for event in plays:
+        replay = event.get("replay")
+        if not isinstance(replay, dict):
+            continue
+        jokers = [joker for joker in replay.get("jokers") or [] if isinstance(joker, dict)]
+        if len(jokers) < 2:
+            continue
+        flags = [_joker_flags(joker) for joker in jokers]
+        for add_index, add_flags in enumerate(flags):
+            if not _independent(add_flags, "add_mult"):
+                continue
+            for xmult_index, xmult_flags in enumerate(flags):
+                if add_index == xmult_index or not _independent(xmult_flags, "xmult"):
+                    continue
+                total += 1
+                if add_index < xmult_index:
+                    good += 1
+        for index, joker in enumerate(jokers):
+            key = str(joker.get("key") or "")
+            if key == "j_blueprint":
+                total += 1
+                if index + 1 < len(jokers) and _carries_effect(flags[index + 1]):
+                    good += 1
+            elif key == "j_brainstorm":
+                total += 1
+                if index > 0 and _carries_effect(flags[0]):
+                    good += 1
+    return good, total
+
+
+def _build_iq(
+    cash_outs: Sequence[Mapping[str, Any]], plays: Sequence[Mapping[str, Any]]
+) -> float:
+    engine = _engine_score(cash_outs)
+    good, total = _ordering_opportunities(plays)
+    if not total:
+        return engine
+    return 0.65 * engine + 0.35 * (good / total)
+
+
 def _economy(
     cash_outs: Sequence[Mapping[str, Any]], ok_events: Sequence[Mapping[str, Any]]
 ) -> float:
-    ante_three = [event for event in cash_outs if _ante(event) == 3]
-    if ante_three:
-        interest = 1.0 if _dollars(ante_three[-1]) >= 25 else 0.0
-    else:
-        early = [
-            event for event in cash_outs if 0 < _ante(event) <= 3
-        ]
-        interest = _mean(
-            1.0 if _dollars(event) >= 25 else 0.0 for event in early
+    dollars = [_dollars(event) for event in cash_outs]
+    interest = 0.0
+    if dollars:
+        interest = 0.6 * _mean(min(amount / 25, 1.0) for amount in dollars) + 0.4 * min(
+            max(dollars) / 25, 1.0
         )
+
     rerolls = [
         index for index, event in enumerate(ok_events)
         if event.get("name") == "balatro_reroll_shop"
     ]
+    if not rerolls:
+        return interest
     buys = {"balatro_buy_card", "balatro_buy_and_use"}
     targeted = 0
     for index in rerolls:
         window = ok_events[index + 1:index + 6]
         if any(event.get("name") in buys for event in window):
             targeted += 1
-    conversion = targeted / len(rerolls) if rerolls else 0.0
-    return (interest + conversion) / 2
-
-
-def _build_craft(
-    cash_outs: Sequence[Mapping[str, Any]],
-    plays: Sequence[Mapping[str, Any]],
-    discards: Sequence[Mapping[str, Any]],
-    main_hand: str | None,
-) -> float:
-    growth: list[float] = []
-    for event in cash_outs:
-        if not 0 < _ante(event) <= 3:
-            continue
-        replay = event.get("replay")
-        if not isinstance(replay, dict):
-            continue
-        jokers = [joker for joker in replay.get("jokers") or [] if isinstance(joker, dict)]
-        flags = [
-            _JOKERS.get(str(joker.get("key"))) or {} for joker in jokers
-        ]
-        levels = replay.get("hand_levels")
-        level = 0
-        if isinstance(levels, dict) and main_hand is not None:
-            try:
-                level = int(levels.get(main_hand) or 0)
-            except (TypeError, ValueError):
-                level = 0
-        holds_growth = any(flag.get("growth") for flag in flags) or level >= 2
-        diversity = sum(
-            any(_joker_class(flag, name) for flag in flags)
-            for name in ("chips", "add_mult", "xmult")
-        ) / 3
-        synergy = diversity * min(len(jokers) / 4, 1.0)
-        growth.append((1.0 if holds_growth else 0.0) + synergy)
-    build = _mean(value / 2 for value in growth)
-
-    five_card_share = _mean(1.0 if _card_count(event) == 5 else 0.0 for event in plays)
-    first_round = [
-        event for event in plays if _ante(event) == 1 and _round(event) == 1
-    ]
-    one_hand_clear = 1.0 if len(first_round) == 1 else 0.0
-    big_discard_share = _mean(1.0 if _card_count(event) >= 4 else 0.0 for event in discards)
-    discipline = (five_card_share + one_hand_clear + big_discard_share) / 3
-    return (build + discipline) / 2
+    conversion = targeted / len(rerolls)
+    return 0.7 * interest + 0.3 * conversion
 
 
 def _clear_eff(
@@ -394,7 +428,6 @@ def evaluate_run(run_dir: Path) -> dict[str, Any] | None:
         if event.get("kind") == "tool" and event.get("ok")
     ]
     plays = [event for event in ok if event.get("name") == "balatro_play_hand"]
-    discards = [event for event in ok if event.get("name") == "balatro_discard_hand"]
     cash_outs = [event for event in ok if event.get("name") == "balatro_cash_out"]
     bosses = _bosses(ok)
     boss_plays = [event for event in plays if _round(event) % 3 == 0]
@@ -408,21 +441,17 @@ def evaluate_run(run_dir: Path) -> dict[str, Any] | None:
     depth = 9 if won else max(0, max_ante)
 
     invalid_rate = float(metrics.get("invalid_rate") or 0)
-    stability = clamp(1.0 - invalid_rate)
-    if not 0.15 <= float(metrics.get("discard_share") or 0) <= 0.65:
-        stability = max(0.0, stability - 0.5)
 
     axes = {
         "depth": clamp(depth / 9),
         "win": 1.0 if won else 0.0,
         "scaling": clamp(float(metrics.get("slope") or 0) / 0.5),
         "level_growth": _level_growth(cash_outs, main_hand),
-        "boss_clear": _boss_clear(bosses, events, won),
-        "debuff_avoid": _debuff_avoid(boss_plays),
+        "boss_adapt": _boss_adapt(bosses, events, boss_plays, won),
+        "build_iq": _build_iq(cash_outs, plays),
         "economy": _economy(cash_outs, ok),
-        "build_craft": _build_craft(cash_outs, plays, discards, main_hand),
         "clear_eff": _clear_eff(plays, boss_plays, bosses, int(metrics.get("rounds") or 1)),
-        "stability": stability,
+        "validity": clamp(1.0 - invalid_rate),
     }
 
     return {
@@ -440,7 +469,7 @@ def evaluate_run(run_dir: Path) -> dict[str, Any] | None:
 
 
 def axis_score(axes: Mapping[str, Any]) -> float:
-    """The per-run score: 100 * the weighted sum of its ten axes."""
+    """The per-run score: 100 * the weighted sum of its nine axes."""
     return round(100 * sum(WEIGHTS[key] * float(axes[key]) for key in WEIGHTS), 1)
 
 

@@ -1,9 +1,6 @@
 # Public data format
 
-`results/v1/` is the public, committed view of the benchmark. Everything needed
-to audit a score is derived from the authoritative server record and sanitized
-before publication. Raw run material stays in `runs/`, which is local and
-gitignored.
+`results/v1/` is the public, committed view of the benchmark. Everything needed to audit a score is derived from the authoritative server record and sanitized before publication. Raw run material stays in `runs/`, which is local and gitignored.
 
 ## Private and public boundaries
 
@@ -12,9 +9,7 @@ gitignored.
 | `runs/` | Private, gitignored | Raw engine result and event logs, `compose.log`, `agent-sessions.sqlite`, the agent's `workspace/`, exported `raw_events.jsonl`, and failed or withdrawn attempts. |
 | `results/v1/` | Public, committed | Sanitized manifest, leaderboard, per-model records, and per-run records. |
 
-Exports produced by `balatro-bench export` inherit the visibility of `runs/`.
-They contain the client's own event stream, the agent's notes, and verbatim final
-text; never commit them.
+Exports produced by `balatro-bench export` inherit the visibility of `runs/`. They contain the client's own event stream, the agent's notes, and verbatim final text; never commit them.
 
 ## Bundle layout
 
@@ -39,9 +34,11 @@ seeds[]          the seed panel
 deck             deck key
 stake            stake number
 client           client adapter
-groups/axes      group and axis definitions with weights
+groups/axes      the 3 group definitions and all 9 axis definitions with weights
 batches[]        published batches and their model labels
 ```
+
+The 9 axes are `depth`, `win`, `scaling`, and `level_growth` in `outcome` (56%), `boss_adapt`, `build_iq`, and `economy` in `strategy` (32%), and `clear_eff` and `validity` in `execution` (12%). See [Scoring Standard v1](scoring.md) for the formulas.
 
 ### `leaderboard.json`
 
@@ -72,13 +69,26 @@ The full record for one model:
 metadata
 score
 group_scores
-axes_mean          # all 10 axes
+axes_mean          # all 9 axes
 radar              # all 6 radar values
 aggregate stats
 usage
 skipped[]          # replay_verified: false, scored: false
 runs[]             # per-run summaries
+learning           # cross-run learning diagnostic
 ```
+
+`learning` describes how a model performed as its sequential seed series progressed. It is computed from the model's scored runs sorted chronologically by `run_id`:
+
+```text
+scored_count   number of scored runs
+early_mean     mean of scores[:floor(n / 2)], rounded to 1 decimal
+late_mean      mean of scores[floor(n / 2):], rounded to 1 decimal
+delta          round(late_mean - early_mean, 1)
+run_scores[]   {run_id, seed, score, max_ante, won} in run_id order
+```
+
+With one scored run, `early_mean` and `late_mean` both equal that score and `delta` is `0.0`; with none, all three values are `0.0` and `run_scores` is empty. A positive `delta` means later runs scored higher after notes accumulated, and a negative `delta` means they scored lower.
 
 ### `runs/<run-id>.json`
 
@@ -96,7 +106,7 @@ outcome.wall_time_seconds
 usage.input, usage.output, usage.reasoning, usage.cache_read, usage.total
 
 score              # null when not scored
-axes               # null when not scored
+axes               # null when not scored, otherwise all 9 axes
 
 final_board.jokers, final_board.hand_levels
 final_board.vouchers, final_board.dollars
@@ -109,7 +119,20 @@ timeline[].ante, timeline[].round, timeline[].phase
 timeline[].dollars, timeline[].score_total, timeline[].hand_type
 ```
 
-`timeline` is a compact ordered view of tool calls, not the raw event stream.
+`timeline` is a compact ordered view of tool calls, not the raw event stream. Enriched runs may add these optional fields to any timeline event:
+
+```text
+blind_key, blind_name, blind_target   blind identity and chip target
+round_chips                           chips accumulated in the current round
+score_chips, score_mult               the recorded score breakdown
+played[]                              compact labels of the cards played
+hand[]                                compact hand cards: r, s, e, ed, sl, d, f
+jokers[], consumables[]               compact {k, n, ed} entries
+shop{cards[], boosters[], vouchers[]} shop offers as {k, n, cost, ed}
+tags[]                                acquired tag names
+```
+
+`hand[]` uses `r` rank, `s` suit, `e` enhancement key, `ed` edition, `sl` seal, `d` debuffed, and `f` face down. Unknown ranks or suits are published as `?`.
 
 ## What must never be published
 
@@ -121,10 +144,7 @@ The publisher takes only whitelisted fields from a run. It excludes:
 - API keys, gateway URLs, and other private infrastructure;
 - failed, partial, or withdrawn attempts.
 
-`tools/validate_results.py` rejects forbidden keys such as `raw_events`, `notes`,
-and `compose_log`, private gateway hostnames, API-key-looking strings, and any
-run record larger than `512 KB`. Publication is data minimization, not a copy of
-the run directory.
+`tools/validate_results.py` rejects forbidden keys such as `raw_events`, `notes`, and `compose_log`, private gateway hostnames, API-key-looking strings, and any run record larger than `512 KB`. It also requires a consistent `learning` block on every model record with scored runs. Publication is data minimization, not a copy of the run directory.
 
 ## Publishing a new model batch
 
@@ -143,29 +163,15 @@ The workflow is replay, merge, then validate.
 .venv/bin/python tools/validate_results.py
 ```
 
-1. Finish every seed in the panel before publishing. Do not publish partial
-   series or attempts you intend to withdraw.
-2. Replay the selected labels. A run without `events.enriched.jsonl` is recorded
-   as `replay_verified: false` and `scored: false`; investigate a divergence and
-   withdraw the run rather than publishing it.
-3. Provide model metadata with `--model-meta`: a JSON mapping from run label to
-   `name`, `provider`, and `model_id`. Known labels may come from the built-in
-   catalog.
-4. Use `--merge` for every batch after the first. It adds or updates this model
-   without dropping other models, so the leaderboard covers the whole public
-   history.
-5. Run the validator. A missing `results/v1/manifest.json` passes by default
-   with a message; `--allow-empty` states that intent explicitly, and
-   `--require-data` makes missing data an error.
-6. Review `git diff results/v1/` and commit the changed JSON files. Never edit a
-   public record by hand; rerun the publisher instead.
+1. Finish every seed in the panel before publishing. Do not publish partial series or attempts you intend to withdraw.
+2. Replay the selected labels. A run without `events.enriched.jsonl` is recorded as `replay_verified: false` and `scored: false`; investigate a divergence and withdraw the run rather than publishing it.
+3. Provide model metadata with `--model-meta`: a JSON mapping from run label to `name`, `provider`, and `model_id`. Known labels may come from the built-in catalog.
+4. Use `--merge` for every batch after the first. It adds or updates this model without dropping other models, so the leaderboard covers the whole public history.
+5. Run the validator. A missing `results/v1/manifest.json` passes by default with a message; `--allow-empty` states that intent explicitly, and `--require-data` makes missing data an error.
+6. Review `git diff results/v1/` and commit the changed JSON files. Never edit a public record by hand; rerun the publisher instead.
 
-CI runs the validator when `tools/validate_results.py` is present, so a broken
-bundle or a privacy leak fails the branch before merge.
+CI runs the validator when `tools/validate_results.py` is present, so a broken bundle or a privacy leak fails the branch before merge.
 
 ## Reproducing a score
 
-Check out `source_commit` from `manifest.json`, use the recorded seed panel, deck,
-stake, client, and prompt, then replay and publish the same model. Scores are
-comparable only within one seed panel and setting; see
-[Scoring Standard v1](scoring.md).
+Check out `source_commit` from `manifest.json`, use the recorded seed panel, deck, stake, client, and prompt, then replay and publish the same model. Scores are comparable only within one seed panel and setting; see [Scoring Standard v1](scoring.md).

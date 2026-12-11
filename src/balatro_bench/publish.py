@@ -946,6 +946,48 @@ def _write_json(path: Path, data: Mapping[str, Any], where: str) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
+def learning_diagnostic(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Cross-run learning signal for one model, ordered by run id.
+
+    Runs are scored chronologically by ``run_id``. The early half and late half
+    are averaged separately, so a model that accumulates useful notes across a
+    sequential seed panel shows a positive delta and one that degrades shows a
+    negative delta.
+    """
+    scored = sorted(
+        (run for run in runs if run.get("score") is not None),
+        key=lambda run: str(run.get("run_id") or ""),
+    )
+    scores = [float(run["score"]) for run in scored]
+    if not scores:
+        early = late = 0.0
+    elif len(scores) == 1:
+        early = late = round(scores[0], 1)
+    else:
+        mid = len(scores) // 2
+        early = round(sum(scores[:mid]) / mid, 1)
+        late = round(sum(scores[mid:]) / (len(scores) - mid), 1)
+    delta = round(late - early, 1)
+    if delta == 0:
+        delta = 0.0
+    return {
+        "scored_count": len(scores),
+        "early_mean": early,
+        "late_mean": late,
+        "delta": delta,
+        "run_scores": [
+            {
+                "run_id": str(run["run_id"]),
+                "seed": str(run.get("seed") or ""),
+                "score": round(float(run["score"]), 1),
+                "max_ante": int(run.get("max_ante") or 0),
+                "won": bool(run.get("won")),
+            }
+            for run in scored
+        ],
+    }
+
+
 def _build_model(
     refs: Sequence[RunRef],
     meta: Mapping[str, str],
@@ -970,6 +1012,7 @@ def _build_model(
     aggregate = score_model([run for _, run in evaluated])
     run_records: list[dict[str, Any]] = []
     summaries: list[dict[str, Any]] = []
+    learning_runs: list[dict[str, Any]] = []
     usage = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "total": 0}
     wall_time = 0.0
 
@@ -985,6 +1028,15 @@ def _build_model(
                 "won": record["outcome"]["won"],
                 "scored": True,
                 "replay_verified": True,
+            }
+        )
+        learning_runs.append(
+            {
+                "run_id": ref.run_id,
+                "seed": record["seed"],
+                "score": scored_run["score"],
+                "max_ante": scored_run["max_ante"],
+                "won": scored_run["won"],
             }
         )
     for ref in skipped:
@@ -1042,6 +1094,7 @@ def _build_model(
         "wall_time_seconds": round(wall_time, 3),
         "skipped": sorted(ref.run_id for ref in skipped),
         "runs": summaries,
+        "learning": learning_diagnostic(learning_runs),
         "batch_ids": [batch_id],
     }
     return model, run_records

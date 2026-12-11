@@ -15,6 +15,7 @@ from balatro_bench.publish import (
     assert_public,
     discover_runs,
     extract_usage,
+    learning_diagnostic,
     publish_results,
     resolve_model_meta,
 )
@@ -430,7 +431,7 @@ def test_publish_writes_the_public_bundle_and_passes_validation(tmp_path: Path) 
     assert beta["model_id"] == "beta-1"
 
     alpha_model = _models(out)["alpha-model"]
-    assert len(alpha_model["axes_mean"]) == 10
+    assert len(alpha_model["axes_mean"]) == 9
     assert len(alpha_model["radar"]) == 6
     assert alpha_model["skipped"] == [ALPHA_SKIPPED]
     assert [run["run_id"] for run in alpha_model["runs"]] == [
@@ -438,6 +439,13 @@ def test_publish_writes_the_public_bundle_and_passes_validation(tmp_path: Path) 
         ALPHA_SKIPPED,
     ]
     assert [run["scored"] for run in alpha_model["runs"]] == [True, False]
+    learning = alpha_model["learning"]
+    assert learning["scored_count"] == 1
+    assert learning["early_mean"] == learning["late_mean"]
+    assert learning["delta"] == 0.0
+    assert [run["run_id"] for run in learning["run_scores"]] == [ALPHA_WIN]
+    assert learning["run_scores"][0]["max_ante"] == 8
+    assert learning["run_scores"][0]["won"] is True
 
     scored_run = json.loads(
         (out / "runs" / f"{ALPHA_WIN}.json").read_text(encoding="utf-8")
@@ -461,6 +469,92 @@ def test_publish_writes_the_public_bundle_and_passes_validation(tmp_path: Path) 
     for path in (out / "runs").glob("*.json"):
         assert path.stat().st_size < MAX_RUN_BYTES
 
+    assert VALIDATOR.validate(out, require_data=True) == []
+
+
+def test_learning_diagnostic_orders_runs_and_splits_the_halves() -> None:
+    runs = [
+        {"run_id": "20261210-000205Z-alpha-model-EEEEEE", "seed": "E", "score": 90.0, "max_ante": 8, "won": True},
+        {"run_id": "20261210-000201Z-alpha-model-AAAAAA", "seed": "A", "score": 40.0, "max_ante": 1, "won": False},
+        {"run_id": "20261210-000203Z-alpha-model-CCCCCC", "seed": "C", "score": 60.0, "max_ante": 3, "won": False},
+        {"run_id": "20261210-000202Z-alpha-model-BBBBBB", "seed": "B", "score": 50.0, "max_ante": 2, "won": False},
+        {"run_id": "20261210-000204Z-alpha-model-DDDDDD", "seed": "D", "score": 70.0, "max_ante": 4, "won": False},
+    ]
+
+    learning = learning_diagnostic(runs)
+
+    assert learning["scored_count"] == 5
+    assert [run["run_id"] for run in learning["run_scores"]] == sorted(
+        run["run_id"] for run in runs
+    )
+    assert learning["early_mean"] == 45.0
+    assert learning["late_mean"] == pytest.approx(73.3)
+    assert learning["delta"] == pytest.approx(28.3)
+
+    single = learning_diagnostic([runs[0]])
+    assert single["scored_count"] == 1
+    assert single["early_mean"] == single["late_mean"] == 90.0
+    assert single["delta"] == 0.0
+
+    empty = learning_diagnostic([])
+    assert empty == {
+        "scored_count": 0,
+        "early_mean": 0.0,
+        "late_mean": 0.0,
+        "delta": 0.0,
+        "run_scores": [],
+    }
+
+    declining = learning_diagnostic(
+        [
+            {"run_id": "20261210-000201Z-alpha-model-AAAAAA", "seed": "A", "score": 90.0, "max_ante": 8, "won": True},
+            {"run_id": "20261210-000202Z-alpha-model-BBBBBB", "seed": "B", "score": 80.0, "max_ante": 7, "won": False},
+            {"run_id": "20261210-000203Z-alpha-model-CCCCCC", "seed": "C", "score": 40.0, "max_ante": 3, "won": False},
+            {"run_id": "20261210-000204Z-alpha-model-DDDDDD", "seed": "D", "score": 30.0, "max_ante": 2, "won": False},
+            {"run_id": "20261210-000205Z-alpha-model-EEEEEE", "seed": "E", "score": 20.0, "max_ante": 1, "won": False},
+        ]
+    )
+    assert declining["delta"] == -55.0
+
+
+def test_publish_reports_learning_for_scored_runs_only(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    run_ids = [
+        "20261210-000200Z-alpha-model-AAAAAA",
+        "20261210-000201Z-alpha-model-BBBBBB",
+        "20261210-000202Z-alpha-model-CCCCCC",
+        "20261210-000203Z-alpha-model-DDDDDD",
+    ]
+    make_run(runs, run_ids[0], seed="AAAAAA", enriched=False, max_ante=1)
+    make_run(runs, run_ids[1], seed="BBBBBB", max_ante=1)
+    make_run(runs, run_ids[2], seed="CCCCCC", max_ante=3)
+    make_run(runs, run_ids[3], seed="DDDDDD", won=True, max_ante=8)
+
+    out = tmp_path / "results" / "v1"
+    publish_results(
+        runs,
+        labels=["alpha-model"],
+        out=out,
+        batch_id="learning-batch",
+        source_commit="deadbeef",
+    )
+
+    model = _models(out)["alpha-model"]
+    scored = sorted(
+        (run for run in model["runs"] if run["scored"]), key=lambda run: run["run_id"]
+    )
+    scores = [float(run["score"]) for run in scored]
+    mid = len(scores) // 2
+    learning = model["learning"]
+
+    assert learning["scored_count"] == 3
+    assert [run["run_id"] for run in learning["run_scores"]] == [
+        run["run_id"] for run in scored
+    ]
+    assert run_ids[0] not in [run["run_id"] for run in learning["run_scores"]]
+    assert learning["early_mean"] == round(sum(scores[:mid]) / mid, 1)
+    assert learning["late_mean"] == round(sum(scores[mid:]) / (len(scores) - mid), 1)
+    assert learning["delta"] == round(learning["late_mean"] - learning["early_mean"], 1)
     assert VALIDATOR.validate(out, require_data=True) == []
 
 
@@ -648,11 +742,28 @@ def test_validator_rejects_a_tampered_score_and_private_keys(tmp_path: Path) -> 
 
     run_path.write_text(original, encoding="utf-8")
     leaderboard_path = out / "leaderboard.json"
-    leaderboard = json.loads(leaderboard_path.read_text(encoding="utf-8"))
+    original_leaderboard = leaderboard_path.read_text(encoding="utf-8")
+    leaderboard = json.loads(original_leaderboard)
     leaderboard["models"][0]["score"] = leaderboard["models"][0]["score"] + 5
     leaderboard_path.write_text(json.dumps(leaderboard), encoding="utf-8")
     errors = VALIDATOR.validate(out, require_data=True)
     assert any("does not match" in error for error in errors)
+
+    leaderboard_path.write_text(original_leaderboard, encoding="utf-8")
+    model_path = out / "models" / "alpha-model.json"
+    original_model = model_path.read_text(encoding="utf-8")
+    model = json.loads(original_model)
+    model["learning"]["delta"] = 99.0
+    model_path.write_text(json.dumps(model), encoding="utf-8")
+    errors = VALIDATOR.validate(out, require_data=True)
+    assert any("learning.delta" in error for error in errors)
+
+    model = json.loads(original_model)
+    del model["learning"]
+    model_path.write_text(json.dumps(model), encoding="utf-8")
+    errors = VALIDATOR.validate(out, require_data=True)
+    assert any("needs a learning block" in error for error in errors)
+    model_path.write_text(original_model, encoding="utf-8")
 
 
 def test_validator_rejects_malformed_optional_timeline_fields(tmp_path: Path) -> None:

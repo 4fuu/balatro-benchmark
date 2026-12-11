@@ -7,7 +7,7 @@ This guide tells an AI agent or operator how to run a comparable model batch, wh
 - Read `results/v1/manifest.json` first and match its `seeds`, `deck`, `stake`, and `client`. Do not invent new seeds or mix settings when adding a model to an existing leaderboard.
 - Run a zero-cost smoke check first (`balatro-bench run --client scripted --seed BENCHMRK --runs-dir runs`), then run one single-seed probe on the target model before launching the full 10-seed panel. Verify that `server-result.json` has a normal `ending` (`victory` or `game_over`) and non-zero token usage before spending budget on the remaining 9 seeds.
 - Run each attempt in a fresh timestamped directory under `runs/`. Never overwrite or reuse a run directory on retry.
-- Do not enable cross-run memory (`HISTORY=1`) unless the benchmark setting explicitly requires it; each seed should start clean.
+- Run the seed panel sequentially with persistent notes and history enabled (`HISTORY=1`). This is the benchmark protocol, not a convenience: the workspace volume carries notes across seeds and the client session store lets a model query earlier nights, which is what the cross-run `learning` diagnostic measures. Start a series from an empty table only when you intend a clean baseline, keep the setting identical across models in a comparison, and never share a project name between models.
 - Keep `MODEL`, `BASE_URL`, `API_KEY`, and private endpoint configs in environment variables or untracked local config directories outside Git.
 
 ## 2. Raw data you must preserve locally
