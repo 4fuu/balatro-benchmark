@@ -34,7 +34,7 @@ SCORE_TOLERANCE = 0.2
 
 FORBIDDEN_KEYS = frozenset({"raw_events", "notes", "compose_log"})
 FORBIDDEN_STRINGS = (
-    "magpie-gateway",
+    "PRIVATE KEY",
     "sk-",
     "API_KEY",
     "agent-sessions.sqlite",

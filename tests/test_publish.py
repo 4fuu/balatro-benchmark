@@ -58,8 +58,8 @@ def _recorded_runs(root: Path) -> Path:
         dollars={ante: 30 for ante in range(1, 9)},
         rerolls=True,
         agent_sqlite=123,
-        compose_text="agent-1 | https://magpie-gateway.invalid sk-wouldleak API_KEY",
-        final_text="done https://magpie-gateway.invalid sk-wouldleak",
+        compose_text="agent-1 | BEGIN PRIVATE KEY sk-wouldleak API_KEY",
+        final_text="done BEGIN PRIVATE KEY sk-wouldleak",
         workspace_text="notes with sk-wouldleak and API_KEY",
     )
     make_run(
@@ -265,7 +265,7 @@ def test_the_published_bundle_never_carries_private_run_data(tmp_path: Path) -> 
         text = path.read_text(encoding="utf-8")
         assert "raw_events" not in text
         assert "compose_log" not in text
-        assert "magpie-gateway" not in text
+        assert "PRIVATE KEY" not in text
         assert "sk-wouldleak" not in text
         assert "API_KEY" not in text
         assert "workspace" not in text
@@ -364,9 +364,9 @@ def test_model_catalog_and_metadata_overrides() -> None:
     deepseek = resolve_model_meta("deepseek-flash")
     assert deepseek == {
         "key": "deepseek-flash",
-        "name": "DeepSeek V4.1 Flash",
-        "provider": "deepseek",
-        "model_id": "group/deepseek-flash",
+        "name": "DeepSeek V4.1 Flash 1017",
+        "provider": "DeepSeek",
+        "model_id": "deepseek/deepseek-v4.1-flash-1017",
     }
     override = resolve_model_meta(
         "custom",
@@ -419,7 +419,7 @@ def test_the_airlock_rejects_forbidden_keys_and_strings() -> None:
     with pytest.raises(ValueError, match="forbidden key"):
         assert_public({"raw_events": []}, "test")
     with pytest.raises(ValueError, match="forbidden string"):
-        assert_public({"url": "https://magpie-gateway.invalid/v1"}, "test")
+        assert_public({"pem": "BEGIN PRIVATE KEY"}, "test")
     with pytest.raises(ValueError, match="forbidden string"):
         assert_public({"token": "sk-abc"}, "test")
     with pytest.raises(ValueError, match="forbidden string"):
@@ -456,7 +456,7 @@ def test_validator_rejects_forbidden_strings_orphans_and_oversized_runs(
     model_path = out / "models" / "alpha-model.json"
     original = model_path.read_text(encoding="utf-8")
     model = json.loads(original)
-    model["name"] = "leaked magpie-gateway"
+    model["name"] = "leaked PRIVATE KEY"
     model_path.write_text(json.dumps(model), encoding="utf-8")
     errors = VALIDATOR.validate(out, require_data=True)
     assert any("forbidden string" in error for error in errors)

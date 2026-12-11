@@ -265,7 +265,7 @@ def make_run(
                 for event in events
             ],
             "usage": usage,
-            "raw_events": [{"secret": "sk-test-secret"}, {"url": "https://magpie-gateway.invalid"}],
+            "raw_events": [{"secret": "sk-test-secret"}, {"pem": "BEGIN PRIVATE KEY"}],
         },
     )
     _write_jsonl(directory / "events.jsonl", [

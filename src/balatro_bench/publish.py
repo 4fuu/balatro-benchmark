@@ -41,7 +41,7 @@ MAX_RUN_BYTES = 512 * 1024
 
 FORBIDDEN_KEYS = frozenset({"raw_events", "notes", "compose_log"})
 FORBIDDEN_STRINGS = (
-    "magpie-gateway",
+    "PRIVATE KEY",
     "sk-",
     "API_KEY",
     "agent-sessions.sqlite",
@@ -49,29 +49,29 @@ FORBIDDEN_STRINGS = (
 
 MODEL_CATALOG: dict[str, dict[str, str]] = {
     "deepseek-flash": {
-        "name": "DeepSeek V4.1 Flash",
-        "provider": "deepseek",
-        "model_id": "group/deepseek-flash",
+        "name": "DeepSeek V4.1 Flash 1017",
+        "provider": "DeepSeek",
+        "model_id": "deepseek/deepseek-v4.1-flash-1017",
     },
     "minimax-pro": {
         "name": "MiniMax-M4",
-        "provider": "minimax",
-        "model_id": "group/minimax-pro",
+        "provider": "MiniMax",
+        "model_id": "minimax/minimax-m4",
     },
     "qwen4-max": {
         "name": "Qwen4 Max",
-        "provider": "qwen",
-        "model_id": "qwen-token-plan/qwen4-max",
+        "provider": "Alibaba",
+        "model_id": "qwen/qwen4-max",
     },
     "step-5": {
         "name": "Step 5",
-        "provider": "stepfun",
-        "model_id": "stepfun-cn/step-5",
+        "provider": "StepFun",
+        "model_id": "stepfun/step-5",
     },
     "hy-flash": {
-        "name": "Hy4 Flash (Tencent Cloud)",
-        "provider": "tencent",
-        "model_id": "group/hy-flash",
+        "name": "Hy4 Flash",
+        "provider": "Tencent",
+        "model_id": "tencent/hy4-flash",
     },
 }
 
