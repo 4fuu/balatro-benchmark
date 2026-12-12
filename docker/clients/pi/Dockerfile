@@ -14,7 +14,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # pi, outside any directory the agent works in.
-RUN npm install --global --prefix /opt/pi @earendil-works/pi-coding-agent@1.8.0 \
+RUN npm install --global --prefix /opt/pi @earendil-works/pi-coding-agent@1.10.0 \
  && ln -s /opt/pi/bin/pi /usr/local/bin/pi
 
 # cairn: read-only search over the agent's own past sessions. Its pi adapter

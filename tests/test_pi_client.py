@@ -16,7 +16,9 @@ argv = sys.argv[1:]
 agent_dir = Path(argv[argv.index("--agent-dir") + 1])
 files = {{p.name: p.read_text() for p in sorted(agent_dir.iterdir()) if p.is_file()}}
 Path(os.environ["PI_DUMP"]).write_text(json.dumps({{"argv": argv, "files": files}}))
-print(json.dumps({{"type": "message_end", "message": {{"content": [{{"type": "text", "text": "done"}}], "usage": {{"input": 1}}}}}}))
+print(json.dumps({{"type": "session", "version": 3, "id": "fake", "cwd": os.getcwd()}}))
+print(json.dumps({{"type": "message_end", "message": {{"role": "assistant", "content": [{{"type": "text", "text": "done"}}], "stopReason": "stop", "usage": {{"input": 1}}}}}}))
+print(json.dumps({{"type": "agent_settled", "aborted": False}}))
 """
 
 SERVER_COMMAND = ["python", "-m", "balatro_bench.server"]
@@ -112,16 +114,18 @@ def test_usage_sums_every_assistant_request(fake_pi: Path, tmp_path: Path, monke
     binary = tmp_path / "fake-pi-usage"
     binary.write_text(f"""#!{sys.executable}
 import json
+print(json.dumps({{"type": "session", "version": 3, "id": "usage"}}))
 for role, usage in (
     ("user", None),
     ("assistant", {{"input": 100, "output": 10, "cacheRead": 1000, "cacheWrite": 0, "reasoning": 4, "totalTokens": 1110}}),
     ("toolResult", None),
     ("assistant", {{"input": 50, "output": 7, "cacheRead": 900, "cacheWrite": 1, "reasoning": 2, "totalTokens": 958}}),
 ):
-    message = {{"role": role, "content": []}}
+    message = {{"role": role, "content": [], "stopReason": "stop"}}
     if usage:
         message["usage"] = usage
     print(json.dumps({{"type": "message_end", "message": message}}))
+print(json.dumps({{"type": "agent_settled", "aborted": False}}))
 """)
     binary.chmod(0o755)
     monkeypatch.setenv("BALATRO_BENCH_PI_BIN", str(binary))
@@ -140,6 +144,7 @@ for role, usage in (
 def test_explicit_model_selection_with_supplied_config(fake_pi: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BALATRO_BENCH_PI_PROVIDER", "custom")
     monkeypatch.setenv("BALATRO_BENCH_PI_MODEL", "m2")
+    monkeypatch.setenv("BALATRO_BENCH_PI_THINKING", "high")
     config = tmp_path / "config"
     config.mkdir()
     models = '{"providers": {"custom": {}}}\n'
@@ -152,6 +157,7 @@ def test_explicit_model_selection_with_supplied_config(fake_pi: Path, tmp_path: 
     argv = dump["argv"]
     assert argv[argv.index("--provider") + 1] == "custom"
     assert argv[argv.index("--model") + 1] == "m2"
+    assert argv[argv.index("--thinking") + 1] == "high"
     assert dump["files"]["models.json"] == models
 
 
@@ -170,3 +176,37 @@ def test_malformed_mcp_json_reports_error(fake_pi: Path, tmp_path: Path) -> None
 
     assert transcript.error is not None
     assert "could not prepare" in transcript.error
+
+
+def test_provider_error_is_reported_even_when_pi_exits_zero(
+    fake_pi: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = Path(__file__).parent / "fixtures" / "pi" / "provider_error.jsonl"
+    binary = tmp_path / "fake-pi-provider"
+    binary.write_text(
+        f"#!{sys.executable}\nimport sys\nsys.stdout.write({fixture.read_text(encoding='utf-8')!r})\n"
+    )
+    binary.chmod(0o755)
+    monkeypatch.setenv("BALATRO_BENCH_PI_BIN", str(binary))
+
+    transcript = PiClient().run(SERVER_COMMAND, SERVER_ENV, tmp_path, "play")
+
+    assert transcript.error is not None
+    assert "model request failed" in transcript.error
+
+
+def test_a_clean_event_stream_has_no_error(
+    fake_pi: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = Path(__file__).parent / "fixtures" / "pi" / "clean_exit.jsonl"
+    binary = tmp_path / "fake-pi-clean"
+    binary.write_text(
+        f"#!{sys.executable}\nimport sys\nsys.stdout.write({fixture.read_text(encoding='utf-8')!r})\n"
+    )
+    binary.chmod(0o755)
+    monkeypatch.setenv("BALATRO_BENCH_PI_BIN", str(binary))
+
+    transcript = PiClient().run(SERVER_COMMAND, SERVER_ENV, tmp_path, "play")
+
+    assert transcript.error is None
+    assert transcript.final_text == "I am done."

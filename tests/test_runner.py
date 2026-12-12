@@ -289,6 +289,7 @@ def test_run_once_rejects_an_unknown_client(tmp_path) -> None:
 def test_validate_server_result_accepts_the_contract() -> None:
     validate_server_result(valid_result())
     validate_server_result(valid_result(best_hand_name=None, stake=8))
+    validate_server_result(valid_result(ended="agent_exit"))
 
 
 def test_validate_server_result_rejects_bad_fields() -> None:
