@@ -7,13 +7,7 @@ import { gsap, reducedMotion } from '../lib/motion';
 
 const SCORING_URL = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring.md';
 
-/** Copy fades over a quarter of the runway, so one wheel notch is one step. */
-const COPY_FADE_START = 0.02;
 const COPY_FADE_END = 0.24;
-/** Lift the copy clear of the board header before it reaches the fold. */
-const COPY_LIFT_PX = 650;
-const COPY_SCALE = 0.06;
-const SCRUB_SECONDS = 0.45;
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ramp = (v: number, from: number, to: number) => clamp01((v - from) / (to - from));
@@ -42,8 +36,8 @@ export const Hero: Component = () => {
       const scroll = { progress: 0 };
       const render = (p: number) => {
         if (copy) {
-          copy.style.transform = `translate3d(0, ${(-p * COPY_LIFT_PX).toFixed(1)}px, 0) scale(${(1 - p * COPY_SCALE).toFixed(4)})`;
-          copy.style.opacity = String(1 - ramp(p, COPY_FADE_START, COPY_FADE_END));
+          copy.style.transform = `translate3d(0, ${-p * 100}vh, 0) scale(${1 - p * 0.06})`;
+          copy.style.opacity = String(1 - ramp(p, 0.02, COPY_FADE_END));
           copy.style.visibility = p >= COPY_FADE_END ? 'hidden' : 'visible';
         }
         if (cue) cue.style.opacity = String(1 - ramp(p, 0.01, 0.1));
@@ -58,7 +52,7 @@ export const Hero: Component = () => {
           trigger: el,
           start: 'top top',
           end: 'bottom bottom',
-          scrub: SCRUB_SECONDS,
+          scrub: 0.45,
         },
         onUpdate: () => render(scroll.progress),
       });

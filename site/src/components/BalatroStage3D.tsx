@@ -269,9 +269,6 @@ export const BalatroStage3D: Component = () => {
     resize();
     window.addEventListener('resize', resize);
 
-    // Scroll-linked state. GSAP eases the tween value itself, so the stage
-    // interpolates small wheel steps and reversals instead of jumping to the
-    // trigger's raw progress.
     const scroll = { depth: 0, intro: reduced ? 1 : 0 };
     const ctx = gsap.context(() => {
       if (!reduced) {

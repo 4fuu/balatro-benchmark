@@ -1,8 +1,3 @@
-/**
- * Keep the homepage's native scrolling untouched: the wheel, keyboard, touch
- * and scrollbar all stay native. Only the root scrollbar is hidden, with its
- * measured gutter kept so the layout does not shift when the page mounts.
- */
 export function attachHomeScroll(): () => void {
   const root = document.documentElement;
   const gutter = Math.max(0, window.innerWidth - root.clientWidth);
