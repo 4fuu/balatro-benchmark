@@ -14,7 +14,7 @@ import { handName, t, toolLabel } from '../../lib/i18n';
 import { formatInt } from '../../lib/format';
 import { CardRow } from './PlayingCard';
 import { ReplayArt } from './ReplayArt';
-import { jokerArtPath, shopArtPath } from './replayArt';
+import { jokerArtPath, shopArtPath } from './replayArtPaths';
 import { blindLabel, blindName, itemName, phaseText, RC } from './replayI18n';
 import { parseCardTokens, type ReplayFrame, type ReplayShopItem } from './replayState';
 

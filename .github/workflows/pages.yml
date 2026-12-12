@@ -54,12 +54,16 @@ jobs:
           set -euo pipefail
           dest="$GITHUB_WORKSPACE/site/replay-assets"
           mkdir "$dest"
-          find playing-cards jokers negative-jokers tarot spectral planet vouchers booster-packs \
+          find playing-cards jokers negative-jokers tarot negative-tarot planet negative-planet \
+            spectral negative-spectral vouchers booster-packs \
             -maxdepth 1 -type f -name '*.png' ! -name '*(Old).png' \
             ! -name 'Locked *' ! -name 'Undiscovered *' ! -name 'Booster Pack (empty*' \
             -exec cp --parents -t "$dest" {} +
           cp --parents 'decks/Red Deck.png' 'card-modifiers/Stone Card.png' "$dest"
           test "$(find "$dest/playing-cards" -name '*.png' | wc -l)" -eq 52
+          test "$(find "$dest/jokers" -name '*.png' ! -name 'Joker (*' | wc -l)" -eq 150
+          test "$(find "$dest/negative-tarot" "$dest/negative-planet" "$dest/negative-spectral" \
+            -name '*.png' | wc -l)" -eq 50
       - name: Build
         working-directory: site
         run: npm run build

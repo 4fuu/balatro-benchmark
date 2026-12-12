@@ -21,34 +21,7 @@ const englishNames = (...tables: Array<Record<string, { en: string }>>): English
   return out;
 };
 
-/** Jokers present in published runs but not yet listed in the display tables. */
-const EXTRA_JOKER_EN: EnglishNames = {
-  j_bootstraps: 'Bootstraps',
-  j_constellation: 'Constellation',
-  j_dna: 'DNA',
-  j_drivers_license: "Driver's License",
-  j_family: 'The Family',
-  j_flash: 'Flash Card',
-  j_flower_pot: 'Flower Pot',
-  j_glass: 'Glass Joker',
-  j_hack: 'Hack',
-  j_hit_the_road: 'Hit the Road',
-  j_lucky_cat: 'Lucky Cat',
-  j_midas_mask: 'Midas Mask',
-  j_mr_bones: 'Mr. Bones',
-  j_ramen: 'Ramen',
-  j_satellite: 'Satellite',
-  j_selzer: 'Seltzer',
-  j_space: 'Space Joker',
-  j_stone: 'Stone Joker',
-  j_stuntman: 'Stuntman',
-  j_yorick: 'Yorick',
-};
-
-const JOKER_EN = {
-  ...englishNames(JOKER_NAMES, EXTRA_JOKER_NAMES),
-  ...EXTRA_JOKER_EN,
-};
+const JOKER_EN = englishNames(JOKER_NAMES, EXTRA_JOKER_NAMES);
 
 /** Only the base Joker has printed foil, holo, poly and negative variants. */
 const JOKER_EDITION_PATHS: EnglishNames = {
@@ -68,36 +41,7 @@ export function jokerArtPath(id: string, edition?: string): string | undefined {
   return `jokers/${name}.png`;
 }
 
-const EXTRA_CONSUMABLE_EN: EnglishNames = {
-  c_black_hole: 'Black Hole',
-  c_ceres: 'Ceres',
-  c_eris: 'Eris',
-  c_moon: 'The Moon',
-  c_planet_x: 'Planet X',
-  c_strength: 'Strength',
-  c_ankh: 'Ankh',
-  c_aura: 'Aura',
-  c_cryptid: 'Cryptid',
-  c_deja_vu: 'Deja Vu',
-  c_ectoplasm: 'Ectoplasm',
-  c_familiar: 'Familiar',
-  c_grim: 'Grim',
-  c_hex: 'Hex',
-  c_immolate: 'Immolate',
-  c_incantation: 'Incantation',
-  c_medium: 'Medium',
-  c_ouija: 'Ouija',
-  c_sigil: 'Sigil',
-  c_talisman: 'Talisman',
-  c_the_soul: 'The Soul',
-  c_trance: 'Trance',
-  c_wraith: 'Wraith',
-};
-
-const CONSUMABLE_EN = {
-  ...englishNames(CONSUMABLE_NAMES),
-  ...EXTRA_CONSUMABLE_EN,
-};
+const CONSUMABLE_EN = englishNames(CONSUMABLE_NAMES);
 
 const PLANET_IDS = new Set([
   'c_earth',
@@ -129,8 +73,8 @@ const SPECTRAL_IDS = new Set([
   'c_medium',
   'c_ouija',
   'c_sigil',
+  'c_soul',
   'c_talisman',
-  'c_the_soul',
   'c_trance',
   'c_wraith',
 ]);
@@ -140,22 +84,13 @@ export function consumableArtPath(id: string, edition?: string): string | undefi
   if (!name) return undefined;
   const category = SPECTRAL_IDS.has(id) ? 'spectral' : PLANET_IDS.has(id) ? 'planet' : 'tarot';
   // The private deck has no Negative Black Hole or The Soul; keep the normal card.
-  if (edition?.toLowerCase() === 'negative' && id !== 'c_black_hole' && id !== 'c_the_soul') {
+  if (edition?.toLowerCase() === 'negative' && id !== 'c_black_hole' && id !== 'c_soul') {
     return `negative-${category}/${name} (Negative).png`;
   }
   return `${category}/${name}.png`;
 }
 
-const EXTRA_VOUCHER_EN: EnglishNames = {
-  v_hone: 'Hone',
-  v_liquidation: 'Liquidation',
-  v_palette: 'Palette',
-};
-
-const VOUCHER_EN = {
-  ...englishNames(VOUCHER_NAMES, EXTRA_VOUCHER_NAMES),
-  ...EXTRA_VOUCHER_EN,
-};
+const VOUCHER_EN = englishNames(VOUCHER_NAMES, EXTRA_VOUCHER_NAMES);
 
 export function voucherArtPath(id: string): string | undefined {
   const name = VOUCHER_EN[id];
