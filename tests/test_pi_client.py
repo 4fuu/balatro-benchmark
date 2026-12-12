@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from balatro_bench.pi_client import PiClient
+from balatro_bench.pi_client import PiClient, is_verified_wrap_up
+from tests.wrap_up_fixtures import wrap_up_case
 
 FAKE_PI = f"""#!{sys.executable}
 import json, os, sys
@@ -210,3 +211,347 @@ def test_a_clean_event_stream_has_no_error(
 
     assert transcript.error is None
     assert transcript.final_text == "I am done."
+
+
+def _terminal_tool_result_event(transcript: dict) -> dict:
+    for event in transcript["raw_events"]:
+        if event.get("type") != "message_end":
+            continue
+        message = event.get("message")
+        if isinstance(message, dict) and message.get("role") == "toolResult":
+            return event
+    raise AssertionError("fixture has no toolResult message")
+
+
+def _terminal_tool_result(transcript: dict) -> dict:
+    return _terminal_tool_result_event(transcript)["message"]
+
+
+def _terminal_text(transcript: dict) -> str:
+    return _terminal_tool_result(transcript)["content"][0]["text"]
+
+
+def _set_terminal_text(transcript: dict, text: str) -> None:
+    _terminal_tool_result(transcript)["content"][0]["text"] = text
+    _outer_event(transcript, "tool_execution_end")["result"]["content"][0]["text"] = text
+
+
+def _outer_event(transcript: dict, kind: str) -> dict:
+    for event in transcript["raw_events"]:
+        if event.get("type") == kind and event.get("toolName") == "play_hand":
+            return event
+    raise AssertionError(f"fixture has no outer {kind}")
+
+
+def _set_ended(result: dict, events: list[dict], ended: str) -> None:
+    result["ended"] = ended
+    result["won"] = False
+    events[-1]["result"] = dict(result)
+
+
+@pytest.mark.parametrize("rendering", ["full", "compact"])
+def test_verified_wrap_up_accepts_terminal_loss_and_win(rendering: str) -> None:
+    for ended, won in (("game_over", False), ("won", True)):
+        result, transcript, events = wrap_up_case(
+            rendering=rendering, ended=ended, won=won
+        )
+        assert result["phase"] == ("game_over" if ended == "game_over" else "round_eval")
+        assert is_verified_wrap_up(transcript, result, events)
+        lines = _terminal_text(transcript).splitlines()
+        assert lines[0].startswith("OK:")
+        if rendering == "full":
+            assert lines[1] == "# Turn"
+            assert "## Run over" in lines
+        else:
+            assert "Legal: - none (the run is over)" in lines
+        names = {
+            event.get("toolName")
+            for event in transcript["raw_events"]
+            if event.get("type", "").startswith("tool_execution_")
+        }
+        assert "play_hand" in names
+        assert "mcp__balatro__balatro_play_hand" in names
+
+
+@pytest.mark.parametrize("rendering", ["full", "compact"])
+def test_verified_wrap_up_allows_an_earlier_rejected_move(rendering: str) -> None:
+    result, transcript, events = wrap_up_case(rendering=rendering)
+    rejected = {
+        "type": "toolCall",
+        "id": "call-rejected",
+        "name": "play_hand",
+        "arguments": {"card_ids": [1]},
+    }
+    transcript["raw_events"][4:4] = [
+        {
+            "type": "message_end",
+            "message": {
+                "role": "assistant",
+                "content": [rejected],
+                "stopReason": "toolUse",
+            },
+        },
+        {
+            "type": "tool_execution_start",
+            "toolCallId": "call-rejected",
+            "toolName": "play_hand",
+        },
+        {
+            "type": "tool_execution_end",
+            "toolCallId": "call-rejected",
+            "toolName": "play_hand",
+            "isError": False,
+            "result": {
+                "content": [{"type": "text", "text": "rejected"}],
+                "details": {"action": "play_hand", "ok": False, "full": False},
+            },
+        },
+        {
+            "type": "message_end",
+            "message": {
+                "role": "toolResult",
+                "toolCallId": "call-rejected",
+                "toolName": "play_hand",
+                "content": [{"type": "text", "text": "rejected"}],
+                "isError": False,
+            },
+        },
+    ]
+    assert is_verified_wrap_up(transcript, result, events)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(
+            lambda result, transcript, events: transcript.__setitem__("raw_events", []),
+            id="missing-raw-events",
+        ),
+        pytest.param(
+            lambda result, transcript, events: transcript.__setitem__(
+                "raw_events", "not-a-list"
+            ),
+            id="raw-events-not-a-list",
+        ),
+        pytest.param(
+            lambda result, transcript, events: transcript.__setitem__(
+                "error", "a different failure"
+            ),
+            id="error-reason-mismatch",
+        ),
+        pytest.param(
+            lambda result, transcript, events: transcript["raw_events"].insert(
+                -4,
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [],
+                        "stopReason": "error",
+                    },
+                },
+            ),
+            id="earlier-assistant-error",
+        ),
+        pytest.param(
+            lambda result, transcript, events: transcript["raw_events"].insert(
+                -4, {"type": "auto_retry_end", "success": False}
+            ),
+            id="retry",
+        ),
+        pytest.param(
+            lambda result, transcript, events: next(
+                event
+                for event in transcript["raw_events"]
+                if event.get("type") == "agent_end"
+            ).__setitem__("willRetry", True),
+            id="will-retry",
+        ),
+        pytest.param(
+            lambda result, transcript, events: transcript["raw_events"][-1].__setitem__(
+                "aborted", True
+            ),
+            id="aborted",
+        ),
+        pytest.param(
+            lambda result, transcript, events: _outer_event(
+                transcript, "tool_execution_start"
+            ).__setitem__("toolCallId", "wrong-call"),
+            id="outer-start-id-mismatch",
+        ),
+        pytest.param(
+            lambda result, transcript, events: _outer_event(
+                transcript, "tool_execution_end"
+            ).__setitem__("toolName", "discard_hand"),
+            id="outer-end-name-mismatch",
+        ),
+        pytest.param(
+            lambda result, transcript, events: _outer_event(
+                transcript, "tool_execution_end"
+            ).__setitem__("isError", True),
+            id="failed-execution-end",
+        ),
+        pytest.param(
+            lambda result, transcript, events: _outer_event(
+                transcript, "tool_execution_end"
+            )["result"]["details"].__setitem__("ok", False),
+            id="rejected-move-details",
+        ),
+        pytest.param(
+            lambda result, transcript, events: transcript["raw_events"].remove(
+                _terminal_tool_result_event(transcript)
+            ),
+            id="missing-tool-result",
+        ),
+        pytest.param(
+            lambda result, transcript, events: _set_terminal_text(
+                transcript,
+                _terminal_text(transcript).replace(
+                    "Phase: game_over", "Phase: selecting_hand"
+                ),
+            ),
+            id="phase-mismatch",
+        ),
+        pytest.param(
+            lambda result, transcript, events: _set_terminal_text(
+                transcript,
+                _terminal_text(transcript).replace(
+                    "## Run over\nEnded: game_over · won: no", ""
+                ),
+            ),
+            id="missing-run-over",
+        ),
+        pytest.param(
+            lambda result, transcript, events: events[-2]["arguments"].__setitem__(
+                "card_ids", [9, 9]
+            ),
+            id="server-action-arguments-mismatch",
+        ),
+        pytest.param(
+            lambda result, transcript, events: events[-2]["state"].__setitem__(
+                "phase", "selecting_hand"
+            ),
+            id="server-action-phase-mismatch",
+        ),
+        pytest.param(
+            lambda result, transcript, events: events[-2]["replay"].__setitem__(
+                "phase", "selecting_hand"
+            ),
+            id="server-action-replay-phase-mismatch",
+        ),
+        pytest.param(
+            lambda result, transcript, events: _set_ended(result, events, "agent_exit"),
+            id="agent-exit",
+        ),
+        pytest.param(
+            lambda result, transcript, events: _set_ended(
+                result, events, "step_budget"
+            ),
+            id="step-budget",
+        ),
+        pytest.param(
+            lambda result, transcript, events: transcript["raw_events"].insert(
+                -4,
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "type": "toolCall",
+                                "id": "call-pending",
+                                "name": "play_hand",
+                                "arguments": {"card_ids": [1]},
+                            }
+                        ],
+                        "stopReason": "toolUse",
+                    },
+                },
+            ),
+            id="pending-table-call",
+        ),
+        pytest.param(
+            lambda result, transcript, events: transcript["raw_events"].insert(
+                -4,
+                {
+                    "type": "tool_execution_start",
+                    "toolCallId": "call-note",
+                    "toolName": "bash",
+                },
+            ),
+            id="later-execution-before-failure",
+        ),
+        pytest.param(
+            lambda result, transcript, events: transcript["raw_events"].insert(
+                -4,
+                {
+                    "type": "tool_execution_start",
+                    "toolCallId": "call-wrap-up",
+                    "toolName": "bash",
+                },
+            ),
+            id="executed-wrap-up-call",
+        ),
+        pytest.param(
+            lambda result, transcript, events: transcript["raw_events"][-4]["message"][
+                "content"
+            ].append(
+                {
+                    "type": "toolCall",
+                    "id": "call-table-wrap-up",
+                    "name": "play_hand",
+                    "arguments": {"card_ids": [1]},
+                }
+            ),
+            id="failing-message-table-call",
+        ),
+    ],
+)
+def test_verified_wrap_up_rejects_incomplete_or_contradictory_evidence(mutate) -> None:
+    result, transcript, events = wrap_up_case()
+    mutate(result, transcript, events)
+    assert not is_verified_wrap_up(transcript, result, events)
+
+
+@pytest.mark.parametrize("rendering", ["full", "compact"])
+def test_verified_wrap_up_rejects_nonempty_legal_actions(rendering: str) -> None:
+    result, transcript, events = wrap_up_case(
+        rendering=rendering, legal=["balatro_play_hand(card_ids)"]
+    )
+    assert not is_verified_wrap_up(transcript, result, events)
+
+
+def test_wrap_up_requires_consistent_legal_actions() -> None:
+    result, transcript, events = wrap_up_case(rendering="compact")
+    _set_terminal_text(transcript, _terminal_text(transcript) + "\nLegal: play_hand")
+    assert not is_verified_wrap_up(transcript, result, events)
+
+
+def test_wrap_up_rejects_an_outstanding_call_before_the_final_play() -> None:
+    result, transcript, events = wrap_up_case()
+    transcript["raw_events"][4]["message"]["content"].insert(
+        0, {"type": "toolCall", "name": "discard_hand", "id": "unresolved"}
+    )
+    assert not is_verified_wrap_up(transcript, result, events)
+
+
+@pytest.mark.parametrize("field", ["state", "replay"])
+def test_wrap_up_requires_matching_lifecycle_phase(field: str) -> None:
+    result, transcript, events = wrap_up_case()
+    events[-1][field] = {**events[-1][field], "phase": "selecting_hand"}
+    assert not is_verified_wrap_up(transcript, result, events)
+
+
+def test_verified_wrap_up_rejects_contradictory_result_outcome() -> None:
+    result, transcript, events = wrap_up_case()
+    result["phase"] = "round_eval"
+    events[-2]["state"]["phase"] = "round_eval"
+    events[-1]["state"]["phase"] = "round_eval"
+    events[-1]["replay"]["phase"] = "round_eval"
+    events[-1]["result"] = dict(result)
+    assert not is_verified_wrap_up(transcript, result, events)
+
+    result, transcript, events = wrap_up_case(ended="won", won=True)
+    result["won"] = False
+    events[-1]["result"] = dict(result)
+    assert not is_verified_wrap_up(transcript, result, events)

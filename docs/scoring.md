@@ -60,6 +60,8 @@ Use [Running the benchmark](running.md) for container, pi, history, and parallel
 
 A normal loss, a voluntary stop, or an exhausted action budget scores the verified progress. An exit attributed to the model with no verified progress scores 0. Only a verifiable infrastructure failure or a corrupted record may be rerun. Restore the memory state from before that game; if that is impossible, rerun the whole sequence. Keep every raw attempt and do not choose the best result. A rerun replaces the failed attempt, so the published batch has exactly one result per planned game. A batch with untrusted or incomplete state is not officially ranked.
 
+**Keep the original win or loss if the only provider error occurred during wrap-up.** Both the panel runner and the publisher must verify from event order that pi received the server's final result with no legal moves left before the failed request. No tool may run afterward. An earlier error, a retry, an unresolved table call, or conflicting evidence still blocks acceptance. This exception never applies to voluntary exits or exhausted budgets. See the [verification rules](model-benchmark-guide.md#3-handling-crashes-partial-runs-and-verification-mismatches).
+
 Compare models only within one batch. A new batch uses new seeds, and different batches are shown separately. To track a model across batches, rerun a fixed reference model at a fixed version in each batch; do not normalize against that batch's opponents.
 
 Publish each sequence's score and the pooled batch score. Within a batch, report paired per-sequence differences. History makes games dependent, so 100 games are not 100 independent experiments. With five sequences, list the five differences; do not declare a winner on a small margin.
