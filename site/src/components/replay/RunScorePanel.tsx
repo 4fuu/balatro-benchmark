@@ -7,13 +7,14 @@
 import type { Component } from 'solid-js';
 import { createMemo, For, Show } from 'solid-js';
 import { formatScore } from '../../lib/format';
-import { endingLabel, t } from '../../lib/i18n';
+import { t } from '../../lib/i18n';
+import { scoringHref } from '../../lib/router';
 import { roundScore, v2RunScore, v2ScoreLadder, v2Stages } from '../../lib/scoring';
-import { scoringHref, scoringLabel } from '../../lib/router';
 import type { Manifest, RunDetail } from '../../lib/types';
 
 export const RUN_SCORE_COPY = {
   tab: { zh: '单局评分', en: 'Run score' },
+  tabShort: { zh: '评分', en: 'Score' },
   published: { zh: '已发布分数', en: 'Published score' },
   stages: { zh: '已完成阶段', en: 'Completed stages' },
   batch: { zh: '批次', en: 'Batch' },
@@ -23,27 +24,34 @@ export const RUN_SCORE_COPY = {
   cleared: { zh: '是否通关', en: 'Cleared' },
   yes: { zh: '是', en: 'Yes' },
   no: { zh: '否', en: 'No' },
+  endingWon: { zh: '通关', en: 'Won' },
+  endingGameOver: { zh: '对局结束', en: 'Game over' },
+  endingAgentExit: { zh: '主动退出', en: 'Agent exit' },
+  endingStepBudget: { zh: '步数用尽', en: 'Step budget' },
   explanation: { zh: '计分方式', en: 'How it is scored' },
   intro: {
-    zh: 'v2 不使用九轴加权，只按引擎确认的最高阶段计分。同一批次内的对局共用种子顺序，可以直接比较。',
-    en: 'v2 uses no nine-axis weighting: it scores only the highest stage the engine confirms. Runs in one batch share the same seed order and are directly comparable.',
+    zh: 'v2 按引擎确认的已完成阶段计分，通关固定 100 分。',
+    en: 'v2 scores the completed stages the engine confirms; a win is always 100.',
   },
   bossLoss: {
-    zh: 'Ante 8 Boss 未击破按 7 个阶段计，得 83.7 分；只有引擎确认的通关才记 8 个阶段、固定 100 分。',
-    en: 'Losing to the Ante 8 boss counts seven stages, or 83.7 points. Only an engine-confirmed win counts eight stages and scores exactly 100.',
+    zh: 'Ante 8 Boss 未击破记 7 个阶段（83.7 分）。',
+    en: 'Losing to the Ante 8 boss counts seven stages (83.7 points).',
   },
   ladder: { zh: '单局分阶梯', en: 'Run-score ladder' },
-  ladderResult: { zh: '结局', en: 'Result' },
-  ladderLoss: { zh: 'Ante {ante} 败局', en: 'Lost in Ante {ante}' },
-  ladderWon: { zh: '通关', en: 'Won' },
   current: { zh: '本局', en: 'This run' },
   ladderStages: { zh: '阶段', en: 'Stages' },
   ladderScore: { zh: '分数', en: 'Score' },
-  rounding: {
-    zh: '已发布分数按四舍五入保留一位小数；显示分数相同即为并列。',
-    en: 'Published scores round half-up to one decimal; equal displayed scores are ties.',
-  },
+  scoringRules: { zh: '评分规则', en: 'Scoring rules' },
 } as const;
+
+/** V2 endings keep their actual exit reason instead of collapsing to win/loss. */
+export function runEndingLabel(ending: string, won: boolean): string {
+  if (won || ending === 'won') return t(RUN_SCORE_COPY.endingWon);
+  if (ending === 'game_over') return t(RUN_SCORE_COPY.endingGameOver);
+  if (ending === 'agent_exit') return t(RUN_SCORE_COPY.endingAgentExit);
+  if (ending === 'step_budget') return t(RUN_SCORE_COPY.endingStepBudget);
+  return ending;
+}
 
 interface Props {
   manifest: Manifest;
@@ -95,19 +103,15 @@ export const RunScorePanel: Component<Props> = props => {
 
   const ladder = createMemo(() => v2ScoreLadder());
 
-  const isCurrent = (row: { won: boolean; stages: number }) =>
-    row.won === props.run.outcome.won && row.stages === stages();
+  const isCurrent = (row: { stages: number }) => row.stages === stages();
 
-  const formula = createMemo(
-    () =>
-      `100 × (${stages()} / 8)^(4/3) = ${formatScore(
-        roundScore(v2RunScore(props.run.outcome.max_ante, props.run.outcome.won)),
-      )}`,
+  const computedScore = createMemo(() =>
+    formatScore(roundScore(v2RunScore(props.run.outcome.max_ante, props.run.outcome.won))),
   );
 
   return (
-    <section class="grid items-stretch gap-4 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-      <div class="flex flex-col rounded-[14px] bg-elevated p-5">
+    <section class="grid items-start gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+      <div class="rounded-[14px] bg-elevated p-5">
         <div class="flex items-start justify-between gap-4">
           <div>
             <h3 class="text-[11.5px] tracking-[0.08em] text-ink-3 uppercase">
@@ -126,7 +130,7 @@ export const RunScorePanel: Component<Props> = props => {
                 : 'bg-[rgba(245,242,235,0.06)] text-ink-3',
             ].join(' ')}
           >
-            {endingLabel(props.run.outcome.ending, props.run.outcome.won)}
+            {runEndingLabel(props.run.outcome.ending, props.run.outcome.won)}
           </span>
         </div>
 
@@ -170,49 +174,57 @@ export const RunScorePanel: Component<Props> = props => {
           </For>
         </dl>
 
-        <p class="mt-auto pt-5 text-[10.5px] leading-[1.6] text-ink-3">
-          {t(RUN_SCORE_COPY.rounding)}
-        </p>
+        <div class="mt-6 hairline-t pt-5">
+          <h3 class="text-[11.5px] tracking-[0.08em] text-ink-3 uppercase">
+            {t(RUN_SCORE_COPY.explanation)}
+          </h3>
+          <p class="mt-3 text-[12.5px] leading-[1.7] text-ink-2">{t(RUN_SCORE_COPY.intro)}</p>
+          <div class="mt-3 rounded-[10px] bg-[rgba(245,242,235,0.04)] px-3 py-2.5">
+            <div class="num text-[12.5px] text-ink">
+              100 × ({stages()} / 8)
+              <sup class="ml-[1px] align-super text-[9px]">4/3</sup>
+              {' = '}
+              {computedScore()}
+            </div>
+          </div>
+          <Show
+            when={
+              props.run.outcome.ending === 'game_over' &&
+              !props.run.outcome.won &&
+              props.run.outcome.max_ante >= 8
+            }
+          >
+            <p class="mt-3 text-[11.5px] leading-[1.65] text-ink-3">
+              {t(RUN_SCORE_COPY.bossLoss)}
+            </p>
+          </Show>
+        </div>
       </div>
 
       <div class="rounded-[14px] bg-elevated p-5">
-        <h3 class="text-[11.5px] tracking-[0.08em] text-ink-3 uppercase">
-          {t(RUN_SCORE_COPY.explanation)}
-        </h3>
-        <p class="mt-3 text-[12.5px] leading-[1.7] text-ink-2">{t(RUN_SCORE_COPY.intro)}</p>
-        <div class="mt-3 rounded-[10px] bg-[rgba(245,242,235,0.04)] px-3 py-2.5">
-          <div class="num text-[12.5px] text-ink">{formula()}</div>
-        </div>
-        <p class="mt-3 text-[11.5px] leading-[1.65] text-ink-3">{t(RUN_SCORE_COPY.bossLoss)}</p>
-
-        <div class="mt-5 flex items-baseline justify-between gap-3">
-          <h4 class="text-[11.5px] tracking-[0.08em] text-ink-3 uppercase">
+        <div class="flex items-baseline justify-between gap-3">
+          <h3 class="text-[11.5px] tracking-[0.08em] text-ink-3 uppercase">
             {t(RUN_SCORE_COPY.ladder)}
-          </h4>
-          <span class="text-[10.5px] text-ink-3">
-            <a
-              href={scoringHref('v2')}
-              target="_blank"
-              rel="noreferrer"
-              class="transition-colors hover:text-ink-2"
-            >
-              {scoringLabel('v2')}
-            </a>
-          </span>
+          </h3>
+          <a
+            href={scoringHref('v2')}
+            target="_blank"
+            rel="noreferrer"
+            class="text-[10.5px] text-ink-3 transition-colors hover:text-ink-2"
+          >
+            {t(RUN_SCORE_COPY.scoringRules)}
+          </a>
         </div>
 
-        <div class="mt-1.5 overflow-x-auto">
+        <div class="mt-2 overflow-x-auto">
           <table class="w-full border-collapse text-[12.5px]">
             <caption class="sr-only">{t(RUN_SCORE_COPY.ladder)}</caption>
             <thead>
               <tr class="text-left text-[10px] tracking-[0.08em] text-ink-3 uppercase">
                 <th scope="col" class="py-1.5 pr-3 font-normal">
-                  {t(RUN_SCORE_COPY.ladderResult)}
-                </th>
-                <th scope="col" class="px-2 py-1.5 text-right font-normal">
                   {t(RUN_SCORE_COPY.ladderStages)}
                 </th>
-                <th scope="col" class="py-1.5 pl-2 text-right font-normal">
+                <th scope="col" class="py-1.5 text-right font-normal">
                   {t(RUN_SCORE_COPY.ladderScore)}
                 </th>
               </tr>
@@ -223,13 +235,11 @@ export const RunScorePanel: Component<Props> = props => {
                   <tr class={isCurrent(row) ? 'bg-gold/8' : ''}>
                     <td
                       class={[
-                        'py-2 pr-3',
+                        'num py-2.5 pr-3 text-[13px]',
                         isCurrent(row) ? 'text-gold' : 'text-ink-2',
                       ].join(' ')}
                     >
-                      {row.won
-                        ? t(RUN_SCORE_COPY.ladderWon)
-                        : t(RUN_SCORE_COPY.ladderLoss).replace('{ante}', String(row.ante))}
+                      {row.stages}
                       <Show when={isCurrent(row)}>
                         <span class="ml-2 rounded-full bg-gold/14 px-1.5 py-[1px] text-[9.5px] leading-none text-gold">
                           {t(RUN_SCORE_COPY.current)}
@@ -238,15 +248,7 @@ export const RunScorePanel: Component<Props> = props => {
                     </td>
                     <td
                       class={[
-                        'num px-2 py-2 text-right',
-                        isCurrent(row) ? 'text-gold' : 'text-ink-2',
-                      ].join(' ')}
-                    >
-                      {row.stages}
-                    </td>
-                    <td
-                      class={[
-                        'num py-2 pl-2 text-right',
+                        'num py-2.5 text-right text-[13px]',
                         isCurrent(row) ? 'text-gold' : 'text-ink',
                       ].join(' ')}
                     >

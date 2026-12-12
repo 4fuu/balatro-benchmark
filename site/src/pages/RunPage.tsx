@@ -5,7 +5,7 @@ import { ScoreNumber } from '../components/ScoreNumber';
 import { AnteRoundBreakdown } from '../components/replay/AnteRoundBreakdown';
 import { BalatroTableStage } from '../components/replay/BalatroTableStage';
 import { PlaybackBar } from '../components/replay/PlaybackBar';
-import { RunScorePanel, RUN_SCORE_COPY } from '../components/replay/RunScorePanel';
+import { RunScorePanel, RUN_SCORE_COPY, runEndingLabel } from '../components/replay/RunScorePanel';
 import { RunTelemetryChart } from '../components/replay/RunTelemetryChart';
 import { blindLabel, itemName, RC, t } from '../components/replay/replayI18n';
 import { buildReplay, nextRoundStart, prevRoundStart, totalTokens } from '../components/replay/replayState';
@@ -44,6 +44,11 @@ export const RunPage: Component<Props> = props => {
 
   const model = createMemo(() => buildReplay(props.run));
   const isV2 = createMemo(() => props.run.standard === 'v2');
+  const outcomeLabel = createMemo(() =>
+    isV2()
+      ? runEndingLabel(props.run.outcome.ending, props.run.outcome.won)
+      : endingLabel(props.run.outcome.ending, props.run.outcome.won),
+  );
 
   const [index, setIndex] = createSignal(0);
   const [playing, setPlaying] = createSignal(false);
@@ -223,7 +228,7 @@ export const RunPage: Component<Props> = props => {
                 props.run.outcome.won ? 'bg-gold/12 text-gold' : 'bg-[rgba(245,242,235,0.06)] text-ink-3',
               ]}
             >
-              {endingLabel(props.run.outcome.ending, props.run.outcome.won)}
+              {outcomeLabel()}
             </span>
             <Show when={!props.run.scored}>
               <span class="text-[11.5px] text-ink-3">{tr(COPY.badge.unscored)}</span>
@@ -375,10 +380,18 @@ export const RunPage: Component<Props> = props => {
         <button
           type="button"
           role="tab"
+          aria-label={isV2() ? t(RUN_SCORE_COPY.tab) : undefined}
           data-active={tab() === 'axes' ? 'true' : 'false'}
           onClick={() => switchTab('axes')}
         >
-          {isV2() ? t(RUN_SCORE_COPY.tab) : t(RC.tabs.axes)}
+          {isV2() ? (
+            <>
+              <span class="min-[380px]:hidden">{t(RUN_SCORE_COPY.tabShort)}</span>
+              <span class="hidden min-[380px]:inline">{t(RUN_SCORE_COPY.tab)}</span>
+            </>
+          ) : (
+            t(RC.tabs.axes)
+          )}
         </button>
         <button
           type="button"
