@@ -1,7 +1,7 @@
 import type { Component } from 'solid-js';
 import { onSettled } from 'solid-js';
 import * as THREE from 'three';
-import { gsap, reducedMotion, ScrollTrigger } from '../lib/motion';
+import { gsap, reducedMotion } from '../lib/motion';
 import { createBladeCookie, createDustCanvas, createGlowCanvas, type Suit } from './cardArt';
 import {
   PIXEL_CARD_W,
@@ -269,17 +269,20 @@ export const BalatroStage3D: Component = () => {
     resize();
     window.addEventListener('resize', resize);
 
-    // scroll-linked state, driven by GSAP ScrollTrigger
+    // Scroll-linked state. GSAP eases the tween value itself, so the stage
+    // interpolates small wheel steps and reversals instead of jumping to the
+    // trigger's raw progress.
     const scroll = { depth: 0, intro: reduced ? 1 : 0 };
     const ctx = gsap.context(() => {
       if (!reduced) {
-        ScrollTrigger.create({
-          trigger: el.closest('.hero-runway') ?? document.documentElement,
-          start: 'top top',
-          end: 'bottom bottom',
-          scrub: 0.45,
-          onUpdate: self => {
-            scroll.depth = self.progress;
+        gsap.to(scroll, {
+          depth: 1,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: el.closest('.hero-runway') ?? document.documentElement,
+            start: 'top top',
+            end: 'bottom bottom',
+            scrub: 0.45,
           },
         });
       }

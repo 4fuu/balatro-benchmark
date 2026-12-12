@@ -3,9 +3,17 @@ import { createSignal, onSettled } from 'solid-js';
 import { BalatroStage3D } from '../components/BalatroStage3D';
 import { PrismLogo } from '../components/PrismLogo';
 import { COPY, locale, t } from '../lib/i18n';
-import { gsap, reducedMotion, ScrollTrigger } from '../lib/motion';
+import { gsap, reducedMotion } from '../lib/motion';
 
 const SCORING_URL = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring.md';
+
+/** Copy fades over a quarter of the runway, so one wheel notch is one step. */
+const COPY_FADE_START = 0.02;
+const COPY_FADE_END = 0.24;
+/** Lift the copy clear of the board header before it reaches the fold. */
+const COPY_LIFT_PX = 650;
+const COPY_SCALE = 0.06;
+const SCRUB_SECONDS = 0.45;
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ramp = (v: number, from: number, to: number) => clamp01((v - from) / (to - from));
@@ -31,20 +39,28 @@ export const Hero: Component = () => {
         .timeline({ defaults: { ease: 'power3.out' } })
         .to('[data-hero]', { opacity: 1, y: 0, duration: 0.85, stagger: 0.09 }, 0.15);
 
-      ScrollTrigger.create({
-        trigger: el,
-        start: 'top top',
-        end: 'bottom bottom',
-        onUpdate: self => {
-          const p = self.progress;
-          if (copy) {
-            copy.style.transform = `translate3d(0, ${(-p * 170).toFixed(1)}px, 0) scale(${(1 - p * 0.06).toFixed(4)})`;
-            copy.style.opacity = String(1 - ramp(p, 0.03, 0.13));
-            copy.style.visibility = p >= 0.13 ? 'hidden' : 'visible';
-          }
-          if (cue) cue.style.opacity = String(1 - ramp(p, 0.01, 0.06));
-          setDim(ramp(p, 0.72, 1) * 0.65);
+      const scroll = { progress: 0 };
+      const render = (p: number) => {
+        if (copy) {
+          copy.style.transform = `translate3d(0, ${(-p * COPY_LIFT_PX).toFixed(1)}px, 0) scale(${(1 - p * COPY_SCALE).toFixed(4)})`;
+          copy.style.opacity = String(1 - ramp(p, COPY_FADE_START, COPY_FADE_END));
+          copy.style.visibility = p >= COPY_FADE_END ? 'hidden' : 'visible';
+        }
+        if (cue) cue.style.opacity = String(1 - ramp(p, 0.01, 0.1));
+        setDim(ramp(p, 0.72, 1) * 0.65);
+      };
+
+      render(0);
+      gsap.to(scroll, {
+        progress: 1,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: el,
+          start: 'top top',
+          end: 'bottom bottom',
+          scrub: SCRUB_SECONDS,
         },
+        onUpdate: () => render(scroll.progress),
       });
     }, el);
 
