@@ -43,13 +43,74 @@ If disk space is tight, `workspace/` (agent scratch files) and `compose.log` may
 
 Only `tools/publish_results.py` writes public data under `results/v1/`:
 
-- Public (committed): `results/v1/manifest.json`, `results/v1/leaderboard.json`, `results/v1/models/<key>.json`, and `results/v1/runs/<run-id>.json` (each run capped at `512 KB`).
-- Private (never committed): `runs/`, `workspace/`, `compose.log`, `agent-sessions.sqlite`, `transcript.json`, `raw_events.jsonl`, agent notes, raw reasoning text, API keys, private gateway hostnames, and `balatro-bench export` files.
+- Public v1 archive (committed): the root `results/v1/manifest.json`, `leaderboard.json`, `models/<key>.json`, and `runs/<run-id>.json`.
+- Public v2 batch (committed): `results/v1/batches/<batch-id>/` with its own `manifest.json`, `leaderboard.json`, `models/<key>.json`, and `runs/<run-id>.json`. Each batch is complete and independent; each run record is capped at `512 KB`.
+- Private (never committed): `runs/`, including `runs/<batch-id>/panel.json` and the accepted-run rosters; `workspace/`, `compose.log`, `agent-sessions.sqlite`, `transcript.json`, `raw_events.jsonl`, agent notes, raw reasoning text, API keys, private gateway hostnames, and `balatro-bench export` files.
 - Token accounting invariant: total tokens equal `input + output + cache_read + cache_write`. `input` excludes cached tokens and `reasoning` is already included in `output`.
 
-## 5. Publishing a new model batch
+A v2 batch never merges into the root, and a v2 publish never rewrites the v1 archive. The publisher also refuses an existing batch directory instead of overwriting it.
 
-Create a clean data branch from the latest `origin/main` so `source_commit` points to a real commit on `main` and no unrelated branch changes mix in:
+## 5. Publishing a new batch
+
+### 5.1 Official v2 batch
+
+Create a clean data branch from the latest `origin/main` so the batch commit contains only published JSON:
+
+```bash
+git fetch origin
+git checkout -B data/YYYY-MM-DD-batch origin/main
+```
+
+The panel runner creates `runs/<batch-id>/panel.json` and writes one accepted-run roster per model:
+
+```bash
+tools/run_panel.py init --batch-id ID
+tools/run_panel.py run --panel runs/ID/panel.json --key KEY
+```
+
+`panel.json` holds five ordered arrays of 20 fresh 6-character seeds and the canonical model keys. Run each model's five sequences in order; separate models may run in parallel. Every sequence starts from an empty workspace and session store and keeps `HISTORY=1` for its 20 games. The sibling `runs/ID/<KEY>.json` is the ordered array of the 100 accepted run-directory basenames for that model, and the runs use labels of the form `ID-KEY`. Do not drop, reorder, or reuse attempts.
+
+Publish with the panel and the commit that actually ran the games:
+
+```bash
+.venv/bin/python tools/publish_results.py \
+  --panel runs/ID/panel.json \
+  --source-commit "$(git rev-parse <actual-tested-commit>)" \
+  --out results/v1/batches/ID
+```
+
+`--runs-dir` defaults to `runs`, and `--out` defaults to `results/v1/batches/ID`. Do not pass `--merge`, and do not point `--out` at the v1 root or an existing batch.
+
+The publisher validates before writing and fails on any of these conditions:
+
+- the panel does not contain five ordered blocks of 20 distinct seeds;
+- any roster is missing, unsafe, duplicated, or does not contain exactly 100 accepted runs in panel order;
+- a run label or seed does not match its model and panel slot, or a run is not named in the roster;
+- a run lacks a complete authoritative event stream, or `replay_verified` and `scored` are not both true;
+- token usage is missing or zero, the deck is not `b_red`, the stake is not `1`, or the client is not `pi`;
+- an ending is not `won`, `game_over`, `agent_exit`, or `step_budget`.
+
+Every model must publish 100 of 100 runs. `agent_exit` and `step_budget` are accepted endings and score the verified progress reached; they are not skipped. Only an engine-confirmed win sets `outcome.won`. Seeds must be fresh: the runner excludes seeds from the v1 root and other local panels, and the validator rejects a seed that already appears in the root or another published batch.
+
+`tools/validate_results.py --require-data` checks the v1 root and every published batch by default. Validate everything, then review and commit only the new batch directory:
+
+```bash
+.venv/bin/python tools/validate_results.py --require-data
+.venv/bin/python -m pytest -q
+(cd site && npm ci --no-audit --no-fund && npm run build)
+
+git status --short
+git diff --stat results/v1/
+git add results/v1/batches/ID
+git commit -m "Publish the ID v2 batch"
+git push -u origin data/YYYY-MM-DD-batch
+```
+
+Never edit a public record by hand. If the publisher refuses the panel, fix the missing or withdrawn run and rerun the affected game; do not weaken the roster or point the publisher at a different raw directory.
+
+### 5.2 Legacy v1 root
+
+The root keeps the v1 merge workflow. Create a clean data branch from the latest `origin/main`:
 
 ```bash
 git fetch origin
@@ -96,9 +157,36 @@ Review `git status --short` and `git diff --stat results/v1/` to confirm only fi
 
 ## 6. Re-exporting existing batches at zero token cost
 
-When `publish.py`, the scoring formula, or the public replay schema changes on `main`, re-export preserved local batches without re-running any model:
+When `publish.py`, the scoring formula, or the public replay schema changes on `main`, re-export preserved local batches without re-running any model.
+
+### Legacy v1 root
 
 1. Pull the latest `main` on the host holding `runs/`.
 2. Confirm `events.jsonl` and `agent-sessions.sqlite` (or `transcript.json`) are present in each run directory. Live-captured runs need no replay. Re-run `balatro_bench.replay` only for legacy runs that lack `events.enriched.jsonl`, or with `--force` when replay itself changed and you want to re-check a live run through the engine.
 3. Re-run `tools/publish_results.py` across the preserved labels with `--source-commit "$(git rev-parse HEAD)"` (use `--merge` when updating a subset of models, or omit `--merge` when regenerating the entire bundle from all raw batches).
 4. Run `tools/validate_results.py --require-data`, `pytest -q`, and `cd site && npm run build`, then commit and push `results/v1/`.
+
+### v2 batch
+
+The publisher never overwrites a published batch. Re-export into an empty staging directory, inspect the result, and replace the committed directory only if the change is intentional.
+
+1. Pull the latest `main` on the host holding `runs/`, and confirm `runs/<batch-id>/panel.json` plus every sibling accepted-run roster still exist.
+2. Confirm every run directory still has `events.jsonl`, `server-result.json`, and `transcript.json`. Live-captured v2 runs need no replay.
+3. Re-run the publisher with the same panel and the batch's original `source_commit` from `results/v1/batches/ID/manifest.json`. Do not use the re-export commit and do not pass `--merge`:
+
+```bash
+.venv/bin/python tools/publish_results.py \
+  --panel runs/ID/panel.json \
+  --source-commit <batch-source-commit> \
+  --out /tmp/rebuild-ID
+```
+
+4. Validate the staged bundle on its own, then validate the complete root and all batches:
+
+```bash
+.venv/bin/python tools/validate_results.py --results-dir /tmp/rebuild-ID --require-data
+.venv/bin/python tools/validate_results.py --require-data
+```
+
+5. Compare the staged bundle with the committed one. If scores, diagnostics, or schema changed as expected, replace `results/v1/batches/ID/` with the staged bundle in a separate reviewed commit. Do not edit JSON by hand.
+6. Run `pytest -q` and rebuild the site, then commit and push `results/v1/`.
