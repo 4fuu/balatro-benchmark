@@ -1,23 +1,14 @@
 import type { Component } from 'solid-js';
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
-import { compareColor, compareHref } from '../lib/compare';
+import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
+import { COMPARE_MAX, compareColor, compareHref } from '../lib/compare';
 import { COPY, t } from '../lib/i18n';
 import { withBatch } from '../lib/router';
 import { roundScore } from '../lib/scoring';
 import type { LeaderboardModel } from '../lib/types';
 import { toneOf } from './LineChart';
 
-const MAX_MODELS = 5;
 const LINE_HEIGHT = 164;
 const PAD = { left: 34, right: 20, top: 8, bottom: 22 };
-const DITHER_CELL = 2;
-/** 4×4 Bayer thresholds, normalized the way dither-kit paints its carpets. */
-const DITHER_BAYER = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-].map(row => row.map(value => (value + 0.5) / 16));
 
 interface Props {
   /** Every model in the batch; the picker can add any of them. */
@@ -108,11 +99,19 @@ const LinePanel: Component<{
   const isActive = (series: ChartSeries) => props.activeKey === series.key;
   const isDimmed = (series: ChartSeries) => props.activeKey !== null && !isActive(series);
 
-  const move = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
+  const readPoint = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const x = ((event.clientX - rect.left) / rect.width) * width();
     const ratio = (x - PAD.left) / plotW();
     setHover(clamp(Math.round(ratio * (props.labels.length - 1)), 0, props.labels.length - 1));
+  };
+
+  const move = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
+    if (event.pointerType !== 'touch') readPoint(event);
+  };
+
+  const leave = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
+    if (event.pointerType !== 'touch') setHover(null);
   };
 
   const key = (event: KeyboardEvent) => {
@@ -152,14 +151,19 @@ const LinePanel: Component<{
       >
         <div
           ref={el => (host = el)}
-          class="relative mt-2 cursor-crosshair outline-none focus-visible:ring-1 focus-visible:ring-cobalt/60"
+          class="relative mt-2 cursor-crosshair touch-pan-y outline-none focus-visible:ring-1 focus-visible:ring-cobalt/60"
           tabindex="0"
           role="group"
           aria-label={`${props.title}: ${props.series.map(series => series.name).join(', ')}`}
           onPointerMove={move}
-          onPointerDown={move}
-          onPointerLeave={() => setHover(null)}
-          onFocus={() => setHover(value => value ?? 0)}
+          onPointerDown={readPoint}
+          onPointerLeave={leave}
+          onPointerCancel={event => {
+            if (event.pointerType === 'touch') setHover(null);
+          }}
+          onFocus={event => {
+            if (event.currentTarget.matches(':focus-visible')) setHover(value => value ?? 0);
+          }}
           onBlur={() => setHover(null)}
           onKeyDown={key}
         >
@@ -310,81 +314,6 @@ const LinePanel: Component<{
   );
 };
 
-const DitherBar: Component<{
-  value: number | null;
-  color: string;
-  dimmed: boolean;
-}> = props => {
-  let canvas: HTMLCanvasElement | undefined;
-
-  const draw = () => {
-    const el = canvas;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
-      el.width = 0;
-      el.height = 0;
-      return;
-    }
-
-    const cols = Math.max(1, Math.ceil(rect.width / DITHER_CELL));
-    const rows = Math.max(1, Math.ceil(rect.height / DITHER_CELL));
-    if (el.width !== cols) el.width = cols;
-    if (el.height !== rows) el.height = rows;
-    const ctx = el.getContext('2d');
-    if (!ctx) return;
-
-    ctx.clearRect(0, 0, cols, rows);
-    ctx.fillStyle = props.color;
-    for (let x = 0; x < cols; x += 1) {
-      // Dense at the base, dissolving toward the value edge; the cap below
-      // keeps the endpoint exact instead of letting the fade blur it.
-      const density = cols <= 1 ? 1 : (cols - 1 - x) / (cols - 1);
-      for (let y = 0; y < rows; y += 1) {
-        const lit = density > DITHER_BAYER[y & 3][x & 3];
-        const level = (0.3 + density * 0.7) * (lit ? 1 : 0.4);
-        ctx.globalAlpha = level;
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-    if (props.value !== null && props.value > 0) {
-      ctx.globalAlpha = 0.9;
-      ctx.fillRect(cols - 1, 0, 1, rows);
-    }
-    ctx.globalAlpha = 1;
-  };
-
-  onSettled(() => {
-    const el = canvas;
-    if (!el) return;
-    const observer = new ResizeObserver(draw);
-    observer.observe(el);
-    draw();
-    return () => observer.disconnect();
-  });
-
-  createEffect(
-    () => `${props.value}:${props.color}`,
-    () => draw(),
-  );
-
-  return (
-    <span
-      class="pointer-events-none block h-full overflow-hidden rounded-full"
-      style={{
-        width: `${props.value === null ? 0 : clamp(props.value, 0, 100)}%`,
-        opacity: props.dimmed ? 0.55 : 1,
-      }}
-    >
-      <canvas
-        ref={el => (canvas = el)}
-        class="block h-full w-full [image-rendering:pixelated]"
-        aria-hidden="true"
-      />
-    </span>
-  );
-};
-
 const BarPanel: Component<{
   title: string;
   scale: string;
@@ -424,10 +353,13 @@ const BarPanel: Component<{
                   {item.name}
                 </span>
                 <span class="relative h-[8px] flex-1 overflow-hidden rounded-full bg-[rgba(245,242,235,0.07)]">
-                  <DitherBar
-                    value={item.value}
-                    color={item.color}
-                    dimmed={highlighted() !== null && highlighted() !== item.key}
+                  <span
+                    class="block h-full rounded-full"
+                    style={{
+                      width: `${item.value === null ? 0 : clamp(item.value, 0, 100)}%`,
+                      'background-color': item.color,
+                      opacity: highlighted() !== null && highlighted() !== item.key ? 0.55 : 1,
+                    }}
                   />
                 </span>
                 <span class="num w-[46px] shrink-0 text-right text-[11.5px] text-ink">
@@ -481,12 +413,12 @@ export const RunPerformance: Component<Props> = props => {
           roundScore(b.score) - roundScore(a.score) ||
           (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0),
       )
-      .slice(0, MAX_MODELS)
+      .slice(0, COMPARE_MAX)
       .map(model => model.key);
   });
 
   const keys = createMemo(() =>
-    (customKeys() ?? defaultKeys()).filter(key => modelMap().has(key)).slice(0, MAX_MODELS),
+    (customKeys() ?? defaultKeys()).filter(key => modelMap().has(key)).slice(0, COMPARE_MAX),
   );
   const selected = createMemo(() =>
     keys()
@@ -495,7 +427,7 @@ export const RunPerformance: Component<Props> = props => {
   );
 
   const isCustom = () => customKeys() !== null;
-  const full = () => keys().length >= MAX_MODELS;
+  const full = () => keys().length >= COMPARE_MAX;
 
   const clearHighlight = (key: string) => {
     if (hoveredKey() === key) setHoveredKey(null);
@@ -504,7 +436,13 @@ export const RunPerformance: Component<Props> = props => {
   };
 
   const togglePinned = (key: string) => {
-    setPinnedKey(current => (current === key ? null : key));
+    if (pinnedKey() === key) {
+      setPinnedKey(null);
+      setHoveredKey(null);
+      setFocusedKey(null);
+    } else {
+      setPinnedKey(key);
+    }
   };
 
   const removeModel = (key: string) => {
@@ -515,12 +453,12 @@ export const RunPerformance: Component<Props> = props => {
   const addModel = (key: string) => {
     if (keys().includes(key)) return;
     const current = keys();
-    if (current.length >= MAX_MODELS) clearHighlight(current[MAX_MODELS - 1]);
+    if (current.length >= COMPARE_MAX) clearHighlight(current[COMPARE_MAX - 1]);
     setCustom({
       models: props.models,
       keys:
-        current.length >= MAX_MODELS
-          ? [...current.slice(0, MAX_MODELS - 1), key]
+        current.length >= COMPARE_MAX
+          ? [...current.slice(0, COMPARE_MAX - 1), key]
           : [...current, key],
     });
     setSearch('');
@@ -647,7 +585,7 @@ export const RunPerformance: Component<Props> = props => {
             onClick={toggleEditor}
           >
             {t(COPY.performance.edit)}
-            <span class="num text-[10.5px] text-ink-3">{keys().length}/{MAX_MODELS}</span>
+            <span class="num text-[10.5px] text-ink-3">{keys().length}/{COMPARE_MAX}</span>
           </button>
 
           <Show when={isCustom()}>
@@ -682,17 +620,17 @@ export const RunPerformance: Component<Props> = props => {
                   aria-pressed={pinnedKey() === model.key ? 'true' : 'false'}
                   onPointerEnter={() => setHoveredKey(model.key)}
                   onPointerLeave={() => setHoveredKey(null)}
-                  onFocus={() => setFocusedKey(model.key)}
+                  onPointerDown={() => setFocusedKey(null)}
+                  onFocus={event => {
+                    if (event.currentTarget.matches(':focus-visible')) setFocusedKey(model.key);
+                  }}
                   onBlur={() => setFocusedKey(null)}
                   onClick={event => {
                     const pointerType = (event as MouseEvent & { pointerType?: string }).pointerType;
-                    if (pointerType === 'touch') {
-                      setHoveredKey(model.key);
-                      setFocusedKey(model.key);
-                      togglePinned(model.key);
-                    } else if (event.detail === 0) {
-                      togglePinned(model.key);
-                    }
+                    if (pointerType !== 'touch') return;
+                    setHoveredKey(model.key);
+                    setFocusedKey(model.key);
+                    togglePinned(model.key);
                   }}
                   onKeyDown={event => {
                     if (event.key !== 'Escape') return;
@@ -745,7 +683,7 @@ export const RunPerformance: Component<Props> = props => {
                 class="dock-control w-full pr-3 pl-8 placeholder:text-ink-3 focus:outline-1 focus:outline-cobalt/60"
               />
             </label>
-            <span class="num text-[11px] text-ink-3">{keys().length}/{MAX_MODELS}</span>
+            <span class="num text-[11px] text-ink-3">{keys().length}/{COMPARE_MAX}</span>
             <Show when={full()}>
               <span class="text-[11.5px] text-ink-3">{t(COPY.performance.fullHint)}</span>
             </Show>

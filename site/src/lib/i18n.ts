@@ -158,8 +158,8 @@ export const COPY = {
     reach: { zh: 'A1–A8 到达率', en: 'A1–A8 reach' },
     history: { zh: '按组内局次看均分', en: 'Mean by position within sequence' },
     historyPooled: {
-      zh: '跨组汇总 · 按局次位置取均值',
-      en: 'Pooled across sequences at each position',
+      zh: '5 组同区间共 25 局汇总',
+      en: '25 pooled games: same interval across 5 sequences',
     },
     floor: { zh: '表现下限 · 最低 20%', en: 'Floor · bottom 20%' },
     win: { zh: '通关率', en: 'Win rate' },
