@@ -42,6 +42,7 @@ FORBIDDEN_STRINGS = (
 FORBIDDEN_FILES = frozenset({"compose.log", "notes.jsonl", "raw_events.jsonl"})
 
 USAGE_KEYS = frozenset({"input", "output", "reasoning", "cache_read", "total"})
+OPTIONAL_USAGE_KEYS = frozenset({"cache_write"})
 RUN_OUTCOME_KEYS = frozenset(
     {
         "won",
@@ -174,7 +175,12 @@ def _check_usage(value: Any, path: str, errors: list[str]) -> None:
     if not isinstance(value, dict):
         errors.append(f"{path}: usage must be an object")
         return
-    _check(errors, set(value) == USAGE_KEYS, f"{path}: usage keys must be {sorted(USAGE_KEYS)}")
+    keys = set(value)
+    _check(
+        errors,
+        USAGE_KEYS <= keys <= (USAGE_KEYS | OPTIONAL_USAGE_KEYS),
+        f"{path}: usage keys must be {sorted(USAGE_KEYS)} plus optional {sorted(OPTIONAL_USAGE_KEYS)}",
+    )
     for key, item in value.items():
         _check(
             errors,

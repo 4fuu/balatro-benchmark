@@ -669,6 +669,16 @@ def test_model_catalog_and_metadata_overrides() -> None:
         "provider": "DeepSeek",
         "model_id": "deepseek/deepseek-v4.1-flash-1017",
     }
+    aliased = resolve_model_meta(
+        "s5-muse-ember",
+        {"s5-muse-ember": {"key": "muse-ember"}},
+    )
+    assert aliased == {
+        "key": "muse-ember",
+        "name": "Muse Ember 1.1",
+        "provider": "Meta",
+        "model_id": "meta/muse-ember-1.1",
+    }
     override = resolve_model_meta(
         "custom",
         {"custom": {"name": "Custom", "provider": "acme", "model_id": "c-1"}},
@@ -678,6 +688,35 @@ def test_model_catalog_and_metadata_overrides() -> None:
         "name": "Custom",
         "provider": "acme",
         "model_id": "c-1",
+    }
+
+
+def test_usage_computes_canonical_total_with_cache_write(tmp_path: Path) -> None:
+    run = tmp_path / "20261212-000000Z-s5-muse-ember-AAAAAA"
+    run.mkdir()
+    (run / "transcript.json").write_text(
+        json.dumps(
+            {
+                "usage": {
+                    "input": 1000,
+                    "output": 400,
+                    "cacheRead": 5000,
+                    "cacheWrite": 300,
+                    "reasoning": 250,
+                    "totalTokens": 999999,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    usage = extract_usage(run)
+    assert usage == {
+        "input": 1000,
+        "output": 400,
+        "cache_read": 5000,
+        "cache_write": 300,
+        "reasoning": 250,
+        "total": 6700,
     }
 
 

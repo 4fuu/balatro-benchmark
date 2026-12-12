@@ -73,6 +73,11 @@ MODEL_CATALOG: dict[str, dict[str, str]] = {
         "provider": "Tencent",
         "model_id": "tencent/hy4-flash",
     },
+    "muse-ember": {
+        "name": "Muse Ember 1.1",
+        "provider": "Meta",
+        "model_id": "meta/muse-ember-1.1",
+    },
 }
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -201,14 +206,25 @@ def discover_runs(
 def resolve_model_meta(
     label: str, overrides: Mapping[str, Mapping[str, str]] | None = None
 ) -> dict[str, str]:
-    entry: dict[str, str] = dict(MODEL_CATALOG.get(label, {}))
-    if overrides and label in overrides:
-        entry.update({key: str(value) for key, value in overrides[label].items()})
+    override = overrides.get(label) if overrides else None
+    key_source = str(override["key"]) if override and override.get("key") else label
+    canonical_key = model_key(key_source)
+    entry: dict[str, str] = dict(
+        MODEL_CATALOG.get(canonical_key) or MODEL_CATALOG.get(label, {})
+    )
+    if override:
+        entry.update(
+            {
+                key: str(value)
+                for key, value in override.items()
+                if key in ("name", "provider", "model_id") and value
+            }
+        )
     return {
-        "key": model_key(label),
-        "name": entry.get("name") or label,
+        "key": canonical_key,
+        "name": entry.get("name") or canonical_key,
         "provider": entry.get("provider") or "",
-        "model_id": entry.get("model_id") or label,
+        "model_id": entry.get("model_id") or canonical_key,
     }
 
 
@@ -224,7 +240,7 @@ def load_model_meta(path: Path | None) -> dict[str, dict[str, str]]:
             raise ValueError(f"model metadata for {label!r} must be an object")
         out[str(label)] = {
             key: str(value) for key, value in entry.items()
-            if key in ("name", "provider", "model_id") and value is not None
+            if key in ("key", "name", "provider", "model_id") and value is not None
         }
     return out
 
@@ -271,13 +287,13 @@ def _usage_from_transcript(run_dir: Path) -> dict[str, int]:
     input_tokens = _int(usage.get("input") or usage.get("input_tokens"))
     output_tokens = _int(usage.get("output") or usage.get("output_tokens"))
     cache_read = _int(usage.get("cacheRead") or usage.get("cache_read"))
-    total = _int(usage.get("totalTokens") or usage.get("total"))
-    if not total:
-        total = input_tokens + output_tokens
+    cache_write = _int(usage.get("cacheWrite") or usage.get("cache_write"))
+    total = input_tokens + output_tokens + cache_read + cache_write
     return {
         "input": input_tokens,
         "output": output_tokens,
         "cache_read": cache_read,
+        "cache_write": cache_write,
         "total": total,
     }
 
@@ -1013,7 +1029,14 @@ def _build_model(
     run_records: list[dict[str, Any]] = []
     summaries: list[dict[str, Any]] = []
     learning_runs: list[dict[str, Any]] = []
-    usage = {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "total": 0}
+    usage = {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cache_read": 0,
+        "cache_write": 0,
+        "total": 0,
+    }
     wall_time = 0.0
 
     for (ref, _), scored_run in zip(evaluated, aggregate["runs"]):
