@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import itertools
 
+from jackdaw.core import GameBuilder
+
 from balatro_bench.engine import (
     ACTION_NAMES,
     FORBIDDEN_ENGINE_METHODS,
@@ -116,6 +118,107 @@ def test_build_action_rejects_unknown_and_debug_actions() -> None:
         raise AssertionError(f"{name} should not build")
 
 
+def engine_at_ante_eight_boss(*, joker: str | None = None) -> Engine:
+    """A real engine run parked on the Ante 8 boss, before the first hand."""
+    engine = Engine("TERMINAL8", view_key=1)
+    builder = (
+        GameBuilder("b_red", stake=1, seed="TERMINAL8")
+        .ante(8)
+        .boss("bl_hook")
+        .select_blind()
+    )
+    if joker is not None:
+        builder.joker(joker)
+    engine._game = builder.build()
+    engine._max_ante = 8
+    return engine
+
+
+def test_a_lost_winning_ante_boss_is_a_loss_despite_the_engine_won_flag() -> None:
+    engine = engine_at_ante_eight_boss()
+    assert engine.phase == "selecting_hand"
+    assert engine.won is False
+    assert not engine.finished
+
+    for _ in range(10):
+        if engine.finished:
+            break
+        result = engine.apply(build_action("PlayHand", card_indices=(0,)))
+        assert result.ok
+
+    assert engine.phase == "game_over"
+    # jackdaw 1.3.0 sets this before it checks game_over.
+    assert engine._game.won is True
+    assert engine.won is False
+    assert engine.finished
+    summary = engine.result()
+    assert summary["phase"] == "game_over"
+    assert summary["won"] is False
+    assert summary["max_ante"] == 8
+    assert engine.view()["run"]["won"] is False
+
+
+def test_clearing_the_winning_ante_boss_is_a_win() -> None:
+    engine = engine_at_ante_eight_boss()
+    target = engine.view()["blind"]["chips"]
+    engine._game.debug_set(chips=float(target) - 0.01)
+
+    result = engine.apply(build_action("PlayHand", card_indices=(0,)))
+
+    assert result.ok
+    assert engine.phase == "round_eval"
+    assert engine.won is True
+    assert engine.finished
+    summary = engine.result()
+    assert summary["won"] is True
+    assert summary["max_ante"] == 9
+    assert engine.view()["run"]["won"] is True
+
+
+def test_a_save_on_the_winning_ante_boss_is_a_win() -> None:
+    engine = engine_at_ante_eight_boss(joker="j_mr_bones")
+    target = engine.view()["blind"]["chips"]
+    engine._game.debug_set(chips=float(target) * 0.5, hands=1)
+
+    result = engine.apply(build_action("PlayHand", card_indices=(0,)))
+
+    assert result.ok
+    assert engine.phase == "round_eval"
+    assert engine._game.chips < target
+    assert engine.won is True
+    assert engine.result()["won"] is True
+    assert engine.result()["max_ante"] == 9
+    assert engine.view()["jokers"] == []
+
+
+def test_a_failed_save_on_the_winning_ante_boss_is_a_loss() -> None:
+    engine = engine_at_ante_eight_boss(joker="j_mr_bones")
+    target = engine.view()["blind"]["chips"]
+    engine._game.debug_set(chips=float(target) * 0.24, hands=1)
+
+    result = engine.apply(build_action("PlayHand", card_indices=(0,)))
+
+    assert result.ok
+    assert engine.phase == "game_over"
+    assert engine._game.won is True
+    assert engine.won is False
+    assert engine.result()["won"] is False
+    assert [joker["key"] for joker in engine.view()["jokers"]] == ["j_mr_bones"]
+
+
+def test_a_terminal_game_over_is_a_loss_even_past_the_win_ante() -> None:
+    engine = engine_at_ante_eight_boss()
+    for _ in range(10):
+        if engine.finished:
+            break
+        assert engine.apply(build_action("PlayHand", card_indices=(0,))).ok
+
+    assert engine.phase == "game_over"
+    assert engine._game.won is True
+    engine._max_ante = 9
+    assert engine.won is False
+
+
 def test_win_settles_at_the_ante_boundary_even_in_endless_phase() -> None:
     engine = Engine("BENCHMRK", view_key=1)
     assert not engine.finished
@@ -124,4 +227,5 @@ def test_win_settles_at_the_ante_boundary_even_in_endless_phase() -> None:
     engine._max_ante = 9
     assert engine.phase not in ("game_over", "won")
     assert engine.finished
+    assert engine.won is True
     assert engine.result()["max_ante"] == 9

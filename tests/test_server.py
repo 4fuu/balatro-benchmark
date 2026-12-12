@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from jackdaw.core import GameBuilder
 from mcp import Client
 from starlette.testclient import TestClient
 
@@ -90,6 +91,31 @@ def make_server(tmp_path: Path, *, wiki: Any = _UNSET, **overrides: Any) -> Benc
 
 def text_of(result: Any) -> str:
     return "\n".join(block.text for block in result.content if getattr(block, "text", None) is not None)
+
+
+def make_server_at_ante_eight_boss(
+    tmp_path: Path, *, joker: str | None = None
+) -> BenchServer:
+    engine = Engine("TERMINAL8", view_key=1)
+    builder = (
+        GameBuilder("b_red", stake=1, seed="TERMINAL8")
+        .ante(8)
+        .boss("bl_hook")
+        .select_blind()
+    )
+    if joker is not None:
+        builder.joker(joker)
+    engine._game = builder.build()
+    engine._max_ante = 8
+    return BenchServer(
+        Config(
+            seed="TERMINAL8",
+            run_dir=tmp_path / "run",
+            result_path=tmp_path / "result.json",
+        ),
+        engine=engine,
+        wiki=None,
+    )
 
 
 async def call(client: Client, name: str, arguments: dict[str, Any] | None = None) -> Any:
@@ -316,6 +342,78 @@ def test_game_over_writes_the_engine_summary(tmp_path: Path) -> None:
     assert payload["hands_played"] > 0
     assert payload["best_hand"] > 0
     assert re.fullmatch(r"[0-9a-f]{64}", payload["state_hash"])
+
+
+def test_a_game_over_at_the_win_ante_is_recorded_as_a_loss(tmp_path: Path) -> None:
+    server = make_server_at_ante_eight_boss(tmp_path)
+
+    async def scenario() -> tuple[str, str]:
+        async with Client(server.mcp) as client:
+            for _ in range(10):
+                if server.ended:
+                    break
+                card_id = server.engine.view()["hand"][0]["id"]
+                result = await call(client, "balatro_play_hand", {"card_ids": [card_id]})
+                assert not result.is_error
+            turn = await read(client, "balatro://turn")
+            run_info = await read(client, "balatro://run")
+            return turn, run_info
+
+    turn, run_info = asyncio.run(scenario())
+
+    assert server.ended
+    assert server.engine.phase == "game_over"
+    # jackdaw 1.3.0 sets this before it checks game_over.
+    assert server.engine._game.won is True
+
+    payload = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+    assert payload["ended"] == "game_over"
+    assert payload["won"] is False
+    assert payload["phase"] == "game_over"
+    assert payload["max_ante"] == 8
+    assert server.final_result == payload
+    assert "Ended: game_over · won: no" in turn
+    assert "Won: no" in run_info
+
+    events = event_stream.read_event_stream(tmp_path / "events.jsonl")
+    assert events is not None
+    assert events[-1]["result"] == payload
+    assert events[-1]["state"]["won"] is False
+    assert events[-1]["state"]["phase"] == "game_over"
+    assert events[-1]["replay"]["phase"] == "game_over"
+    assert events[-1]["replay"]["ante"] == 8
+    assert event_stream.verified_events(tmp_path) is not None
+
+
+def test_a_winning_ante_clear_is_recorded_as_a_win(tmp_path: Path) -> None:
+    server = make_server_at_ante_eight_boss(tmp_path)
+    target = server.engine.view()["blind"]["chips"]
+    server.engine._game.debug_set(chips=float(target) - 0.01)
+
+    async def scenario() -> str:
+        async with Client(server.mcp) as client:
+            card_id = server.engine.view()["hand"][0]["id"]
+            result = await call(client, "balatro_play_hand", {"card_ids": [card_id]})
+            assert not result.is_error
+            return await read(client, "balatro://turn")
+
+    turn = asyncio.run(scenario())
+
+    payload = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+    assert payload["ended"] == "won"
+    assert payload["won"] is True
+    assert payload["phase"] == "round_eval"
+    assert payload["max_ante"] == 9
+    assert "Ended: won · won: yes" in turn
+
+    events = event_stream.read_event_stream(tmp_path / "events.jsonl")
+    assert events is not None
+    assert events[-1]["result"] == payload
+    assert events[-1]["state"]["won"] is True
+    assert events[-1]["state"]["phase"] == "round_eval"
+    assert events[-1]["replay"]["phase"] == "round_eval"
+    assert events[-1]["replay"]["ante"] == 9
+    assert event_stream.verified_events(tmp_path) is not None
 
 
 async def enter_shop(client: Client, server: BenchServer) -> None:

@@ -97,11 +97,23 @@ class Engine:
         return str(self._game.phase)
 
     @property
+    def won(self) -> bool:
+        # jackdaw 1.3.0 marks the winning-ante boss won before it checks
+        # game_over, so a terminal game_over is always a loss. A run that is
+        # still playing settles as a win once it has crossed the ante boundary
+        # or the engine records the clear; neither looks at the score.
+        if self.phase == "game_over":
+            return False
+        if self.phase == "won":
+            return True
+        return self._max_ante > 8 or bool(self._game.won)
+
+    @property
     def finished(self) -> bool:
         # jackdaw keeps playing endless mode after the Ante 8 boss falls, so the
         # phase alone never reports the win; the ante boundary and the engine's
         # own won flag settle the night here.
-        return self.phase in TERMINAL_PHASES or bool(self._game.won) or self._max_ante > 8
+        return self.phase in TERMINAL_PHASES or self.won
 
     @property
     def steps(self) -> int:
@@ -109,7 +121,11 @@ class Engine:
 
     def view(self) -> dict[str, Any]:
         """What a player can see of the run right now."""
-        return self._game.player_view(key=self.view_key)
+        view = self._game.player_view(key=self.view_key)
+        run = view.get("run")
+        if isinstance(run, dict):
+            run["won"] = self.won
+        return view
 
     def legal_actions(self) -> list[str]:
         """Names of the action kinds the engine accepts in the current phase."""
@@ -157,7 +173,7 @@ class Engine:
             "deck": self.deck,
             "stake": self.stake,
             "phase": self.phase,
-            "won": bool(game.won),
+            "won": self.won,
             "max_ante": self._max_ante,
             "rounds_played": int(game.round),
             "steps": self._steps,
