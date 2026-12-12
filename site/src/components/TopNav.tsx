@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, onSettled } from 'solid-js';
+import { compareHref, selection } from '../lib/compare';
 import { applyDocumentLocale, COPY, locale, t, titleFor, toggleLocale } from '../lib/i18n';
 import { route } from '../lib/router';
 import { gsap, reducedMotion } from '../lib/motion';
@@ -23,12 +24,16 @@ export const TopNav: Component = () => {
   createEffect(
     () => [locale(), routeName()] as const,
     ([lang, name]) => {
-      const page = name === 'home' ? t(COPY.nav.leaderboard) : t(COPY.nav.runs);
+      const page =
+        name === 'home' ? t(COPY.nav.leaderboard) : name === 'compare' ? t(COPY.nav.compare) : t(COPY.nav.runs);
       applyDocumentLocale(lang, titleFor(page));
     },
   );
 
-  const active = createMemo(() => (routeName() === 'runs' ? 'runs' : 'home'));
+  const active = createMemo(() =>
+    routeName() === 'runs' ? 'runs' : routeName() === 'compare' ? 'compare' : 'home',
+  );
+  const compareLink = createMemo(() => compareHref(selection()));
 
   onSettled(() => {
     const el = header;
@@ -71,6 +76,9 @@ export const TopNav: Component = () => {
         </a>
         <a href="#/runs" class="nav-link" data-active={active() === 'runs' ? 'true' : 'false'}>
           {t(COPY.nav.runs)}
+        </a>
+        <a href={compareLink()} class="nav-link" data-active={active() === 'compare' ? 'true' : 'false'}>
+          {t(COPY.nav.compare)}
         </a>
         <a href={SCORING_URL} target="_blank" rel="noreferrer" class="nav-link">
           {t(COPY.nav.standard)}

@@ -86,11 +86,30 @@ export interface ModelRunRef {
   replay_verified: boolean;
 }
 
+export interface LearningRunScore {
+  run_id: string;
+  seed: string;
+  score: number;
+  max_ante: number;
+  won: boolean;
+}
+
+/** How a model's score moved from the first half of its run series to the second. */
+export interface Learning {
+  scored_count: number;
+  early_mean: number;
+  late_mean: number;
+  delta: number;
+  /** Scored runs in the order they were played. */
+  run_scores: LearningRunScore[];
+}
+
 export interface ModelDetail extends LeaderboardModel {
   axes_mean: Record<string, number>;
   radar: Record<string, number>;
   skipped: string[];
   runs: ModelRunRef[];
+  learning: Learning;
   batch_ids: string[];
 }
 

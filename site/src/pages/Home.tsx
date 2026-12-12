@@ -1,12 +1,15 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DotBar } from '../components/DotBar';
+import { FilterGroup, FilterSheet } from '../components/FilterSheet';
 import { RecordCell } from '../components/RecordCell';
 import { ScoreNumber } from '../components/ScoreNumber';
-import { COPY, GROUP_LABEL, handName, t } from '../lib/i18n';
 import { formatCompact, formatInt, padRank, totalTokens } from '../lib/format';
+import { COPY, GROUP_LABEL, handName, t } from '../lib/i18n';
 import { afterFlush, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
-import { navigate } from '../lib/router';
+import { flagParam, listParam, writeParam } from '../lib/query';
+import { navigate, route, setQuery } from '../lib/router';
+import { attachStickyHead } from '../lib/sticky';
 import type { GroupKey, Leaderboard, LeaderboardModel, Manifest } from '../lib/types';
 
 type SortKey =
@@ -27,6 +30,9 @@ interface Column {
 }
 
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
+/** Columns off by default; the rest of the board is one toggle away. */
+const OPTIONAL_COLUMNS: SortKey[] = ['outcome', 'strategy', 'execution', 'best_hand', 'tokens'];
+const SORT_KEYS: SortKey[] = ['score', 'outcome', 'strategy', 'execution', 'record', 'best_hand', 'tokens'];
 
 function groupMax(manifest: Manifest, group: GroupKey): number {
   return Math.round((manifest.groups[group]?.weight ?? 0) * 100);
@@ -34,19 +40,18 @@ function groupMax(manifest: Manifest, group: GroupKey): number {
 
 function buildColumns(manifest: Manifest): Column[] {
   return [
-    { key: 'score', label: COPY.columns.score, width: 15.5 },
-    { key: 'outcome', label: COPY.columns.outcome, sub: `/${groupMax(manifest, 'outcome')}`, width: 9.5 },
-    { key: 'strategy', label: COPY.columns.strategy, sub: `/${groupMax(manifest, 'strategy')}`, width: 9.5 },
-    { key: 'execution', label: COPY.columns.execution, sub: `/${groupMax(manifest, 'execution')}`, width: 9.5 },
-    { key: 'record', label: COPY.columns.record, width: 14 },
+    { key: 'score', label: COPY.columns.score, width: 14.5 },
+    { key: 'outcome', label: COPY.columns.outcome, sub: `/${groupMax(manifest, 'outcome')}`, width: 9 },
+    { key: 'strategy', label: COPY.columns.strategy, sub: `/${groupMax(manifest, 'strategy')}`, width: 9 },
+    { key: 'execution', label: COPY.columns.execution, sub: `/${groupMax(manifest, 'execution')}`, width: 9 },
+    { key: 'record', label: COPY.columns.record, width: 13.5 },
     { key: 'best_hand', label: COPY.columns.bestHand, width: 11.5 },
     { key: 'tokens', label: COPY.columns.tokens, width: 9.5 },
   ];
 }
 
 const RANK_W = 4.5;
-const NAME_W = 17;
-const COL_SPAN = 9;
+const NAME_W = 16;
 
 const TH =
   'px-3 py-3 text-right align-bottom text-[11.5px] leading-none font-normal tracking-[0.06em] whitespace-nowrap text-ink-3';
@@ -80,11 +85,13 @@ interface Props {
 
 export const Home: Component<Props> = props => {
   let root: HTMLElement | undefined;
+  let tableWrap: HTMLDivElement | undefined;
 
   onSettled(() => {
     const el = root;
     if (!el) return;
     const cleanups: Array<() => void> = [revealOnScroll(el)];
+    if (tableWrap) cleanups.push(attachStickyHead(tableWrap, 76));
 
     if (!reducedMotion()) {
       // Leaderboard rows rise in one after another as the table scrolls in.
@@ -114,22 +121,35 @@ export const Home: Component<Props> = props => {
     return () => cleanups.forEach(fn => fn());
   });
 
-  const [query, setQuery] = createSignal('');
-  const [provider, setProvider] = createSignal<string | null>(null);
-  const [wonOnly, setWonOnly] = createSignal(false);
-  const [providersOpen, setProvidersOpen] = createSignal(false);
+  const [filtersOpen, setFiltersOpen] = createSignal(false);
+  const [columnsOpen, setColumnsOpen] = createSignal(false);
   const [providerQuery, setProviderQuery] = createSignal('');
-  const [sortKey, setSortKey] = createSignal<SortKey>('score');
-  const [asc, setAsc] = createSignal(false);
+
+  // Every filter lives in the URL, so a filtered board is a link.
+  const query = createMemo(() => route().query);
+  const search = createMemo(() => query().get('q') ?? '');
+  const picked = createMemo(() => listParam(query(), 'p'));
+  const wonOnly = createMemo(() => flagParam(query(), 'won'));
+  const sortKey = createMemo<SortKey>(() => {
+    const value = query().get('sort');
+    return SORT_KEYS.includes(value as SortKey) ? (value as SortKey) : 'score';
+  });
+  const asc = createMemo(() => flagParam(query(), 'asc'));
+  const hidden = createMemo(() => listParam(query(), 'hide'));
+
+  const columns = createMemo(() => buildColumns(props.manifest));
+  const visibleColumns = createMemo(() =>
+    columns().filter(col => col.key === 'score' || col.key === 'record' || !hidden().includes(col.key)),
+  );
+  const colSpan = () => 2 + visibleColumns().length;
+
+  const update = (mutate: (params: URLSearchParams) => void) => setQuery(mutate, { replace: true });
 
   const providers = createMemo(() => {
     const map = new Map<string, number>();
     for (const m of props.leaderboard.models) map.set(m.provider, (map.get(m.provider) ?? 0) + 1);
     return [...map.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   });
-
-  /** The first few stay inline; the rest live behind the Providers button. */
-  const inlineProviders = createMemo(() => providers().slice(0, 4));
 
   const visibleProviders = createMemo(() => {
     const q = providerQuery().trim().toLowerCase();
@@ -138,11 +158,11 @@ export const Home: Component<Props> = props => {
   });
 
   const rows = createMemo(() => {
-    const q = query().trim().toLowerCase();
-    const p = provider();
+    const q = search().trim().toLowerCase();
+    const chosen = picked();
     const won = wonOnly();
     const filtered = props.leaderboard.models.filter(m => {
-      if (p && m.provider !== p) return false;
+      if (chosen.length > 0 && !chosen.includes(m.provider)) return false;
       if (won && m.wins === 0) return false;
       if (!q) return true;
       return (
@@ -159,13 +179,39 @@ export const Home: Component<Props> = props => {
 
   const rankOf = (key: string) => props.leaderboard.models.findIndex(m => m.key === key) + 1;
 
+  const activeFilters = createMemo(() => {
+    let n = picked().length;
+    if (wonOnly()) n += 1;
+    if (search().trim()) n += 1;
+    return n;
+  });
+
   const toggleSort = (key: SortKey) => {
     if (sortKey() === key) {
-      setAsc(a => !a);
+      update(params => writeParam(params, 'asc', !asc()));
       return;
     }
-    setSortKey(key);
-    setAsc(false);
+    update(params => {
+      writeParam(params, 'sort', key === 'score' ? null : key);
+      writeParam(params, 'asc', false);
+    });
+  };
+
+  const toggleProvider = (name: string) => {
+    const next = picked().includes(name) ? picked().filter(item => item !== name) : [...picked(), name];
+    update(params => writeParam(params, 'p', next));
+  };
+
+  const toggleColumn = (key: SortKey) => {
+    const next = hidden().includes(key) ? hidden().filter(item => item !== key) : [...hidden(), key];
+    update(params => writeParam(params, 'hide', next));
+  };
+
+  const reset = () => {
+    setProviderQuery('');
+    update(params => {
+      for (const key of ['q', 'p', 'won']) params.delete(key);
+    });
   };
 
   /** Filters animate the row list rather than snapping it. */
@@ -187,18 +233,6 @@ export const Home: Component<Props> = props => {
     });
   };
 
-  /** Expand the provider drawer in place instead of popping it into existence. */
-  const revealPanel = (el: HTMLElement) => {
-    if (reducedMotion()) return;
-    afterFlush(() => {
-      gsap.fromTo(
-        el,
-        { opacity: 0, y: -6 },
-        { opacity: 1, y: 0, duration: 0.24, ease: 'power2.out', overwrite: true },
-      );
-    });
-  };
-
   const metaStrip = createMemo(() => {
     const runs = props.manifest.batches.reduce((n, b) => n + b.runs_total, 0);
     return [
@@ -208,6 +242,55 @@ export const Home: Component<Props> = props => {
       { value: props.manifest.standard, label: t(COPY.meta.standard), lead: true },
     ];
   });
+
+  const sortMark = (key: SortKey) => (
+    <Show when={sortKey() === key}>
+      <span aria-hidden="true" class="text-[9px] text-cobalt">
+        {asc() ? '▲' : '▼'}
+      </span>
+    </Show>
+  );
+
+  const cell = (m: LeaderboardModel, key: SortKey) => {
+    switch (key) {
+      case 'score':
+        return (
+          <td class={TD}>
+            <div class="flex items-center justify-end gap-3">
+              <DotBar value={m.score / 100} dots={14} label={`${m.score} / 100`} />
+              <ScoreNumber value={m.score} class="w-[44px] text-[15px] text-ink" />
+            </div>
+          </td>
+        );
+      case 'outcome':
+      case 'strategy':
+      case 'execution':
+        return (
+          <td class={TD}>
+            <span class="num text-ink">{m.group_scores[key].toFixed(1)}</span>
+          </td>
+        );
+      case 'record':
+        return (
+          <td class={TD}>
+            <RecordCell model={m} />
+          </td>
+        );
+      case 'best_hand':
+        return (
+          <td class={TD}>
+            <span class="num text-ink-2">{formatInt(m.best_hand)}</span>
+            <span class="ml-2 text-[11.5px] text-ink-3">{handName(m.best_hand_type)}</span>
+          </td>
+        );
+      case 'tokens':
+        return (
+          <td class={TD}>
+            <span class="num text-ink-2">{formatCompact(totalTokens(m.usage))}</span>
+          </td>
+        );
+    }
+  };
 
   return (
     <main ref={el => (root = el)} class="shell">
@@ -251,156 +334,199 @@ export const Home: Component<Props> = props => {
             </p>
           </div>
 
-          <div data-reveal class="mt-6">
-            <div class="flex flex-wrap items-center gap-2">
-              <label class="relative flex items-center">
-                <svg
-                  class="pointer-events-none absolute left-3 h-3.5 w-3.5 text-ink-3"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.2" />
-                  <path d="M10.6 10.6 14 14" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-                </svg>
-                <input
-                  type="search"
-                  value={query()}
-                  placeholder={t(COPY.board.search)}
-                  aria-label={t(COPY.board.search)}
-                  onInput={e => {
-                    setQuery(e.currentTarget.value);
-                    animateRows();
-                  }}
-                  class="h-[28px] w-[190px] rounded-full bg-[rgba(245,242,235,0.04)] pr-3 pl-8 text-[12.5px] text-ink placeholder:text-ink-3 focus:outline-1 focus:outline-cobalt/60"
-                />
-              </label>
+          {/* One row of controls: search, a filter button with its count, the
+              column picker, and the live result count. */}
+          <div data-reveal class="mt-6 flex flex-wrap items-center gap-2">
+            <label class="relative flex items-center">
+              <svg
+                class="pointer-events-none absolute left-3 h-3.5 w-3.5 text-ink-3"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.2" />
+                <path d="M10.6 10.6 14 14" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+              </svg>
+              <input
+                type="search"
+                value={search()}
+                placeholder={t(COPY.board.search)}
+                aria-label={t(COPY.board.search)}
+                onInput={e => {
+                  const value = e.currentTarget.value;
+                  update(params => writeParam(params, 'q', value));
+                  animateRows();
+                }}
+                class="h-[28px] w-[190px] rounded-full bg-[rgba(245,242,235,0.04)] pr-3 pl-8 text-[12.5px] text-ink placeholder:text-ink-3 focus:outline-1 focus:outline-cobalt/60"
+              />
+            </label>
 
-              <For each={inlineProviders()}>
-                {([name]) => (
-                  <button
-                    type="button"
-                    class="pill"
-                    data-active={provider() === name ? 'true' : 'false'}
-                    onClick={() => {
-                      setProvider(provider() === name ? null : name);
-                      animateRows();
-                    }}
-                  >
-                    {name}
+            <button
+              type="button"
+              class="pill"
+              data-active={activeFilters() > 0 ? 'true' : 'false'}
+              aria-expanded={filtersOpen() ? 'true' : 'false'}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setColumnsOpen(false);
+                setFiltersOpen(v => !v);
+              }}
+            >
+              {t(COPY.board.filters)}
+              <Show when={activeFilters() > 0}>
+                <span class="num text-[10.5px] text-cobalt">{activeFilters()}</span>
+              </Show>
+            </button>
+
+            <span class="hidden md:inline-flex">
+            <button
+              type="button"
+              class="pill"
+              data-active={columnsOpen() || hidden().length > 0 ? 'true' : 'false'}
+              aria-expanded={columnsOpen() ? 'true' : 'false'}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setFiltersOpen(false);
+                setColumnsOpen(v => !v);
+              }}
+            >
+              {t(COPY.board.columnsButton)}
+              <Show when={hidden().length > 0}>
+                <span class="num text-[10.5px] text-cobalt">{hidden().length}</span>
+              </Show>
+            </button>
+            </span>
+
+            <span class="num ml-auto text-[12px] text-ink-3">
+              <span class="text-ink-2">{rows().length}</span>
+              {` ${t(COPY.board.of)} `}
+              {props.leaderboard.models.length} {t(COPY.meta.models)}
+            </span>
+          </div>
+
+          <Show when={activeFilters() > 0}>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <Show when={wonOnly()}>
+                <button
+                  type="button"
+                  class="pill"
+                  data-active="true"
+                  onClick={() => update(params => writeParam(params, 'won', false))}
+                >
+                  {t(COPY.board.cleared)} ✕
+                </button>
+              </Show>
+              <For each={picked()}>
+                {name => (
+                  <button type="button" class="pill" data-active="true" onClick={() => toggleProvider(name)}>
+                    {name} ✕
                   </button>
                 )}
               </For>
-
-              <button
-                type="button"
-                class="pill"
-                data-active={providersOpen() || provider() !== null ? 'true' : 'false'}
-                aria-expanded={providersOpen() ? 'true' : 'false'}
-                aria-haspopup="dialog"
-                onClick={() => setProvidersOpen(v => !v)}
-              >
-                {t(COPY.board.providers)}
-                <Show when={provider()}>
-                  <span class="num text-[10.5px] text-cobalt">1</span>
-                </Show>
-                <span
-                  aria-hidden="true"
-                  class="text-[9px] text-ink-3 transition-transform duration-200"
-                  style={{ transform: providersOpen() ? 'rotate(180deg)' : 'none' }}
-                >
-                  ▾
-                </span>
+              <button type="button" class="pill" onClick={reset}>
+                {t(COPY.board.providersClear)}
               </button>
+            </div>
+          </Show>
 
-              <button
-                type="button"
-                class="pill"
-                data-active={wonOnly() ? 'true' : 'false'}
-                onClick={() => {
-                  setWonOnly(v => !v);
-                  animateRows();
-                }}
-              >
-                {t(COPY.board.cleared)}
-              </button>
-
-              <Show when={provider()}>
+          <FilterSheet open={filtersOpen()} onClose={() => setFiltersOpen(false)} title={t(COPY.board.filters)}>
+            <FilterGroup label={t(COPY.board.cleared)}>
+              <div class="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  class="pill ml-auto"
-                  onClick={() => {
-                    setProvider(null);
-                    animateRows();
-                  }}
+                  class="pill"
+                  data-active={!wonOnly() ? 'true' : 'false'}
+                  onClick={() => update(params => writeParam(params, 'won', false))}
                 >
-                  {t(COPY.board.providersClear)}
+                  {t(COPY.runs.all)}
                 </button>
-              </Show>
-            </div>
-
-            <Show when={providersOpen()}>
-              <div ref={el => revealPanel(el)} class="dock mt-3 p-3">
-                <div class="flex flex-wrap items-center gap-2">
-                  <input
-                    type="search"
-                    value={providerQuery()}
-                    placeholder={t(COPY.board.providersSearch)}
-                    aria-label={t(COPY.board.providersSearch)}
-                    onInput={e => setProviderQuery(e.currentTarget.value)}
-                    class="h-[28px] w-[170px] rounded-full bg-[rgba(245,242,235,0.05)] px-3 text-[12.5px] text-ink placeholder:text-ink-3 focus:outline-1 focus:outline-cobalt/60"
-                  />
-                  <button
-                    type="button"
-                    class="pill"
-                    data-active={provider() === null ? 'true' : 'false'}
-                    onClick={() => {
-                      setProvider(null);
-                      animateRows();
-                    }}
-                  >
-                    {t(COPY.board.providersAll)}
-                  </button>
-                </div>
-                <div class="mt-2.5 flex max-h-[168px] flex-wrap gap-2 overflow-y-auto">
-                  <For
-                    each={visibleProviders()}
-                    fallback={<span class="px-1 text-[12.5px] text-ink-3">{t(COPY.board.providersNone)}</span>}
-                  >
-                    {([name, count]) => (
-                      <button
-                        type="button"
-                        class="pill"
-                        data-active={provider() === name ? 'true' : 'false'}
-                        onClick={() => {
-                          setProvider(provider() === name ? null : name);
-                          animateRows();
-                        }}
-                      >
-                        {name}
-                        <span class="num text-[10.5px] text-ink-3">{count}</span>
-                      </button>
-                    )}
-                  </For>
-                </div>
+                <button
+                  type="button"
+                  class="pill"
+                  data-active={wonOnly() ? 'true' : 'false'}
+                  onClick={() => update(params => writeParam(params, 'won', !wonOnly()))}
+                >
+                  {t(COPY.board.cleared)}
+                </button>
               </div>
-            </Show>
-          </div>
+            </FilterGroup>
 
-          <div class="lb-table lb-scroll mt-5">
+            <FilterGroup label={t(COPY.board.providers)}>
+              <input
+                type="search"
+                value={providerQuery()}
+                placeholder={t(COPY.board.providersSearch)}
+                aria-label={t(COPY.board.providersSearch)}
+                onInput={e => setProviderQuery(e.currentTarget.value)}
+                class="dock-control w-full px-3 placeholder:text-ink-3 focus:outline-1 focus:outline-cobalt/60"
+              />
+              <div class="mt-2.5 flex max-h-[220px] flex-wrap gap-2 overflow-y-auto">
+                <button
+                  type="button"
+                  class="pill"
+                  data-active={picked().length === 0 ? 'true' : 'false'}
+                  onClick={() => update(params => writeParam(params, 'p', null))}
+                >
+                  {t(COPY.board.providersAll)}
+                </button>
+                <For
+                  each={visibleProviders()}
+                  fallback={<span class="px-1 text-[12.5px] text-ink-3">{t(COPY.board.providersNone)}</span>}
+                >
+                  {([name, count]) => (
+                    <button
+                      type="button"
+                      class="pill"
+                      data-active={picked().includes(name) ? 'true' : 'false'}
+                      onClick={() => toggleProvider(name)}
+                    >
+                      {name}
+                      <span class="num text-[10.5px] text-ink-3">{count}</span>
+                    </button>
+                  )}
+                </For>
+              </div>
+            </FilterGroup>
+          </FilterSheet>
+
+          <FilterSheet open={columnsOpen()} onClose={() => setColumnsOpen(false)} title={t(COPY.board.columnsButton)}>
+            <FilterGroup label={t(COPY.board.columnsButton)}>
+              <div class="flex flex-wrap gap-2">
+                <For each={columns().filter(col => OPTIONAL_COLUMNS.includes(col.key))}>
+                  {col => (
+                    <button
+                      type="button"
+                      class="pill"
+                      data-active={!hidden().includes(col.key) ? 'true' : 'false'}
+                      onClick={() => toggleColumn(col.key)}
+                    >
+                      {t(col.label)}
+                    </button>
+                  )}
+                </For>
+              </div>
+              <p class="mt-3 text-[11.5px] leading-[1.6] text-ink-3">
+                {t(COPY.columns.score)} · {t(COPY.columns.record)}
+              </p>
+            </FilterGroup>
+          </FilterSheet>
+
+          {/* Desktop: the table. The two leading columns stay put while the
+              rest scrolls sideways, so a name is never lost. */}
+          <div ref={el => (tableWrap = el)} class="lb-table lb-scroll mt-5 hidden md:block">
             <table
               class="w-full min-w-[1000px] border-collapse"
               style={{ 'table-layout': 'fixed' }}
             >
               <thead>
                 <tr class="hairline-b">
-                  <th class={TH_LEFT} style={{ width: `${RANK_W}%` }}>
+                  <th class={`${TH_LEFT} sticky-col`} style={{ width: `${RANK_W}%` }}>
                     {t(COPY.columns.rank)}
                   </th>
-                  <th class={TH_LEFT} style={{ width: `${NAME_W}%` }}>
+                  <th class={`${TH_LEFT} sticky-col`} style={{ width: `${NAME_W}%` }}>
                     {t(COPY.columns.model)}
                   </th>
-                  <For each={buildColumns(props.manifest)}>
+                  <For each={visibleColumns()}>
                     {col => (
                       <th class={TH} style={{ width: `${col.width}%` }}>
                         <button
@@ -418,11 +544,7 @@ export const Home: Component<Props> = props => {
                           <Show when={col.sub}>
                             <span class="num whitespace-nowrap text-ink-3">{col.sub}</span>
                           </Show>
-                          <Show when={sortKey() === col.key}>
-                            <span aria-hidden="true" class="text-[9px] text-cobalt">
-                              {asc() ? '▲' : '▼'}
-                            </span>
-                          </Show>
+                          {sortMark(col.key)}
                         </button>
                       </th>
                     )}
@@ -434,7 +556,7 @@ export const Home: Component<Props> = props => {
                   each={rows()}
                   fallback={
                     <tr>
-                      <td colspan={COL_SPAN} class="px-4 py-12 text-center text-[13px] text-ink-3">
+                      <td colspan={colSpan()} class="px-4 py-12 text-center text-[13px] text-ink-3">
                         {t(COPY.board.empty)}
                       </td>
                     </tr>
@@ -444,48 +566,103 @@ export const Home: Component<Props> = props => {
                     const rank = () => rankOf(m.key);
                     return (
                       <tr class="hairline-b cursor-pointer" onClick={() => navigate(`#/model/${m.key}`)}>
-                        <td class="px-3 py-[16px] align-middle">
+                        <td class="sticky-col px-3 py-[16px] align-middle">
                           <span class={['num text-[13px]', rank() === 1 ? 'text-gold' : 'text-ink-2'].join(' ')}>
                             {padRank(rank())}
                           </span>
                         </td>
-                        <td class="px-3 py-[16px] align-middle">
+                        <td class="sticky-col px-3 py-[16px] align-middle">
                           <div class="truncate text-[13.5px] leading-[1.3] text-ink" title={m.name}>
                             {m.name}
                           </div>
                           <div class="mt-1 truncate text-[12px] text-ink-3">{m.provider}</div>
                         </td>
-                        <td class={TD}>
-                          <div class="flex items-center justify-end gap-3">
-                            <DotBar value={m.score / 100} dots={14} label={`${m.score} / 100`} />
-                            <ScoreNumber value={m.score} class="w-[44px] text-[15px] text-ink" />
-                          </div>
-                        </td>
-                        <td class={TD}>
-                          <span class="num text-ink">{m.group_scores.outcome.toFixed(1)}</span>
-                        </td>
-                        <td class={TD}>
-                          <span class="num text-ink">{m.group_scores.strategy.toFixed(1)}</span>
-                        </td>
-                        <td class={TD}>
-                          <span class="num text-ink">{m.group_scores.execution.toFixed(1)}</span>
-                        </td>
-                        <td class={TD}>
-                          <RecordCell model={m} />
-                        </td>
-                        <td class={TD}>
-                          <span class="num text-ink-2">{formatInt(m.best_hand)}</span>
-                          <span class="ml-2 text-[11.5px] text-ink-3">{handName(m.best_hand_type)}</span>
-                        </td>
-                        <td class={TD}>
-                          <span class="num text-ink-2">{formatCompact(totalTokens(m.usage))}</span>
-                        </td>
+                        <For each={visibleColumns()}>{col => cell(m, col.key)}</For>
                       </tr>
                     );
                   }}
                 </For>
               </tbody>
             </table>
+          </div>
+
+          {/* Phones: one card per model, sorted by the same key. */}
+          <div class="mt-5 md:hidden">
+            <div class="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <span class="dock-label shrink-0">{t(COPY.runs.sort)}</span>
+              <For each={columns()}>
+                {col => (
+                  <button
+                    type="button"
+                    class="pill shrink-0"
+                    data-active={sortKey() === col.key ? 'true' : 'false'}
+                    onClick={() => toggleSort(col.key)}
+                  >
+                    {t(col.label)}
+                    {sortMark(col.key)}
+                  </button>
+                )}
+              </For>
+            </div>
+            <For
+              each={rows()}
+              fallback={<p class="py-10 text-center text-[13px] text-ink-3">{t(COPY.board.empty)}</p>}
+            >
+              {m => {
+                const rank = () => rankOf(m.key);
+                return (
+                  <article class="hairline-b py-4">
+                    <a href={`#/model/${m.key}`} class="block">
+                      <div class="flex items-start gap-3">
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-baseline gap-2">
+                            <span class={['num text-[12px]', rank() === 1 ? 'text-gold' : 'text-ink-3'].join(' ')}>
+                              {padRank(rank())}
+                            </span>
+                            <span class="truncate text-[14px] leading-[1.3] text-ink">{m.name}</span>
+                          </div>
+                          <div class="mt-1 text-[12px] text-ink-3">{m.provider}</div>
+                        </div>
+                        <span class="num shrink-0 text-[20px] leading-none text-ink">{m.score.toFixed(1)}</span>
+                      </div>
+                      <div class="mt-3">
+                        <DotBar value={m.score / 100} dots={28} label={`${m.score} / 100`} />
+                      </div>
+                      <dl class="mt-3 grid grid-cols-3 gap-3">
+                        <div>
+                          <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.outcome)}</dt>
+                          <dd class="num mt-1 text-[13px] text-ink">{m.group_scores.outcome.toFixed(1)}</dd>
+                        </div>
+                        <div>
+                          <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.strategy)}</dt>
+                          <dd class="num mt-1 text-[13px] text-ink">{m.group_scores.strategy.toFixed(1)}</dd>
+                        </div>
+                        <div>
+                          <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.execution)}</dt>
+                          <dd class="num mt-1 text-[13px] text-ink">{m.group_scores.execution.toFixed(1)}</dd>
+                        </div>
+                      </dl>
+                      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-ink-3">
+                        <span>
+                          {t(COPY.model.wins)}{' '}
+                          <span class="num text-ink-2">
+                            {m.wins}/{m.runs_scored}
+                          </span>
+                        </span>
+                        <span>
+                          {t(COPY.record.meanAnte)}{' '}
+                          <span class="num text-ink-2">{m.mean_ante.toFixed(2)}</span>
+                        </span>
+                        <span>
+                          {t(COPY.columns.bestHand)}{' '}
+                          <span class="num text-ink-2">{formatCompact(m.best_hand)}</span>
+                        </span>
+                      </div>
+                    </a>
+                  </article>
+                );
+              }}
+            </For>
           </div>
         </section>
 
@@ -498,31 +675,31 @@ export const Home: Component<Props> = props => {
               {group => {
                 const max = () => groupMax(props.manifest, group);
                 return (
-                <div data-reveal class="rounded-[14px] bg-elevated p-6">
-                  <div class="flex items-baseline justify-between">
-                    <span class="text-[15px] text-ink">{t(GROUP_LABEL[group])}</span>
-                    <span class="num text-[12px] text-ink-3">/{max()}</span>
-                  </div>
-                  <div class="mt-5 space-y-4">
-                    <For each={rows().slice(0, 6)}>
-                      {m => (
-                        <div class="flex items-center justify-between gap-3">
-                          <span class="truncate text-[13px] text-ink-2">{m.name}</span>
-                          <span class="flex shrink-0 items-center gap-3">
-                            <DotBar
-                              value={m.group_scores[group] / max()}
-                              dots={12}
-                              label={`${m.group_scores[group]} / ${max()}`}
-                            />
-                            <span class="num w-[32px] text-right text-[13px] text-ink">
-                              {m.group_scores[group].toFixed(1)}
+                  <div data-reveal class="rounded-[14px] bg-elevated p-6">
+                    <div class="flex items-baseline justify-between">
+                      <span class="text-[15px] text-ink">{t(GROUP_LABEL[group])}</span>
+                      <span class="num text-[12px] text-ink-3">/{max()}</span>
+                    </div>
+                    <div class="mt-5 space-y-4">
+                      <For each={rows().slice(0, 6)}>
+                        {m => (
+                          <div class="flex items-center justify-between gap-3">
+                            <span class="truncate text-[13px] text-ink-2">{m.name}</span>
+                            <span class="flex shrink-0 items-center gap-3">
+                              <DotBar
+                                value={m.group_scores[group] / max()}
+                                dots={12}
+                                label={`${m.group_scores[group]} / ${max()}`}
+                              />
+                              <span class="num w-[32px] text-right text-[13px] text-ink">
+                                {m.group_scores[group].toFixed(1)}
+                              </span>
                             </span>
-                          </span>
-                        </div>
-                      )}
-                    </For>
+                          </div>
+                        )}
+                      </For>
+                    </div>
                   </div>
-                </div>
                 );
               }}
             </For>

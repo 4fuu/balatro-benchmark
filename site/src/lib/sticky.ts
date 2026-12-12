@@ -8,7 +8,7 @@ const NAV = 60;
  * The horizontal scroll wrapper would capture `position: sticky`, so the
  * vertical offset is published as the `--stick` custom property instead.
  */
-export function attachStickyHead(wrapper: HTMLElement): () => void {
+export function attachStickyHead(wrapper: HTMLElement, offsetPx = NAV): () => void {
   const table = wrapper.querySelector('table');
   if (!table) return () => {};
 
@@ -19,7 +19,7 @@ export function attachStickyHead(wrapper: HTMLElement): () => void {
     const head = table.tHead;
     const headHeight = head ? head.getBoundingClientRect().height : 0;
     const max = Math.max(0, rect.height - headHeight);
-    const offset = Math.max(0, Math.min(NAV - rect.top, max));
+    const offset = Math.max(0, Math.min(offsetPx - rect.top, max));
     wrapper.style.setProperty('--stick', `${offset.toFixed(2)}px`);
 
     const pinned = head?.querySelectorAll('th.sticky-col');

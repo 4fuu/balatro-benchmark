@@ -204,7 +204,7 @@ export const RunPage: Component<Props> = props => {
 
   return (
     <main ref={el => (root = el)} class="shell relative z-10 pt-[96px] pb-8">
-      <a href={`#/runs?model=${props.run.model_key}`} class="link-quiet text-[12.5px]">
+      <a href={`#/runs?m=${encodeURIComponent(props.run.model_key)}`} class="link-quiet text-[12.5px]">
         ← {tr(COPY.run.back)}
       </a>
 

@@ -101,7 +101,10 @@ body {
 
 @media (max-width: 767px) {
   .hero-runway {
-    height: 245vh;
+    /* The board has to start at the fold, or it sits on the hero copy before
+       any scrolling: 100vh of lead instead of the desktop 150vh, which still
+       cuts the empty stretch a thumb has to travel. */
+    height: 200vh;
     margin-bottom: -100vh;
   }
 }
@@ -402,6 +405,34 @@ body {
   background: linear-gradient(to bottom, rgba(6, 7, 10, 0) 0%, rgba(6, 7, 10, 0.96) 78%);
 }
 
+/* Seed row of the stacked mobile matrix: pinned under the floating nav for
+   as long as its own runs are scrolling past. */
+.seed-head {
+  position: sticky;
+  top: 62px;
+  z-index: 3;
+  background: var(--color-void);
+}
+
+/* The compare page scrolls sideways without a surface of its own, so a pinned
+   cell paints the page colour with a hairline on its edge; otherwise the
+   columns sliding underneath show through it. */
+.lb-scroll.lb-scroll-plain .sticky-col {
+  background: var(--color-void);
+  box-shadow: 1px 0 0 var(--hairline);
+}
+
+.lb-scroll.lb-scroll-plain .sticky-col::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  left: 100%;
+  width: 14px;
+  pointer-events: none;
+  background: linear-gradient(to right, rgba(6, 7, 10, 0.9), rgba(6, 7, 10, 0));
+}
+
 .hairline-b {
   border-bottom: 1px solid var(--hairline);
 }
@@ -444,6 +475,7 @@ body {
 
 .sticky-col {
   position: sticky;
+  left: 0;
   z-index: 2;
   background: var(--color-table);
 }
