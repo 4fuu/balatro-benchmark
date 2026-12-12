@@ -95,7 +95,7 @@ Diagnostics are reported next to the score, not folded into it. They describe re
 
 | Diagnostic | Definition |
 |---|---|
-| Reach counts | For each Ante `N`, count runs with `B >= N - 1` and divide by all planned runs. Report counts. |
+| Reach counts | For each Ante `N`, count runs with `B >= N - 1` and divide by all planned runs. Report counts and rates. |
 | Final boss | Count runs with at least one successful play against an Ante 8 final-boss blind (`bl_final_*`). This is separate from entering Ante 8 (`B >= 7`) and from winning. |
 | Win rate | Engine-confirmed wins divided by all planned runs. |
 | Early failure | Share of runs with `B <= 1`, meaning the run ended in Ante 1 or 2. Report the count. |
