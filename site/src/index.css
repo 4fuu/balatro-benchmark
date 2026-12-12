@@ -51,6 +51,19 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Lenis is mounted only while the home page is. Its stylesheet rules are
+   limited to that page; every other route keeps native scrolling. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+/* ScrollTrigger restores an inline `scroll-behavior: smooth`, so the Lenis
+   override has to win while a smooth scroll is running. */
+html.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
 /* The home page hides the page scrollbar but keeps its measured gutter, so
    the layout does not jump when the bar disappears. Only the root bar is
    affected; nested scrollers keep their own scrollbars. */

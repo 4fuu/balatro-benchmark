@@ -1,5 +1,6 @@
 import { createSignal } from 'solid-js';
 import { resolvedBatchId } from './data';
+import { scrollHomeTo } from './homeScroll';
 
 const SCORING_V1 = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring-v1.md';
 const SCORING_V2 = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring.md';
@@ -109,5 +110,6 @@ export function withBatch(path: string): string {
 export function scrollToId(id: string): void {
   const el = document.getElementById(id);
   if (!el) return;
+  if (scrollHomeTo(el)) return;
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
