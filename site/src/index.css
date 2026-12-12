@@ -143,6 +143,7 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
 
 /* Floating glass capsule */
 .nav-capsule {
+  transform: translate3d(0, calc(var(--nav-hide, 0) * -64px), 0);
   background: rgba(8, 10, 14, 0.58);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
@@ -153,8 +154,12 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   transition:
     background-color 260ms ease,
     box-shadow 260ms ease,
-    border-color 260ms ease,
-    transform 260ms ease;
+    border-color 260ms ease;
+}
+
+.nav-capsule :is(a, button):focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
 }
 
 .nav-capsule[data-scrolled="true"] {
@@ -216,6 +221,26 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
 
   .nav-divider {
     margin-inline: 4px;
+  }
+}
+
+@media (max-width: 360px) {
+  /* English labels are widest here; trim the capsule's own padding rather
+     than letting the language pill spill past its border. */
+  .nav-capsule {
+    padding-inline: 4px;
+  }
+
+  .nav-link {
+    padding-inline: 5px;
+  }
+
+  .nav-capsule .lang {
+    padding-inline: 6px;
+  }
+
+  .nav-divider {
+    margin-inline: 3px;
   }
 }
 

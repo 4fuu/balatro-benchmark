@@ -5,19 +5,70 @@ import { resolvedStandard } from '../lib/data';
 import { applyDocumentLocale, COPY, locale, t, titleFor, toggleLocale } from '../lib/i18n';
 import { route, scoringHref, withBatch } from '../lib/router';
 import { gsap, reducedMotion } from '../lib/motion';
+import { setNavCollapseProgress } from '../lib/sticky';
 
 const REPO_URL = 'https://github.com/4fuu/balatro-benchmark';
+const HIDE_DELTA = 24;
+const SHOW_DELTA = 12;
+const BOTTOM_GUARD = 72;
 
 export const TopNav: Component = () => {
   let header: HTMLElement | undefined;
+  let nav: HTMLElement | undefined;
   const [scrolled, setScrolled] = createSignal(false);
+  let collapsed = false;
+
+  let lastY = 0;
+  let up = 0;
+  let down = 0;
+  let focusWithin = false;
+  let reduce = reducedMotion();
+  const collapse = { value: 0 };
+  let collapseTween: ReturnType<typeof gsap.to> | undefined;
 
   const routeName = createMemo(() => route().name);
+
+  const setCollapsed = (next: boolean) => {
+    collapsed = next;
+    if (nav) nav.dataset.collapsed = next ? 'true' : 'false';
+  };
+
+  const renderCollapse = () => {
+    header?.style.setProperty('--nav-hide', collapse.value.toFixed(3));
+    setNavCollapseProgress(collapse.value);
+  };
+
+  const setNavCollapsed = (hidden: boolean, instant = false) => {
+    const next = reduce ? false : hidden;
+    if (next && focusWithin) return;
+    setCollapsed(next);
+    collapseTween?.kill();
+    collapseTween = undefined;
+
+    const target = next ? 1 : 0;
+    if (instant || reduce || collapse.value === target) {
+      collapse.value = target;
+      renderCollapse();
+      return;
+    }
+    collapseTween = gsap.to(collapse, {
+      value: target,
+      duration: 0.28,
+      ease: 'power2.out',
+      overwrite: true,
+      onUpdate: renderCollapse,
+    });
+  };
 
   createEffect(
     () => routeName(),
     () => {
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      lastY = window.scrollY;
+      up = 0;
+      down = 0;
+      focusWithin = false;
+      setNavCollapsed(false, true);
     },
   );
 
@@ -37,20 +88,105 @@ export const TopNav: Component = () => {
 
   onSettled(() => {
     const el = header;
-    const onScroll = () => setScrolled(window.scrollY > 12);
+    lastY = window.scrollY;
+    renderCollapse();
+
+    const onScroll = () => {
+      const rawY = window.scrollY;
+      setScrolled(rawY > 12);
+
+      if (routeName() !== 'home' || reduce) {
+        lastY = Math.max(0, rawY);
+        up = 0;
+        down = 0;
+        if (collapsed) setNavCollapsed(false, true);
+        return;
+      }
+
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const y = Math.max(0, Math.min(rawY, max));
+      const delta = y - lastY;
+      lastY = y;
+
+      if (y <= 1) {
+        up = 0;
+        down = 0;
+        if (collapsed) setNavCollapsed(false, true);
+        return;
+      }
+      if (Math.abs(delta) < 0.5) return;
+
+      if (delta > 0) {
+        up = 0;
+        if (collapsed || focusWithin) return;
+        down += delta;
+        if (down < HIDE_DELTA) return;
+        down = 0;
+        // The first viewport keeps its navigation; the board starts after it.
+        if (y <= window.innerHeight) return;
+        setNavCollapsed(true);
+        return;
+      }
+
+      down = 0;
+      if (!collapsed) return;
+      up += -delta;
+      if (up < SHOW_DELTA) return;
+      // A rubber-band bounce at the footer can report a brief upward delta.
+      // Stay hidden until the reader has actually left the bottom edge; keep
+      // the accumulated travel so crossing the guard reveals immediately.
+      if (max - y < BOTTOM_GUARD) return;
+      up = 0;
+      setNavCollapsed(false);
+    };
+
+    const onFocusIn = (event: FocusEvent) => {
+      up = 0;
+      down = 0;
+      setNavCollapsed(false, true);
+      focusWithin =
+        event.target instanceof Element && event.target.matches(':focus-visible');
+    };
+
+    const onFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      if (el && next instanceof Node && el.contains(next)) return;
+      focusWithin = false;
+    };
+
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onMotionChange = () => {
+      reduce = motion.matches;
+      if (!reduce) return;
+      up = 0;
+      down = 0;
+      setNavCollapsed(false, true);
+    };
+
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
+    el?.addEventListener('focusin', onFocusIn);
+    el?.addEventListener('focusout', onFocusOut);
+    motion.addEventListener('change', onMotionChange);
 
-    if (!el || reducedMotion()) {
-      return () => window.removeEventListener('scroll', onScroll);
+    if (el && !reduce) {
+      gsap.fromTo(
+        el,
+        { y: -18, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.7, ease: 'power3.out', delay: 0.1 },
+      );
     }
 
-    gsap.fromTo(
-      el,
-      { y: -18, opacity: 0 },
-      { y: 0, opacity: 1, duration: 0.7, ease: 'power3.out', delay: 0.1 },
-    );
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      el?.removeEventListener('focusin', onFocusIn);
+      el?.removeEventListener('focusout', onFocusOut);
+      motion.removeEventListener('change', onMotionChange);
+      collapseTween?.kill();
+      collapse.value = 0;
+      el?.style.removeProperty('--nav-hide');
+      setNavCollapseProgress(0);
+    };
   });
 
   return (
@@ -59,8 +195,10 @@ export const TopNav: Component = () => {
       class="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-3"
     >
       <nav
+        ref={el => (nav = el)}
         aria-label="Primary"
         data-scrolled={scrolled() ? 'true' : 'false'}
+        data-collapsed="false"
         class="nav-capsule pointer-events-auto flex h-[44px] max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-full px-1.5"
       >
         <a
