@@ -341,6 +341,7 @@ export const COPY = {
     tokenOutputIncl: { zh: '输出（含推理）', en: 'Output (incl. reasoning)' },
     tokenReasoning: { zh: '其中推理', en: 'of which reasoning' },
     tokenCache: { zh: '缓存读取', en: 'Cache read' },
+    tokenCacheWrite: { zh: '缓存写入', en: 'Cache write' },
     tokenTotal: { zh: '合计', en: 'Total' },
     toolCounts: { zh: '工具调用次数', en: 'Tool calls' },
     seq: { zh: '序号', en: '#' },

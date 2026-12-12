@@ -134,11 +134,6 @@ export const RC = {
   },
   tokens: {
     total: { zh: '总 Token', en: 'Total tokens' },
-    input: { zh: '输入', en: 'Input' },
-    output: { zh: '输出（含推理）', en: 'Output (incl. reasoning)' },
-    reasoning: { zh: '其中推理', en: 'of which reasoning' },
-    cacheRead: { zh: '缓存读取', en: 'Cache read' },
-    cacheWrite: { zh: '缓存写入', en: 'Cache write' },
     formula: {
       zh: '总 Token = 输入 + 输出 + 缓存读取 + 缓存写入',
       en: 'Total = input + output + cache read + cache write',
@@ -146,7 +141,8 @@ export const RC = {
     tools: { zh: '工具调用次数', en: 'Tool calls' },
     wallTime: { zh: '对局用时', en: 'Wall time' },
     invalidRate: { zh: '无效调用率', en: 'Invalid call rate' },
-    calls: { zh: '工具调用', en: 'Tool calls' },
+    actions: { zh: '对局操作', en: 'Game actions' },
+    invalidActionRate: { zh: '无效操作率', en: 'Invalid action rate' },
   },
 };
 

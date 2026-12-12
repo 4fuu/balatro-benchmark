@@ -5,8 +5,9 @@ import { V2Overview, V2PanelStrip, V2Performance, V2Runs } from '../components/M
 import { ProviderMark } from '../components/ProviderMark';
 import { RadarChart } from '../components/RadarChart';
 import { ScoreNumber } from '../components/ScoreNumber';
+import { TokenUsage } from '../components/TokenUsage';
 import { AXIS_LABEL, COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
-import { formatCompact, formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
+import { formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { afterFlush, panelEnter, revealOnScroll } from '../lib/motion';
 import { navigate, withBatch } from '../lib/router';
 import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
@@ -67,17 +68,6 @@ export const ModelPage: Component<Props> = props => {
   );
 
   const tokenTotal = createMemo(() => totalTokens(props.model.usage));
-
-  const tokenParts = createMemo(() => {
-    const u = props.model.usage;
-    const total = tokenTotal();
-    return [
-      { label: t(COPY.run.tokenInput), value: u.input, share: u.input / total, nested: false },
-      { label: t(COPY.run.tokenOutputIncl), value: u.output, share: u.output / total, nested: false },
-      { label: t(COPY.run.tokenReasoning), value: u.reasoning, share: u.reasoning / total, nested: true },
-      { label: t(COPY.run.tokenCache), value: u.cache_read, share: u.cache_read / total, nested: false },
-    ];
-  });
 
   const facts = createMemo(() => [
     {
@@ -191,31 +181,9 @@ export const ModelPage: Component<Props> = props => {
 
         {/* Bottom left: token breakdown and the per-seed depth strip */}
         <article data-reveal class="bento-card">
-          <CardHead title={t(COPY.model.tokens)} meta={formatCompact(tokenTotal())} />
+          <CardHead title={t(COPY.model.tokens)} meta={formatInt(tokenTotal())} />
           <div class="mt-3">
-            <For each={tokenParts()}>
-              {part => (
-                <div class={['hairline-b py-2.5 last:border-b-0', part.nested ? 'pl-3' : ''].join(' ')}>
-                  <div class="flex items-baseline justify-between gap-3">
-                    <span class={['text-[12.5px]', part.nested ? 'text-ink-3' : 'text-ink-2'].join(' ')}>
-                      {part.nested ? `↳ ${part.label}` : part.label}
-                    </span>
-                    <span class="flex items-baseline gap-2">
-                      <span class="num text-[10.5px] text-ink-3">{formatPercent(part.share, 1)}</span>
-                      <span class={['num text-[13px]', part.nested ? 'text-ink-3' : 'text-ink'].join(' ')}>
-                        {formatInt(part.value)}
-                      </span>
-                    </span>
-                  </div>
-                  <div class="mt-2 h-[2px] w-full bg-[rgba(245,242,235,0.06)]">
-                    <div
-                      class={['h-[2px]', part.nested ? 'bg-gold/50' : 'bg-cobalt'].join(' ')}
-                      style={{ width: `${Math.max(1.5, part.share * 100)}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-            </For>
+            <TokenUsage usage={props.model.usage} />
           </div>
 
           <Show when={isV2()}>
