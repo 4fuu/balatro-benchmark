@@ -121,8 +121,8 @@ export const COPY = {
       en: 'Floor averages the lowest 20% of scores. Late conversion is the win rate among runs that reached A7.',
     },
     diagnosticsProtocol: {
-      zh: '每个模型跑 5 组，每组 20 局，组间清空历史。按局次统计时，合并各组相同位置的 5 局取平均，分数变化不能单独证明记忆有效。',
-      en: 'History resets before each of five 20-game sequences. Scores by position average the same five-game block across sequences. Changes alone do not prove a memory effect.',
+      zh: '每个模型跑 5 组，每组 20 局，组间清空历史。按局次看均分时，1-5、6-10、11-15、16-20 四段各汇总 5 组的同段 5 局，共 25 局取平均；分数变化不能单独证明记忆有效。',
+      en: 'History resets before each of five 20-game sequences. The position view uses four blocks, 1-5, 6-10, 11-15, and 16-20; each block averages 25 games, five from each sequence. Changes alone do not prove a memory effect.',
     },
     scoreLadder: { zh: '单局得分', en: 'Run scores' },
     scoreLadderNote: {
@@ -157,12 +157,12 @@ export const COPY = {
     },
     empty: { zh: '还没有选择模型', en: 'No models selected yet' },
     emptyHint: {
-      zh: '在总榜里勾选模型，或在下面直接添加。最多 4 个。',
-      en: 'Tick models on the leaderboard, or add them below. Up to 4.',
+      zh: '在下方搜索并直接添加模型，最多 5 个。',
+      en: 'Search and add models below. Up to 5.',
     },
     add: { zh: '添加模型', en: 'Add a model' },
     addPlaceholder: { zh: '搜索并添加模型', en: 'Search to add a model' },
-    full: { zh: '已选满 4 个', en: '4 of 4 selected' },
+    full: { zh: '已选满 5 个', en: '5 of 5 selected' },
     remove: { zh: '移除', en: 'Remove' },
     score: { zh: '总分', en: 'Score' },
     record: { zh: '牌局战绩', en: 'Record' },

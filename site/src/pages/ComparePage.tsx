@@ -3,16 +3,78 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'so
 import { DotBar } from '../components/DotBar';
 import { LineChart, toneOf, type Series } from '../components/LineChart';
 import { Legend, MultiRadar } from '../components/MultiRadar';
-import { compareColor, setCompare } from '../lib/compare';
+import {
+  COMPARE_MAX,
+  compareColor,
+  compareHref,
+  formatSigned,
+  pairedSequenceDiffs,
+  sequenceScores,
+  setCompare,
+  V2_SEQUENCE_LENGTH,
+} from '../lib/compare';
 import { fetchModelCached } from '../lib/data';
 import { formatCompact, formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { AXIS_LABEL, COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, handName, t } from '../lib/i18n';
 import { revealOnScroll } from '../lib/motion';
-import { navigate, setQuery as replaceQuery } from '../lib/router';
+import { navigate, withBatch } from '../lib/router';
+import { rankByScore, v2Stages } from '../lib/scoring';
 import type { GroupKey, Leaderboard, Manifest, ModelDetail } from '../lib/types';
 
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
-const MAX_MODELS = 4;
+
+/**
+ * Copy that only the V2 comparison uses. It stays with the page rather than in
+ * the shared vocabulary so the V1 archive and the board keep their wording.
+ */
+const V2_COPY = {
+  sameBatch: { zh: '同批次内对比', en: 'Same-batch comparison' },
+  scope: {
+    zh: '只比较同一批次的模型：5 条独立序列 × 20 局，序列之间不共享历史。',
+    en: 'Only models from this batch are compared: five independent sequences of 20 games, with no history shared between sequences.',
+  },
+  seedsNote: {
+    zh: '100 局按 5 条序列分页；每页显示该序列的 20 个种子。',
+    en: 'The 100 games are split into five sequences; each view shows that sequence’s 20 seeds.',
+  },
+  performanceNote: {
+    zh: '对局表现与分数并列展示，不计入分数。',
+    en: 'Run performance sits next to the score and never enters it.',
+  },
+  bestStages: { zh: '最高完成阶段', en: 'Best completed stages' },
+  notCleared: { zh: '未通关', en: 'Not cleared' },
+  reachNote: {
+    zh: '到达该底注或更深的对局占比。',
+    en: 'Share of runs that reached this ante or deeper.',
+  },
+  sequenceTitle: { zh: '各组均分与配对分差', en: 'Mean by sequence & paired differences' },
+  sequenceChartNote: {
+    zh: '序列均分取自发布的对局记录，不由四舍五入后的单局分反算。',
+    en: 'Sequence means come from the published run records, not from re-averaging rounded run scores.',
+  },
+  pairedNote: {
+    zh: '首个模型为参照，Δ = 该模型 − 参照。发布均分为一位小数，差值精度为 ±0.1。',
+    en: 'The first model is the reference; Δ = model − reference. Published means have one decimal, so differences are precise to ±0.1.',
+  },
+  pairedEmpty: {
+    zh: '至少选择两个模型，才能查看同序列配对分差。',
+    en: 'Select at least two models to see paired sequence differences.',
+  },
+  reference: { zh: '参照', en: 'Ref' },
+  sequence: { zh: '序列', en: 'Sequence' },
+  above: { zh: '高于参照', en: 'above ref' },
+  below: { zh: '低于参照', en: 'below ref' },
+  level: { zh: '精度内持平', en: 'level within precision' },
+  noSignificance: {
+    zh: '5 条序列是配对观察，不是 5 次独立检验；不报告显著性，也不因小幅差值判定胜负。',
+    en: 'The five sequences are paired observations, not five independent tests. No significance test is reported, and a small margin does not establish a winner.',
+  },
+  noPerformance: { zh: '暂无对局表现数据', en: 'No run performance yet' },
+  historyNote: {
+    zh: '按 1-5、6-10、11-15、16-20 分成四段，每段汇总 5 条序列各 5 局，共 25 局取平均；只描述变化，不证明记忆造成了变化。',
+    en: 'The trend uses four blocks, 1-5, 6-10, 11-15, and 16-20; each block averages 25 games, five from each of the five sequences. It describes change, not proof that memory caused it.',
+  },
+};
 
 interface Props {
   /** Model keys from the URL; the selection signal is kept in step with it. */
@@ -46,6 +108,42 @@ function leader(values: Array<number | null>): number {
   return best;
 }
 
+/** Best completed stages across a model's runs; a win means all eight. */
+const bestStages = (model: ModelDetail): number =>
+  model.wins > 0 ? 8 : v2Stages(model.max_ante, false);
+
+const reachCount = (model: ModelDetail, ante: number): number => {
+  const value = model.diagnostics?.reach_counts?.[ante - 1];
+  return typeof value === 'number' ? value : 0;
+};
+
+const reachShare = (model: ModelDetail): number =>
+  model.runs_scored > 0 ? reachCount(model, 8) / model.runs_scored : 0;
+
+/** Runs with B <= 1, meaning a loss in Ante 1 or 2. */
+const earlyCount = (model: ModelDetail): number | null => {
+  const reachedAnte3 = model.diagnostics?.reach_counts?.[2];
+  return typeof reachedAnte3 === 'number'
+    ? Math.max(0, model.runs_scored - reachedAnte3)
+    : null;
+};
+
+/** Runs with B >= 6, meaning those that reached Ante 7. */
+const lateDenominator = (model: ModelDetail): number => {
+  const value = model.diagnostics?.reach_counts?.[6];
+  return typeof value === 'number' ? value : 0;
+};
+
+const lateConversion = (model: ModelDetail): number | null =>
+  lateDenominator(model) > 0 ? (model.diagnostics?.late_conversion ?? null) : null;
+
+const directionOf = (delta: number): { label: string; tone: string } =>
+  Math.abs(delta) <= 0.1
+    ? { label: t(V2_COPY.level), tone: 'text-ink-3' }
+    : delta > 0
+      ? { label: t(V2_COPY.above), tone: 'text-gold' }
+      : { label: t(V2_COPY.below), tone: 'text-crimson' };
+
 export const ComparePage: Component<Props> = props => {
   let root: HTMLElement | undefined;
 
@@ -60,16 +158,24 @@ export const ComparePage: Component<Props> = props => {
   const [picker, setPicker] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
   const [seedOrder, setSeedOrder] = createSignal<'panel' | 'played'>('panel');
+  const [sequenceIndex, setSequenceIndex] = createSignal(0);
+
+  const isV2 = () => props.manifest.standard === 'v2';
+  const batchId = () => props.manifest.batches?.[0]?.id;
 
   // The URL is the source of truth for a shared link; the selection signal
-  // follows it so the tray on other pages shows the same models.
+  // follows it so the tray on other pages shows the same models. The write is
+  // deferred out of the effect's owned scope.
   createEffect(
     () => props.keys.join(','),
-    joined => setCompare(joined ? joined.split(',') : []),
+    joined => {
+      const keys = joined ? joined.split(',') : [];
+      onSettled(() => setCompare(keys));
+    },
   );
 
   const modelNames = createMemo(() => new Map(props.leaderboard.models.map(m => [m.key, m.name] as const)));
-  const ranks = createMemo(() => new Map(props.leaderboard.models.map((m, i) => [m.key, i + 1] as const)));
+  const ranks = createMemo(() => rankByScore(props.leaderboard.models));
 
   const details = createMemo(() => {
     const known = modelNames();
@@ -87,7 +193,7 @@ export const ComparePage: Component<Props> = props => {
 
   const unknown = createMemo(() => props.keys.filter(key => !modelNames().has(key)));
   const batches = createMemo(() => new Set(entries().flatMap(e => e.model.batch_ids)));
-  const full = () => entries().length >= MAX_MODELS;
+  const full = () => props.keys.length >= COMPARE_MAX;
 
   const colorOf = (slot: number) => compareColor(slot);
   const series = (values: (e: Entry) => Array<number | null>): Series[] =>
@@ -98,10 +204,7 @@ export const ComparePage: Component<Props> = props => {
     }));
   const names = () => entries().map(e => e.model.name);
 
-  const update = (keys: string[]) =>
-    replaceQuery(params => {
-      params.set('m', keys.join(','));
-    });
+  const update = (keys: string[]) => navigate(withBatch(compareHref(keys)), { replace: true });
 
   const remove = (key: string) => update(props.keys.filter(item => item !== key));
   const add = (key: string) => {
@@ -123,9 +226,32 @@ export const ComparePage: Component<Props> = props => {
     );
   });
 
+  /**
+   * A v2 panel is five ordered sequences. The fallback chunking keeps an
+   * older bundle readable when only the flattened seed list is present.
+   */
+  const sequences = createMemo(() => {
+    if (!isV2()) return [];
+    const listed = Array.isArray(props.manifest.sequences) ? props.manifest.sequences : [];
+    const valid = listed.filter(sequence => Array.isArray(sequence) && sequence.length > 0);
+    if (valid.length > 0) return valid;
+    const panel = props.manifest.seeds;
+    return Array.from(
+      { length: Math.ceil(panel.length / V2_SEQUENCE_LENGTH) },
+      (_, index) => panel.slice(index * V2_SEQUENCE_LENGTH, (index + 1) * V2_SEQUENCE_LENGTH),
+    ).filter(sequence => sequence.length > 0);
+  });
+
+  const activeIndex = createMemo(() =>
+    Math.min(sequenceIndex(), Math.max(0, sequences().length - 1)),
+  );
+  const activeSequence = createMemo(() => sequences()[activeIndex()] ?? []);
+
   // Every seed either model played, in panel order or in the order the
-  // models met them, which is what the learning curve is about.
+  // models met them, which is what the learning curve is about. V2 shows one
+  // 20-game sequence at a time so 100 seeds stay readable.
   const seeds = createMemo(() => {
+    if (isV2()) return activeSequence();
     const panel = props.manifest.seeds;
     if (seedOrder() === 'panel') return panel;
     const seen = new Set<string>();
@@ -147,6 +273,86 @@ export const ComparePage: Component<Props> = props => {
       return Array.from({ length: longest }, (_, i) => (runs[i] ? runs[i].score : null));
     }),
   );
+
+  const sequenceLabels = createMemo(() => {
+    const longest = Math.max(0, ...entries().map(e => sequenceScores(e.model.diagnostics).length));
+    return Array.from({ length: longest }, (_, index) => `S${index + 1}`);
+  });
+  const sequenceSeries = createMemo(() => series(e => sequenceScores(e.model.diagnostics)));
+
+  const historyLabels = createMemo(() => {
+    const longest = Math.max(
+      0,
+      ...entries().map(e => e.model.diagnostics?.history_scores?.length ?? 0),
+    );
+    return Array.from({ length: longest }, (_, index) => `${index * 5 + 1}-${index * 5 + 5}`);
+  });
+  const historySeries = createMemo(() =>
+    series(e => e.model.diagnostics?.history_scores ?? []),
+  );
+
+  const reachLabels = Array.from({ length: 8 }, (_, index) => `A${index + 1}`);
+  const reachSeries = createMemo(() =>
+    series(e => {
+      const total = Math.max(1, e.model.runs_scored);
+      return Array.from(
+        { length: 8 },
+        (_, index) => (reachCount(e.model, index + 1) / total) * 100,
+      );
+    }),
+  );
+
+  // The first selected model is the reference. The helper subtracts published
+  // one-decimal sequence means, never the rounded per-run scores.
+  const pairedRows = createMemo(() =>
+    pairedSequenceDiffs(
+      entries().map(e => ({ key: e.key, diagnostics: e.model.diagnostics })),
+    ),
+  );
+
+  const v2PerformanceRows = createMemo(() => {
+    const list = entries();
+    return [
+      {
+        label: t(COPY.board.reach),
+        values: list.map(e => reachShare(e.model)),
+        text: (e: Entry) => formatPercent(reachShare(e.model), 0),
+        sub: (e: Entry) => `${reachCount(e.model, 8)} / ${e.model.runs_scored}`,
+      },
+      {
+        label: t(COPY.board.floor),
+        values: list.map(e => e.model.diagnostics?.floor_score ?? 0),
+        text: (e: Entry) =>
+          e.model.diagnostics ? e.model.diagnostics.floor_score.toFixed(1) : '—',
+      },
+      {
+        label: t(COPY.board.early),
+        values: list.map(e => -(e.model.diagnostics?.early_failure_rate ?? 0)),
+        text: (e: Entry) => {
+          const count = earlyCount(e.model);
+          return count === null ? '—' : `${count} ${t(COPY.batch.games)}`;
+        },
+        sub: (e: Entry) =>
+          e.model.diagnostics ? formatPercent(e.model.diagnostics.early_failure_rate, 1) : '—',
+      },
+      {
+        label: t(COPY.board.late),
+        values: list.map(e => lateConversion(e.model) ?? -1),
+        text: (e: Entry) => {
+          const denominator = lateDenominator(e.model);
+          if (denominator === 0) return '—';
+          const rate = lateConversion(e.model);
+          return `${e.model.wins}/${denominator}${rate === null ? '' : ` · ${formatPercent(rate, 0)}`}`;
+        },
+      },
+      {
+        label: t(COPY.board.finalBoss),
+        values: list.map(e => e.model.diagnostics?.final_boss_count ?? 0),
+        text: (e: Entry) =>
+          `${e.model.diagnostics?.final_boss_count ?? 0} / ${e.model.runs_scored}`,
+      },
+    ];
+  });
 
   const radarLabels = createMemo(() => RADAR_ORDER.map(key => t(RADAR_LABEL[key])));
   const radarSeries = createMemo(() => series(e => RADAR_ORDER.map(key => e.model.radar[key] ?? null)));
@@ -173,7 +379,10 @@ export const ComparePage: Component<Props> = props => {
         label: t(COPY.model.wins),
         values: list.map(e => e.model.wins),
         text: (e: Entry) => `${e.model.wins} / ${e.model.runs_scored}`,
-        sub: (e: Entry) => formatPercent(e.model.win_rate, 0),
+        sub: (e: Entry) =>
+          isV2()
+            ? `${formatPercent(e.model.win_rate, 0)} · ${e.model.runs_scored - e.model.wins} ${t(V2_COPY.notCleared)}`
+            : formatPercent(e.model.win_rate, 0),
       },
       {
         label: t(COPY.model.meanAnte),
@@ -181,9 +390,10 @@ export const ComparePage: Component<Props> = props => {
         text: (e: Entry) => e.model.mean_ante.toFixed(2),
       },
       {
-        label: t(COPY.model.maxAnte),
-        values: list.map(e => e.model.max_ante),
-        text: (e: Entry) => String(e.model.max_ante),
+        label: isV2() ? t(V2_COPY.bestStages) : t(COPY.model.maxAnte),
+        values: list.map(e => (isV2() ? bestStages(e.model) : e.model.max_ante)),
+        text: (e: Entry) =>
+          isV2() ? `${bestStages(e.model)} / 8` : String(e.model.max_ante),
       },
       {
         label: t(COPY.record.worstDepth),
@@ -216,7 +426,7 @@ export const ComparePage: Component<Props> = props => {
   });
 
   const copyLink = async () => {
-    const url = `${location.origin}${location.pathname}#/compare?m=${props.keys.join(',')}`;
+    const url = `${location.origin}${location.pathname}${withBatch(compareHref(props.keys))}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -247,7 +457,10 @@ export const ComparePage: Component<Props> = props => {
           ✕
         </button>
       </div>
-      <a href={`#/model/${e.key}`} class="mt-1 block text-[13.5px] leading-[1.3] text-ink hover:text-cobalt">
+      <a
+        href={withBatch(`#/model/${encodeURIComponent(e.key)}`)}
+        class="mt-1 block text-[13.5px] leading-[1.3] text-ink hover:text-cobalt"
+      >
         {e.model.name}
       </a>
       <div class="mt-1 flex items-center gap-2 text-[11.5px] text-ink-3">
@@ -296,7 +509,7 @@ export const ComparePage: Component<Props> = props => {
 
   return (
     <main ref={el => (root = el)} class="shell relative z-10 pt-[96px] pb-8">
-      <a href="#/" class="link-quiet text-[12.5px]">
+      <a href={withBatch('#/')} class="link-quiet text-[12.5px]">
         ← {t(COPY.model.back)}
       </a>
 
@@ -304,6 +517,17 @@ export const ComparePage: Component<Props> = props => {
         <div>
           <h1 class="display text-[28px] text-ink sm:text-[34px]">{t(COPY.compare.title)}</h1>
           <p class="mt-2 text-[12.5px] text-ink-3">{t(COPY.compare.subtitle)}</p>
+          <Show when={isV2()}>
+            <p class="mt-1.5 text-[12px] text-ink-3">
+              <span class="num text-gold">{t(V2_COPY.sameBatch)}</span>
+              <Show when={batchId()}>
+                <span class="mx-1.5 text-ink-3">·</span>
+                <span class="num">{batchId()}</span>
+              </Show>
+              <span class="mx-1.5 text-ink-3">·</span>
+              <span>{t(V2_COPY.scope)}</span>
+            </p>
+          </Show>
         </div>
         <div class="flex items-center gap-2">
           <button
@@ -315,7 +539,7 @@ export const ComparePage: Component<Props> = props => {
           >
             {t(COPY.compare.add)}
             <span class="num text-[10.5px] text-ink-3">
-              {entries().length}/{MAX_MODELS}
+              {props.keys.length}/{COMPARE_MAX}
             </span>
           </button>
           <button type="button" class="pill" onClick={() => void copyLink()}>
@@ -342,7 +566,7 @@ export const ComparePage: Component<Props> = props => {
               {m => (
                 <button
                   type="button"
-                  class="pill"
+                  class="pill disabled:cursor-not-allowed disabled:opacity-40"
                   disabled={full()}
                   onClick={() => add(m.key)}
                 >
@@ -356,7 +580,10 @@ export const ComparePage: Component<Props> = props => {
       </Show>
 
       <Show when={unknown().length > 0}>
-        <p class="mt-4 text-[12.5px] text-ink-3">{t(COPY.compare.notFound)}</p>
+        <p class="mt-4 text-[12.5px] text-ink-3">
+          {t(COPY.compare.notFound)}
+          <span class="num ml-2 text-ink-2">{unknown().join(' · ')}</span>
+        </p>
       </Show>
 
       <Show when={batches().size > 1}>
@@ -412,17 +639,19 @@ export const ComparePage: Component<Props> = props => {
                   )}
                 </For>
               </tr>
-              <For each={GROUP_ORDER}>
-                {group =>
-                  metricRow(
-                    `${t(GROUP_LABEL[group])}`,
-                    entries().map(e => e.model.group_scores[group]),
-                    e => e.model.group_scores[group].toFixed(1),
-                    leader(entries().map(e => e.model.group_scores[group])),
-                    () => `/${groupMax(props.manifest, group)}`,
-                  )
-                }
-              </For>
+              <Show when={!isV2()}>
+                <For each={GROUP_ORDER}>
+                  {group =>
+                    metricRow(
+                      `${t(GROUP_LABEL[group])}`,
+                      entries().map(e => e.model.group_scores[group]),
+                      e => e.model.group_scores[group].toFixed(1),
+                      leader(entries().map(e => e.model.group_scores[group])),
+                      () => `/${groupMax(props.manifest, group)}`,
+                    )
+                  }
+                </For>
+              </Show>
               <For each={facts()}>
                 {row => metricRow(row.label, row.values, row.text, row.lead, row.sub)}
               </For>
@@ -431,31 +660,157 @@ export const ComparePage: Component<Props> = props => {
           <p class="mt-2 text-[11.5px] text-ink-3 md:hidden">{t(COPY.runs.scrollHint)}</p>
         </section>
 
+        {/* V2 run performance replaces the group and axis sections of v1. */}
+        <Show when={isV2()}>
+          <section data-reveal class="mt-12">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 class="display text-[20px] text-ink sm:text-[22px]">
+                  {t(COPY.board.diagnostics)}
+                </h2>
+                <p class="mt-1 text-[12px] text-ink-3">{t(V2_COPY.performanceNote)}</p>
+              </div>
+              <span class="num text-[11.5px] text-ink-3">A1-A8 · 5 × 20</span>
+            </div>
+
+            <div class="mt-5 grid gap-4 lg:grid-cols-2">
+              <article class="bento-card">
+                <div class="flex items-baseline justify-between gap-3">
+                  <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(COPY.board.reach)}</h3>
+                  <span class="max-w-[220px] text-right text-[10.5px] leading-[1.5] text-ink-3">
+                    {t(V2_COPY.reachNote)}
+                  </span>
+                </div>
+                <div class="mt-3">
+                  <LineChart
+                    labels={reachLabels}
+                    series={reachSeries()}
+                    format={value => `${Math.round(value)}%`}
+                    height={200}
+                    empty={t(V2_COPY.noPerformance)}
+                  />
+                </div>
+                <div class="mt-2">
+                  <Legend series={reachSeries()} names={names()} />
+                </div>
+              </article>
+
+              <article class="bento-card">
+                <div class="flex items-baseline justify-between gap-3">
+                  <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(COPY.board.history)}</h3>
+                  <span class="num text-[11.5px] text-ink-3">
+                    {historyLabels().length} × 25
+                  </span>
+                </div>
+                <div class="mt-3">
+                  <LineChart
+                    labels={historyLabels()}
+                    series={historySeries()}
+                    format={value => value.toFixed(1)}
+                    height={200}
+                    empty={t(V2_COPY.noPerformance)}
+                  />
+                </div>
+                <div class="mt-2">
+                  <Legend series={historySeries()} names={names()} />
+                </div>
+                <p class="mt-3 text-[11.5px] leading-[1.6] text-ink-3">
+                  {t(V2_COPY.historyNote)}
+                </p>
+              </article>
+            </div>
+
+            <div class="lb-scroll lb-scroll-plain mt-4">
+              <table class="w-full min-w-[560px] border-collapse">
+                <thead>
+                  <tr class="hairline-b">
+                    <th class="sticky-col w-[110px] px-3 py-2.5 text-left text-[11.5px] font-normal tracking-[0.06em] text-ink-3" />
+                    <For each={entries()}>
+                      {e => (
+                        <th
+                          scope="col"
+                          class="px-3 py-2.5 text-right text-[11.5px] font-normal text-ink-3"
+                          style={{ color: toneOf(colorOf(e.slot)) }}
+                        >
+                          {e.model.name}
+                        </th>
+                      )}
+                    </For>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={v2PerformanceRows()}>
+                    {row => metricRow(row.label, row.values, row.text, -1, row.sub)}
+                  </For>
+                </tbody>
+              </table>
+              <p class="mt-2 text-[11.5px] text-ink-3 md:hidden">{t(COPY.runs.scrollHint)}</p>
+            </div>
+          </section>
+        </Show>
+
         {/* Seed by seed */}
         <section data-reveal class="mt-12">
           <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 class="display text-[20px] text-ink sm:text-[22px]">{t(COPY.compare.seeds)}</h2>
-              <p class="mt-1 text-[12px] text-ink-3">
-                {seeds().length} {t(COPY.meta.seeds)}
-              </p>
-            </div>
-            <div class="seg" role="group" aria-label={t(COPY.compare.seeds)}>
-              <button
-                type="button"
-                data-active={seedOrder() === 'panel' ? 'true' : 'false'}
-                onClick={() => setSeedOrder('panel')}
+              <Show
+                when={isV2()}
+                fallback={
+                  <p class="mt-1 text-[12px] text-ink-3">
+                    {seeds().length} {t(COPY.meta.seeds)}
+                  </p>
+                }
               >
-                {t(COPY.runs.sortSeed)}
-              </button>
-              <button
-                type="button"
-                data-active={seedOrder() === 'played' ? 'true' : 'false'}
-                onClick={() => setSeedOrder('played')}
-              >
-                {t(COPY.compare.byPlayOrder)}
-              </button>
+                <p class="mt-1 text-[12px] text-ink-3">
+                  <span class="num">S{activeIndex() + 1}</span>
+                  <span class="mx-1.5">·</span>
+                  <span class="num">
+                    {seeds().length} / {props.manifest.seeds.length}
+                  </span>{' '}
+                  {t(COPY.batch.games)}
+                </p>
+                <p class="mt-1 text-[11.5px] text-ink-3">{t(V2_COPY.seedsNote)}</p>
+              </Show>
             </div>
+            <Show
+              when={isV2()}
+              fallback={
+                <div class="seg" role="group" aria-label={t(COPY.compare.seeds)}>
+                  <button
+                    type="button"
+                    data-active={seedOrder() === 'panel' ? 'true' : 'false'}
+                    onClick={() => setSeedOrder('panel')}
+                  >
+                    {t(COPY.runs.sortSeed)}
+                  </button>
+                  <button
+                    type="button"
+                    data-active={seedOrder() === 'played' ? 'true' : 'false'}
+                    onClick={() => setSeedOrder('played')}
+                  >
+                    {t(COPY.compare.byPlayOrder)}
+                  </button>
+                </div>
+              }
+            >
+              <div class="seg" role="group" aria-label={t(COPY.board.sequences)}>
+                <For each={sequences()}>
+                  {(_sequence, index) => (
+                    <button
+                      type="button"
+                      data-active={activeIndex() === index() ? 'true' : 'false'}
+                      aria-pressed={activeIndex() === index() ? 'true' : 'false'}
+                      onClick={() => {
+                        setSequenceIndex(index());
+                      }}
+                    >
+                      S{index() + 1}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
           </div>
           <div class="mt-4">
             <LineChart
@@ -472,7 +827,7 @@ export const ComparePage: Component<Props> = props => {
             <table class="w-full min-w-[560px] border-collapse">
               <thead>
                 <tr class="hairline-b">
-                  <th class="sticky-col px-3 py-2.5 text-left text-[11.5px] font-normal tracking-[0.06em] text-ink-3">
+                  <th class="sticky-col w-[110px] px-3 py-2.5 text-left text-[11.5px] font-normal tracking-[0.06em] text-ink-3">
                     {t(COPY.runs.seed)}
                   </th>
                   <For each={entries()}>
@@ -495,7 +850,7 @@ export const ComparePage: Component<Props> = props => {
                     const top = () => leader(values());
                     return (
                       <tr class="hairline-b">
-                        <th scope="row" class="num sticky-col px-3 py-2.5 text-left text-[12.5px] font-normal text-ink-2">
+                        <th scope="row" class="num sticky-col w-[110px] px-3 py-2.5 text-left text-[12.5px] font-normal text-ink-2">
                           {seed}
                         </th>
                         <For each={values()}>
@@ -528,7 +883,8 @@ export const ComparePage: Component<Props> = props => {
           </div>
         </section>
 
-        {/* Nine axes */}
+        {/* Nine axes (v1 only) */}
+        <Show when={!isV2()}>
         <section data-reveal class="mt-12">
           <h2 class="display text-[20px] text-ink sm:text-[22px]">{t(COPY.compare.axes)}</h2>
           <div class="mt-5 grid gap-4 lg:grid-cols-3">
@@ -586,8 +942,9 @@ export const ComparePage: Component<Props> = props => {
             </For>
           </div>
         </section>
+        </Show>
 
-        {/* Behaviour and learning */}
+        {/* Behaviour, with v1 learning or v2 sequence scores beside it. */}
         <section data-reveal class="mt-12 grid gap-4 lg:grid-cols-2">
           <article class="bento-card">
             <div class="flex items-baseline justify-between gap-3">
@@ -602,70 +959,225 @@ export const ComparePage: Component<Props> = props => {
             </div>
           </article>
 
-          <article class="bento-card">
-            <div class="flex items-baseline justify-between gap-3">
-              <h2 class="text-[12px] tracking-[0.06em] text-ink-3">{t(COPY.compare.learning)}</h2>
-              <span class="num text-[11.5px] text-ink-3">{t(COPY.runs.listSortTime)}</span>
-            </div>
-            <div class="mt-3">
-              <LineChart
-                labels={learningLabels()}
-                series={learningSeries()}
-                format={v => v.toFixed(1)}
-                height={200}
-              />
-            </div>
-            <div class="lb-scroll lb-scroll-plain mt-4">
-              <table class="w-full border-collapse">
-                <thead>
-                  <tr class="hairline-b">
-                    <th class="sticky-col px-2 py-2 text-left text-[11px] font-normal whitespace-nowrap text-ink-3" />
-                    <For each={entries()}>
-                      {e => (
-                        <th
-                          scope="col"
-                          class="px-2 py-2 text-right text-[11px] font-normal"
-                          style={{ color: toneOf(colorOf(e.slot)) }}
-                        >
-                          {e.model.name}
-                        </th>
-                      )}
-                    </For>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={[COPY.compare.early, COPY.compare.late, COPY.compare.delta] as const}>
-                    {(label, row) => (
-                      <tr class="hairline-b last:border-b-0">
-                        <th scope="row" class="sticky-col px-2 py-2 text-left text-[12px] font-normal whitespace-nowrap text-ink-2">
-                          {t(label)}
-                        </th>
+          <Show
+            when={isV2()}
+            fallback={
+              <article class="bento-card">
+                <div class="flex items-baseline justify-between gap-3">
+                  <h2 class="text-[12px] tracking-[0.06em] text-ink-3">
+                    {t(COPY.compare.learning)}
+                  </h2>
+                  <span class="num text-[11.5px] text-ink-3">{t(COPY.runs.listSortTime)}</span>
+                </div>
+                <div class="mt-3">
+                  <LineChart
+                    labels={learningLabels()}
+                    series={learningSeries()}
+                    format={v => v.toFixed(1)}
+                    height={200}
+                  />
+                </div>
+                <div class="lb-scroll lb-scroll-plain mt-4">
+                  <table class="w-full border-collapse">
+                    <thead>
+                      <tr class="hairline-b">
+                        <th class="sticky-col px-2 py-2 text-left text-[11px] font-normal whitespace-nowrap text-ink-3" />
                         <For each={entries()}>
-                          {e => {
-                            const l = e.model.learning;
-                            const value = row() === 0 ? l.early_mean : row() === 1 ? l.late_mean : l.delta;
-                            return (
-                              <td class="num px-2 py-2 text-right text-[12.5px] text-ink-2">
-                                {row() === 2 ? formatDelta(value) : value.toFixed(1)}
-                              </td>
-                            );
-                          }}
+                          {e => (
+                            <th
+                              scope="col"
+                              class="px-2 py-2 text-right text-[11px] font-normal"
+                              style={{ color: toneOf(colorOf(e.slot)) }}
+                            >
+                              {e.model.name}
+                            </th>
+                          )}
                         </For>
                       </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </div>
-            <p class="mt-3 text-[11.5px] leading-[1.6] text-ink-3">{t(COPY.compare.learningNote)}</p>
-          </article>
+                    </thead>
+                    <tbody>
+                      <For each={[COPY.compare.early, COPY.compare.late, COPY.compare.delta] as const}>
+                        {(label, row) => (
+                          <tr class="hairline-b last:border-b-0">
+                            <th
+                              scope="row"
+                              class="sticky-col px-2 py-2 text-left text-[12px] font-normal whitespace-nowrap text-ink-2"
+                            >
+                              {t(label)}
+                            </th>
+                            <For each={entries()}>
+                              {e => {
+                                const l = e.model.learning;
+                                const value =
+                                  row() === 0 ? l.early_mean : row() === 1 ? l.late_mean : l.delta;
+                                return (
+                                  <td class="num px-2 py-2 text-right text-[12.5px] text-ink-2">
+                                    {row() === 2 ? formatDelta(value) : value.toFixed(1)}
+                                  </td>
+                                );
+                              }}
+                            </For>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                </div>
+                <p class="mt-3 text-[11.5px] leading-[1.6] text-ink-3">
+                  {t(COPY.compare.learningNote)}
+                </p>
+              </article>
+            }
+          >
+            <article class="bento-card">
+              <div class="flex items-baseline justify-between gap-3">
+                <h2 class="text-[12px] tracking-[0.06em] text-ink-3">{t(COPY.board.sequences)}</h2>
+                <span class="num text-[11.5px] text-ink-3">5 × 20</span>
+              </div>
+              <p class="mt-2 text-[11.5px] leading-[1.6] text-ink-3">
+                {t(V2_COPY.sequenceChartNote)}
+              </p>
+              <div class="mt-3">
+                <LineChart
+                  labels={sequenceLabels()}
+                  series={sequenceSeries()}
+                  format={v => v.toFixed(1)}
+                  height={200}
+                  empty={t(V2_COPY.noPerformance)}
+                />
+              </div>
+              <div class="mt-2">
+                <Legend series={sequenceSeries()} names={names()} />
+              </div>
+            </article>
+          </Show>
         </section>
 
+        <Show when={isV2()}>
+          <section data-reveal class="mt-8">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 class="display text-[20px] text-ink sm:text-[22px]">
+                  {t(V2_COPY.sequenceTitle)}
+                </h2>
+                <p class="mt-1 text-[12px] text-ink-3">{t(V2_COPY.pairedNote)}</p>
+              </div>
+              <span class="num text-[11.5px] text-ink-3">Δ ±0.1</span>
+            </div>
+
+            <Show
+              when={entries().length > 1}
+              fallback={
+                <p class="mt-4 rounded-[12px] bg-elevated px-4 py-3 text-[12.5px] text-ink-3">
+                  {t(V2_COPY.pairedEmpty)}
+                </p>
+              }
+            >
+              <div class="lb-scroll lb-scroll-plain mt-4">
+                <table class="w-full min-w-[720px] border-collapse">
+                  <thead>
+                    <tr class="hairline-b">
+                      <th class="sticky-col w-[72px] px-3 py-2.5 text-left text-[11.5px] font-normal tracking-[0.06em] text-ink-3">
+                        {t(V2_COPY.sequence)}
+                      </th>
+                      <th
+                        scope="col"
+                        class="px-3 py-2.5 text-right text-[11.5px] font-normal"
+                        style={{ color: toneOf(colorOf(entries()[0].slot)) }}
+                      >
+                        <span class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <span>{entries()[0].model.name}</span>
+                          <span class="rounded-full bg-gold/12 px-1.5 py-0.5 text-[9.5px] tracking-[0.06em] text-gold">
+                            {t(V2_COPY.reference)}
+                          </span>
+                        </span>
+                      </th>
+                      <For each={entries().slice(1)}>
+                        {e => (
+                          <th
+                            scope="col"
+                            class="px-3 py-2.5 text-right text-[11.5px] font-normal"
+                            style={{ color: toneOf(colorOf(e.slot)) }}
+                          >
+                            {e.model.name}
+                          </th>
+                        )}
+                      </For>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={pairedRows()}>
+                      {row => (
+                        <tr class="hairline-b">
+                          <th
+                            scope="row"
+                            class="num sticky-col w-[72px] px-3 py-3 text-left text-[12.5px] font-normal text-ink-2"
+                          >
+                            S{row.sequence}
+                          </th>
+                          <td class="num px-3 py-3 text-right align-baseline text-[14px] text-ink">
+                            {row.reference !== null ? row.reference.toFixed(1) : '—'}
+                          </td>
+                          <For each={row.challengers}>
+                            {(cell, index) => {
+                              const model = () => entries()[index() + 1];
+                              const direction = () =>
+                                cell.delta === null ? null : directionOf(cell.delta);
+                              return (
+                                <td class="px-3 py-3 text-right align-baseline">
+                                  <div
+                                    class="num text-[14px]"
+                                    style={{ color: toneOf(colorOf(model().slot)) }}
+                                  >
+                                    {cell.score !== null ? cell.score.toFixed(1) : '—'}
+                                  </div>
+                                  <Show
+                                    when={cell.delta !== null}
+                                    fallback={
+                                      <div class="mt-1 text-[11px] text-ink-3">—</div>
+                                    }
+                                  >
+                                    <div
+                                      class={[
+                                        'mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 text-[11px]',
+                                        direction()!.tone,
+                                      ].join(' ')}
+                                    >
+                                      <span class="num">Δ {formatSigned(cell.delta!)}</span>
+                                      <span>{direction()!.label}</span>
+                                    </div>
+                                  </Show>
+                                </td>
+                              );
+                            }}
+                          </For>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+                <p class="mt-2 text-[11.5px] text-ink-3 md:hidden">{t(COPY.runs.scrollHint)}</p>
+              </div>
+              <p class="mt-3 text-[11.5px] leading-[1.6] text-ink-3">
+                {t(V2_COPY.noSignificance)}
+              </p>
+            </Show>
+          </section>
+        </Show>
+
         <div class="mt-10 flex flex-wrap items-center gap-3">
-            <button type="button" class="pill" onClick={() => navigate('#/')}>
-              ← {t(COPY.model.back)}
-            </button>
-          <button type="button" class="pill" onClick={() => navigate(`#/runs?m=${props.keys.join(',')}`)}>
+          <button type="button" class="pill" onClick={() => navigate(withBatch('#/'))}>
+            ← {t(COPY.model.back)}
+          </button>
+          <button
+            type="button"
+            class="pill"
+            onClick={() =>
+              navigate(
+                withBatch(`#/runs?m=${props.keys.map(encodeURIComponent).join(',')}`),
+              )
+            }
+          >
             {t(COPY.nav.runs)}
           </button>
         </div>

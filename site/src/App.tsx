@@ -2,6 +2,7 @@ import type { Component } from 'solid-js';
 import { createEffect, createMemo, Errored, Loading, Match, Show, Switch } from 'solid-js';
 import { Footer } from './components/Footer';
 import { TopNav } from './components/TopNav';
+import { COMPARE_MAX } from './lib/compare';
 import {
   activateSite,
   fetchModelCached,
@@ -135,9 +136,10 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
     },
     { lazy: true },
   );
-  const compareKeys = createMemo(() =>
-    current().name === 'compare' ? listParam(current().query, 'm').slice(0, 4) : [],
-  );
+  const compareKeys = createMemo(() => {
+    if (current().name !== 'compare') return [];
+    return [...new Set(listParam(current().query, 'm'))].slice(0, COMPARE_MAX);
+  });
 
   return (
     <Switch fallback={<NotFound />}>
@@ -169,12 +171,18 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
       <Match when={current().name === 'compare'}>
         <Loading fallback={<div class="shell relative z-10 h-[520px] pt-[96px]" />}>
           <Errored fallback={() => <NotFound />}>
-            <ComparePage
-              keys={compareKeys()}
-              leaderboard={leaderboard()}
-              manifest={manifest()}
-              base={props.site.bundle.base}
-            />
+            {/* A new bundle gets a fresh compare page so a pending model
+                request is never reused across standards. */}
+            <Show when={props.site.selection.id} keyed>
+              {_id => (
+                <ComparePage
+                  keys={compareKeys()}
+                  leaderboard={leaderboard()}
+                  manifest={manifest()}
+                  base={props.site.bundle.base}
+                />
+              )}
+            </Show>
           </Errored>
         </Loading>
       </Match>
