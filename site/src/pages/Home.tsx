@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DotBar } from '../components/DotBar';
 import { FilterGroup, FilterSheet } from '../components/FilterSheet';
 import { RecordCell } from '../components/RecordCell';
+import { RunPerformance } from '../components/RunPerformance';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { latestBatchId, type BundleSelection } from '../lib/data';
 import { formatCompact, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
@@ -11,7 +12,7 @@ import { attachHomeScroll } from '../lib/homeScroll';
 import { afterFlush, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
 import { flagParam, listParam, writeParam } from '../lib/query';
 import { navigate, route, setQuery, withBatch } from '../lib/router';
-import { rankByScore, roundScore, v2ScoreLadder } from '../lib/scoring';
+import { rankByScore, roundScore } from '../lib/scoring';
 import { attachStickyHead } from '../lib/sticky';
 import type {
   BatchSummary,
@@ -107,18 +108,6 @@ const reachShare = (model: LeaderboardModel): number =>
 
 const diagnosticsOf = (model: LeaderboardModel): Diagnostics | undefined => model.diagnostics;
 
-/** Runs with B >= 2, i.e. those that reached Ante 3. */
-const reachedAnte3 = (model: LeaderboardModel): number | null => {
-  const counts = model.diagnostics?.reach_counts;
-  return Array.isArray(counts) && typeof counts[2] === 'number' ? counts[2] : null;
-};
-
-/** Runs with B <= 1, meaning a loss in Ante 1 or 2. */
-const earlyCount = (model: LeaderboardModel): number | null => {
-  const reached = reachedAnte3(model);
-  return reached === null ? null : Math.max(0, model.runs_scored - reached);
-};
-
 /** Runs with B >= 6, meaning those that reached Ante 7. */
 const lateDenominator = (model: LeaderboardModel): number => {
   const counts = model.diagnostics?.reach_counts;
@@ -132,72 +121,6 @@ const lateRecord = (model: LeaderboardModel): string => {
 
 const lateRate = (model: LeaderboardModel): number | null =>
   lateDenominator(model) > 0 ? (model.diagnostics?.late_conversion ?? null) : null;
-
-const ReachChart: Component<{ counts: number[]; total: number }> = props => {
-  const values = () => Array.from({ length: 8 }, (_, i) => props.counts[i] ?? 0);
-  const share = (count: number) => (props.total > 0 ? count / props.total : 0);
-  return (
-    <div class="mt-2">
-      <div
-        class="flex h-[42px] items-end gap-1"
-        role="img"
-        aria-label={values()
-          .map((count, i) => `A${i + 1} ${count}`)
-          .join(' · ')}
-      >
-        <For each={values()}>
-          {(count, i) => (
-            <span
-              class="block flex-1 rounded-t-[1px] bg-cobalt"
-              style={{
-                height: `${Math.max(2, share(count) * 38)}px`,
-                opacity: String(0.32 + share(count) * 0.68),
-              }}
-              title={`A${i() + 1} · ${count}/${props.total}`}
-            />
-          )}
-        </For>
-      </div>
-      <div class="mt-1 flex gap-1">
-        <For each={values()}>
-          {(_count, i) => (
-            <span class="num flex-1 text-center text-[9px] text-ink-3">{i() + 1}</span>
-          )}
-        </For>
-      </div>
-    </div>
-  );
-};
-
-const PositionBars: Component<{ values: number[]; labels: string[]; label: string }> = props => (
-  <div
-    class="mt-2 grid gap-1"
-    style={{
-      'grid-template-columns': `repeat(${Math.max(1, props.values.length)}, minmax(0, 1fr))`,
-    }}
-    role="img"
-    aria-label={`${props.label}: ${props.values
-      .map((value, i) => `${props.labels[i] ?? i + 1} ${value.toFixed(1)}`)
-      .join(', ')}`}
-  >
-    <For each={props.values}>
-      {(value, i) => (
-        <div class="flex min-w-0 flex-col items-center gap-1">
-          <span class="num text-[10px] leading-none text-ink-2">{value.toFixed(1)}</span>
-          <span class="flex h-[30px] w-full items-end">
-            <span
-              class="block w-full rounded-t-[1px] bg-gold/70"
-              style={{ height: `${Math.max(2, Math.max(0, Math.min(100, value)) * 0.28)}px` }}
-            />
-          </span>
-          <span class="num w-full truncate text-center text-[9px] text-ink-3">
-            {props.labels[i()] ?? i() + 1}
-          </span>
-        </div>
-      )}
-    </For>
-  </div>
-);
 
 const RANK_W = 4.5;
 const NAME_W = 16;
@@ -549,9 +472,6 @@ export const Home: Component<Props> = props => {
     const date = new Date(stamp);
     return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
   });
-  const ladder = createMemo(() => v2ScoreLadder());
-  const diagnosticRows = createMemo(() => rows().slice(0, 6));
-
   const sortMark = (key: SortKey) => (
     <Show when={sortKey() === key}>
       <span aria-hidden="true" class="text-[9px] text-cobalt">
@@ -1260,147 +1180,7 @@ export const Home: Component<Props> = props => {
 
         <Show
           when={!isV2()}
-          fallback={
-            <section class="mx-auto mt-16 max-w-[1140px]">
-              <div class="flex flex-wrap items-end justify-between gap-3">
-                <h2 data-reveal class="display text-[20px] text-ink sm:text-[22px]">
-                  {t(COPY.board.diagnostics)}
-                </h2>
-                <p data-reveal class="text-[12px] leading-[1.6] text-ink-2">
-                  {t(COPY.board.diagnosticsNote)}
-                </p>
-              </div>
-              <p data-reveal class="mt-2 text-[12px] leading-[1.6] text-ink-2">
-                {t(COPY.board.diagnosticsProtocol)}
-              </p>
-
-              <div data-reveal class="mt-5 rounded-[14px] bg-elevated p-4 sm:p-5">
-                <div class="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 class="text-[14px] text-ink">{t(COPY.board.scoreLadder)}</h3>
-                  <p class="max-w-[680px] text-[11.5px] leading-[1.6] text-ink-3">
-                    {t(COPY.board.scoreLadderNote)}
-                  </p>
-                </div>
-                <div class="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-9">
-                  <For each={ladder()}>
-                    {row => (
-                      <div class="rounded-[8px] bg-[rgba(245,242,235,0.035)] px-2 py-2 text-center">
-                        <div class="text-[10.5px] text-ink-3">
-                          {row.won ? t(COPY.badge.win) : `A${row.ante}`}
-                        </div>
-                        <div class="num mt-1 text-[13px] text-ink">{row.score.toFixed(2)}</div>
-                      </div>
-                    )}
-                  </For>
-                </div>
-              </div>
-
-              <div data-reveal-group class="mt-4 grid grid-cols-1 gap-4">
-                <For each={diagnosticRows()}>
-                  {m => {
-                    const diagnostics = () => diagnosticsOf(m);
-                    return (
-                      <article data-reveal class="rounded-[14px] bg-elevated p-5 lg:grid lg:grid-cols-2 lg:gap-x-6">
-                        <div class="flex items-center justify-between gap-3 lg:col-span-2">
-                          <div class="min-w-0">
-                            <div class="flex items-baseline gap-2">
-                              <span class="num text-[11.5px] text-ink-3">
-                                {padRank(rankOf(m.key))}
-                              </span>
-                              <span class="truncate text-[14px] text-ink">{m.name}</span>
-                            </div>
-                            <div class="mt-1 text-[11.5px] text-ink-3">{m.provider}</div>
-                          </div>
-                          <span class="num shrink-0 text-[20px] leading-none text-ink">
-                            {m.score.toFixed(1)}
-                          </span>
-                        </div>
-
-                        <Show when={diagnostics()} fallback={<p class="mt-4 text-[12px] text-ink-3">—</p>}>
-                          {d => (
-                            <>
-                              <div class="mt-4 grid gap-4 sm:grid-cols-[1.05fr_0.95fr]">
-                                <div>
-                                  <div class="flex items-baseline justify-between gap-2">
-                                    <span class="text-[11px] tracking-[0.06em] text-ink-2">
-                                      {t(COPY.board.reach)}
-                                    </span>
-                                    <span class="num text-[11.5px] text-ink-2">
-                                      {formatPercent(reachShare(m), 0)}
-                                    </span>
-                                  </div>
-                                  <ReachChart counts={d().reach_counts} total={m.runs_scored} />
-                                </div>
-                                <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px] text-ink-2">
-                                  <div>
-                                    <dt>{t(COPY.board.floor)}</dt>
-                                    <dd class="num mt-0.5 text-[13px] text-ink">
-                                      {d().floor_score.toFixed(1)}
-                                    </dd>
-                                  </div>
-                                  <div>
-                                    <dt>{t(COPY.board.early)}</dt>
-                                    <dd class="num mt-0.5 text-[13px] text-ink">
-                                      {earlyCount(m)}/{m.runs_scored}
-                                      <span class="ml-1 text-[10.5px] text-ink-2">
-                                        {formatPercent(d().early_failure_rate, 0)}
-                                      </span>
-                                    </dd>
-                                  </div>
-                                  <div>
-                                    <dt>{t(COPY.board.late)}</dt>
-                                    <dd class="num mt-0.5 text-[13px] text-ink">
-                                      {lateRecord(m)}
-                                      <Show when={lateRate(m) !== null}>
-                                        <span class="ml-1 text-[10.5px] text-ink-2">
-                                          {formatPercent(lateRate(m)!, 0)}
-                                        </span>
-                                      </Show>
-                                    </dd>
-                                  </div>
-                                  <div>
-                                    <dt>{t(COPY.board.finalBoss)}</dt>
-                                    <dd class="num mt-0.5 text-[13px] text-ink">
-                                      {d().final_boss_count}/{m.runs_scored}
-                                    </dd>
-                                  </div>
-                                </dl>
-                              </div>
-
-                              <div class="mt-4 grid gap-4 border-t border-[rgba(245,242,235,0.08)] pt-3 sm:grid-cols-2 lg:gap-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
-                                <div>
-                                  <div class="text-[11px] tracking-[0.06em] text-ink-2">
-                                    {t(COPY.board.sequences)}
-                                  </div>
-                                  <PositionBars
-                                    values={d().sequence_scores}
-                                    labels={d().sequence_scores.map((_, i) => `S${i + 1}`)}
-                                    label={t(COPY.board.sequences)}
-                                  />
-                                </div>
-                                <div>
-                                  <div class="text-[11px] tracking-[0.06em] text-ink-2">
-                                    {t(COPY.board.history)}
-                                  </div>
-                                  <PositionBars
-                                    values={d().history_scores}
-                                    labels={d().history_scores.map(
-                                      (_, i) => `${i * 5 + 1}-${i * 5 + 5}`,
-                                    )}
-                                    label={t(COPY.board.history)}
-                                  />
-                                </div>
-                              </div>
-                            </>
-                          )}
-                        </Show>
-                      </article>
-                    );
-                  }}
-                </For>
-              </div>
-            </section>
-          }
+          fallback={<RunPerformance models={props.leaderboard.models} rows={rows()} />}
         >
           <section class="mx-auto mt-16 max-w-[1140px]">
             <h2 data-reveal class="display text-[20px] text-ink sm:text-[22px]">

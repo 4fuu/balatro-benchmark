@@ -116,19 +116,6 @@ export const COPY = {
     early: { zh: '早期失败', en: 'Early failure' },
     finalBoss: { zh: '终局 Boss', en: 'Final boss' },
     diagnostics: { zh: '对局表现', en: 'Run Performance' },
-    diagnosticsNote: {
-      zh: '表现下限是最低 20% 对局的平均分。后期转化率是到达 A7 后的通关比例。',
-      en: 'Floor averages the lowest 20% of scores. Late conversion is the win rate among runs that reached A7.',
-    },
-    diagnosticsProtocol: {
-      zh: '每个模型跑 5 组，每组 20 局，组间清空历史。按局次统计时，合并各组相同位置的 5 局取平均，分数变化不能单独证明记忆有效。',
-      en: 'History resets before each of five 20-game sequences. Scores by position average the same five-game block across sequences. Changes alone do not prove a memory effect.',
-    },
-    scoreLadder: { zh: '单局得分', en: 'Run scores' },
-    scoreLadderNote: {
-      zh: '单局分 = 100 × (完成阶段数 / 8)^(4/3)，通关固定 100 分；模型分取全部对局均值。',
-      en: 'A run scores 100 × (stages / 8)^(4/3) and a win is 100; the model score is the mean over all runs.',
-    },
     sequences: { zh: '各组均分', en: 'Mean by sequence' },
     history: { zh: '按局次看均分', en: 'Mean by position' },
     providers: { zh: '厂商', en: 'Providers' },
@@ -148,6 +135,29 @@ export const COPY = {
     pagination: { zh: '总榜分页', en: 'Leaderboard pages' },
     previousPage: { zh: '上一页', en: 'Previous page' },
     nextPage: { zh: '下一页', en: 'Next page' },
+  },
+  performance: {
+    scope: {
+      zh: '默认取当前筛选总分前五',
+      en: 'Defaults to the top five by score in the filter',
+    },
+    edit: { zh: '调整模型', en: 'Edit models' },
+    reset: { zh: '恢复默认', en: 'Reset' },
+    search: { zh: '搜索模型或厂商', en: 'Search model or provider' },
+    fullHint: {
+      zh: '已选满 5 个，选择会替换最后一个',
+      en: 'Five selected; choosing another replaces the last',
+    },
+    empty: {
+      zh: '当前筛选没有模型可以展示。调整总榜筛选，或直接选择模型。',
+      en: 'No models to show in this filter. Change the board filters or pick models.',
+    },
+    detail: { zh: '模型详情', en: 'Model detail' },
+    compare: { zh: '详细对比', en: 'Detailed comparison' },
+    reach: { zh: 'A1–A8 到达率', en: 'A1–A8 reach' },
+    history: { zh: '每 5 局均分 · 1–20 局', en: 'Mean by 5-game block' },
+    floor: { zh: '表现下限 · 最低 20%', en: 'Floor · bottom 20%' },
+    win: { zh: '通关率', en: 'Win rate' },
   },
   compare: {
     title: { zh: '模型对比', en: 'Compare models' },
