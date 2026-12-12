@@ -33,6 +33,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -53,6 +54,105 @@ TABLE_READ_TOOLS = frozenset({
     "read_pack", "read_deck", "read_ante", "read_run", "wiki_search",
     "read_wiki", "read_wiki_index",
 })
+
+#: pi's JSON mode exits 0 for a failed or aborted response, so the exit status
+#: alone cannot tell a voluntary stop from a provider failure. These statuses
+#: classify the transcript instead.
+AGENT_EXIT = "agent_exit"
+PROVIDER_ERROR = "provider_error"
+ABORTED = "aborted"
+LENGTH = "length"
+CRASHED = "crashed"
+TRUNCATED = "truncated"
+INCOMPLETE = "incomplete"
+
+
+@dataclass(frozen=True)
+class PiExit:
+    """What pi's process and event stream prove about how the run ended."""
+
+    status: str
+    reason: str
+
+    @property
+    def voluntary(self) -> bool:
+        return self.status == AGENT_EXIT
+
+
+def _last_assistant(events: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] | None:
+    for event in reversed(events):
+        if event.get("type") != "message_end":
+            continue
+        message = event.get("message")
+        if isinstance(message, Mapping) and message.get("role") == "assistant":
+            return message
+    return None
+
+
+def classify_exit(
+    events: Sequence[Mapping[str, Any]],
+    returncode: int = 0,
+    stderr: str = "",
+) -> PiExit:
+    """Classify one pi invocation from its exit code and JSON event stream.
+
+    A confirmed voluntary exit needs all of: a zero exit status, a session
+    header, a final ``agent_settled`` that is not aborted, and a final assistant
+    message with ``stopReason == "stop"`` and no remaining tool call. pi writes
+    ``agent_settled`` even after provider errors, so that frame alone is not a
+    success signal.
+    """
+    if returncode != 0:
+        tail = (stderr or "").strip()[-400:]
+        detail = f": {tail}" if tail else ""
+        return PiExit(CRASHED, f"pi exited {returncode}{detail}")
+
+    events = list(events)
+    if not events:
+        return PiExit(TRUNCATED, "pi wrote no event stream")
+
+    sessions = [index for index, event in enumerate(events) if event.get("type") == "session"]
+    settled = [
+        index for index, event in enumerate(events) if event.get("type") == "agent_settled"
+    ]
+    if sessions != [0]:
+        return PiExit(TRUNCATED, "the event stream does not start with exactly one session header")
+    if settled != [len(events) - 1]:
+        return PiExit(TRUNCATED, "the event stream does not end with exactly one agent_settled")
+
+    last = events[-1]
+    if last.get("aborted"):
+        return PiExit(ABORTED, "pi reported an aborted run")
+
+    message = _last_assistant(events)
+    if message is None:
+        return PiExit(TRUNCATED, "the event stream has no completed assistant message")
+
+    stop = message.get("stopReason")
+    if stop == "error":
+        detail = str(message.get("errorMessage") or "").strip()
+        reason = f"the model request failed: {detail}" if detail else "the model request failed"
+        return PiExit(PROVIDER_ERROR, reason)
+    if stop == "aborted":
+        return PiExit(ABORTED, "the final assistant response was aborted")
+    if stop == "length":
+        return PiExit(LENGTH, "the final assistant response hit its output token limit")
+    if stop != "stop":
+        return PiExit(INCOMPLETE, f"the final assistant response stopped with {stop!r}")
+
+    blocks = message.get("content")
+    if isinstance(blocks, list) and any(
+        isinstance(block, Mapping) and block.get("type") == "toolCall" for block in blocks
+    ):
+        return PiExit(INCOMPLETE, "the final assistant message still contains a tool call")
+
+    for event in reversed(events):
+        if event.get("type") == "agent_end":
+            if event.get("willRetry"):
+                return PiExit(INCOMPLETE, "pi ended with an automatic retry still pending")
+            break
+
+    return PiExit(AGENT_EXIT, "the agent stopped on its own after a complete response")
 
 
 class PiConfigError(RuntimeError):
@@ -161,9 +261,11 @@ def _events(stdout: str) -> list[dict[str, Any]]:
         if not line.startswith("{"):
             continue
         try:
-            events.append(json.loads(line))
+            event = json.loads(line)
         except json.JSONDecodeError:
             continue
+        if isinstance(event, dict):
+            events.append(event)
     return events
 
 
@@ -186,11 +288,13 @@ def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, A
         kind = event.get("type")
         if kind == "message_end":
             message = event.get("message") or {}
+            if message.get("role") != "assistant":
+                continue
             for block in message.get("content") or []:
                 if block.get("type") == "text" and block.get("text"):
                     final_text = str(block["text"])
             reported = message.get("usage")
-            if message.get("role") == "assistant" and isinstance(reported, Mapping):
+            if isinstance(reported, Mapping):
                 requests += 1
                 for field in USAGE_FIELDS:
                     usage[field] += int(reported.get(field) or 0)
@@ -301,10 +405,13 @@ class PiClient:
 
             events = _events(completed.stdout)
             final_text, tool_calls, usage = _collect(events)
+            ending = classify_exit(events, completed.returncode, completed.stderr or "")
             error: str | None = None
             if completed.returncode != 0:
                 tail = (completed.stderr or completed.stdout or "").strip()[-800:]
                 error = f"pi exited {completed.returncode}: {tail}"
+            elif not ending.voluntary:
+                error = ending.reason
             return Transcript(
                 final_text=final_text,
                 tool_calls=tool_calls,

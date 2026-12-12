@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DotBar } from '../components/DotBar';
+import { ProviderMark } from '../components/ProviderMark';
 import { RadarChart } from '../components/RadarChart';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { AXIS_LABEL, COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
@@ -116,7 +117,7 @@ export const ModelPage: Component<Props> = props => {
         <div>
           <div class="flex items-center gap-3">
             <span class="num text-[13px] text-ink-3">{padRank(props.rank)}</span>
-            <span class="text-[12.5px] text-ink-3">{props.model.provider}</span>
+            <ProviderMark provider={props.model.provider} />
             <Show when={props.model.wins > 0}>
               <span class="rounded-full bg-gold/12 px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em] text-gold">
                 {t(COPY.badge.win)}
