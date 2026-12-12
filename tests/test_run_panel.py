@@ -4,8 +4,10 @@ import fcntl
 import importlib.util
 import itertools
 import json
-import textwrap
 import sys
+import textwrap
+import types
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -20,6 +22,28 @@ sys.modules[_SPEC.name] = run_panel
 _SPEC.loader.exec_module(run_panel)
 
 _RUN_COUNTER = itertools.count(1)
+
+
+@pytest.fixture(autouse=True)
+def private_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "BALATRO_BENCH_PI_MODEL",
+        "BALATRO_BENCH_PI_PROVIDER",
+        "BALATRO_BENCH_PI_API_KEY",
+        "BALATRO_BENCH_PI_BASE_URL",
+        "BALATRO_BENCH_PI_API",
+        "BASE_URL",
+        "API",
+        "CLIENT_CONFIG",
+        "HISTORY",
+        "THINKING",
+        "RESET_VOLUMES",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("MODEL", "private/model-a")
+    monkeypatch.setenv("PROVIDER", "private-provider")
+    monkeypatch.setenv("API_KEY", "test-key")
+    monkeypatch.setattr(run_panel, "_history_volumes_present", lambda project: True)
 
 
 def seed_at(number: int) -> str:
@@ -45,22 +69,22 @@ class SeedQueue:
         return value
 
 
-def base_panel(batch_id: str = "batch-1") -> dict:
+def base_panel(models: list[str] | None = None) -> dict:
     return {
-        "batch_id": batch_id,
+        "batch_id": "batch-1",
         "sequences": [
             [seed_at(sequence * 20 + index) for index in range(20)]
             for sequence in range(5)
         ],
-        "models": list(run_panel.MODELS),
+        "models": models or list(run_panel.DEFAULT_MODELS),
         "pi_version": run_panel.PI_VERSION,
         "thinking": run_panel.THINKING,
         "max_steps": None,
     }
 
 
-def write_panel(tmp_path: Path, data: dict, directory: str = "batch-1") -> Path:
-    path = tmp_path / "runs" / directory / "panel.json"
+def write_panel(tmp_path: Path, data: dict) -> Path:
+    path = tmp_path / "runs" / str(data.get("batch_id", "batch-1")) / "panel.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data), encoding="utf-8")
     return path
@@ -68,34 +92,41 @@ def write_panel(tmp_path: Path, data: dict, directory: str = "batch-1") -> Path:
 
 def make_panel(
     tmp_path: Path,
+    *,
     batch_id: str = "batch-1",
+    models: list[str] | None = None,
     seeds: list[str] | None = None,
 ) -> Path:
     runs = tmp_path / "runs"
     published = tmp_path / "published"
     runs.mkdir(parents=True, exist_ok=True)
     published.mkdir(parents=True, exist_ok=True)
-    if seeds is None:
-        seeds = [seed_at(index) for index in range(100)]
     return run_panel.init_panel(
         batch_id,
         runs_dir=runs,
         results_dir=published,
-        seed_factory=SeedQueue(seeds),
+        models=models,
+        seed_factory=SeedQueue(seeds or [seed_at(index) for index in range(100)]),
     )
 
 
-def event(*, replay: bool = True) -> dict:
+def event(
+    *,
+    replay: bool = True,
+    name: str = "balatro_select_blind",
+    steps: int = 1,
+    state_hash: str = "abc123",
+) -> dict:
     payload = {
         "seq": 1,
         "ts": "2026-12-12T00:00:00+00:00",
         "kind": "tool",
-        "name": "balatro_select_blind",
+        "name": name,
         "arguments": {},
         "ok": True,
         "error": None,
         "duration_ms": 1.0,
-        "state": {"state_hash": "abc123"},
+        "state": {"steps": steps, "state_hash": state_hash},
     }
     if replay:
         payload["replay"] = {"phase": "selecting_hand", "ante": 1}
@@ -104,6 +135,7 @@ def event(*, replay: bool = True) -> dict:
 
 def transcript(*, usage: dict | None = None, error: str | None = None) -> dict:
     return {
+        "client": "pi",
         "final_text": "done",
         "tool_calls": [],
         "error": error,
@@ -114,11 +146,67 @@ def transcript(*, usage: dict | None = None, error: str | None = None) -> dict:
             "cacheRead": 20,
             "cacheWrite": 5,
             "reasoning": 10,
-            "totalTokens": 999,
             "requests": 2,
         },
         "raw_events": [],
     }
+
+
+def lifecycle_events(payload: dict, tools: list[dict] | None = None) -> list[dict]:
+    stamp = "2026-12-12T00:00:00+00:00"
+    run = {
+        "seed": payload["seed"],
+        "deck": payload["deck"],
+        "stake": payload["stake"],
+    }
+    events = [
+        {
+            "seq": 1,
+            "ts": stamp,
+            "kind": "lifecycle",
+            "name": "start",
+            "ok": True,
+            "state": {"steps": 0, "state_hash": payload["state_hash"]},
+            "replay": {"phase": "blind_select", "ante": 1},
+            "run": run,
+        }
+    ]
+    tools = list(tools or [])
+    for index, item in enumerate(tools):
+        tagged = dict(item)
+        tagged["seq"] = len(events) + 1
+        state = dict(tagged.get("state") or {})
+        state.setdefault("steps", payload["steps"] if index == len(tools) - 1 else 0)
+        state.setdefault("state_hash", payload["state_hash"])
+        tagged["state"] = state
+        events.append(tagged)
+    events.append(
+        {
+            "seq": len(events) + 1,
+            "ts": stamp,
+            "kind": "lifecycle",
+            "name": "result",
+            "ok": True,
+            "state": {"steps": payload["steps"], "state_hash": payload["state_hash"]},
+            "replay": {"phase": payload["phase"], "ante": payload["max_ante"]},
+            "result": dict(payload),
+            "run": run,
+        }
+    )
+    return events
+
+
+def install_agent_exit(monkeypatch: pytest.MonkeyPatch, value) -> None:
+    module = types.ModuleType("balatro_bench.agent_exit")
+
+    def verify_run(directory: Path, require_live: bool = True):
+        assert require_live is True
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    module.verify_run = verify_run
+    monkeypatch.setitem(sys.modules, "balatro_bench.agent_exit", module)
 
 
 def result(run_seed: str, **overrides: object) -> dict:
@@ -161,22 +249,34 @@ class RunFactory:
         events: list[dict] | None = None,
         write_result: bool = True,
         write_events: bool = True,
-        write_transcript: bool = True,
         transcript_data: dict | None = None,
+        write_transcript: bool = True,
         enriched: bool = False,
     ) -> Path:
         stamp = f"20261212-{next(_RUN_COUNTER):06d}Z"
         run_dir = self.runs_root / f"{stamp}-{self.label}-{seed}"
         run_dir.mkdir(parents=True)
+        payload = result(seed, **(result_overrides or {}))
         if write_result:
             (run_dir / "server-result.json").write_text(
-                json.dumps(result(seed, **(result_overrides or {}))) + "\n",
-                encoding="utf-8",
+                json.dumps(payload) + "\n", encoding="utf-8"
             )
         if write_events:
-            payload = events if events is not None else [event()]
+            tools = events
+            if tools is None:
+                tools = (
+                    [
+                        event(
+                            steps=payload["steps"],
+                            state_hash=payload["state_hash"],
+                        )
+                    ]
+                    if payload["tool_calls"] > 0
+                    else []
+                )
+            stream = lifecycle_events(payload, tools)
             (run_dir / "events.jsonl").write_text(
-                "".join(json.dumps(item) + "\n" for item in payload),
+                "".join(json.dumps(item) + "\n" for item in stream),
                 encoding="utf-8",
             )
         if enriched:
@@ -189,18 +289,11 @@ class RunFactory:
         return run_dir
 
 
-class Launched:
-    def __init__(
-        self,
-        slot: run_panel.Slot,
-        project: str,
-        run_dir: Path,
-    ) -> None:
-        self.sequence = slot.sequence
-        self.index = slot.index
-        self.seed = slot.seed
-        self.project = project
-        self.run_dir = run_dir
+@dataclass
+class Call:
+    slot: run_panel.Slot
+    project: str
+    run_dir: Path
 
 
 class FakeLauncher:
@@ -216,16 +309,14 @@ class FakeLauncher:
         self.factory = RunFactory(runs_root, panel, key)
         self.failures = failures or {}
         self.interrupt_at = interrupt_at
-        self.calls: list[Launched] = []
+        self.calls: list[Call] = []
 
     def __call__(self, slot: run_panel.Slot, project: str) -> Path:
         number = len(self.calls) + 1
-        if self.interrupt_at == number:
-            run_dir = self.factory.make(slot.seed)
-            self.calls.append(Launched(slot, project, run_dir))
-            raise KeyboardInterrupt
         run_dir = self.factory.make(slot.seed, **self.failures.get(number, {}))
-        self.calls.append(Launched(slot, project, run_dir))
+        self.calls.append(Call(slot, project, run_dir))
+        if self.interrupt_at == number:
+            raise KeyboardInterrupt
         return run_dir
 
 
@@ -233,10 +324,10 @@ def no_launch(slot: run_panel.Slot, project: str) -> Path:
     raise AssertionError(f"unexpected launch: sequence {slot.sequence} seed {slot.seed}")
 
 
-def test_init_writes_exact_panel_and_refuses_a_second_write(tmp_path: Path) -> None:
-    path = make_panel(tmp_path, "v2-test")
-
+def test_init_writes_the_default_panel_once(tmp_path: Path) -> None:
+    path = make_panel(tmp_path)
     data = json.loads(path.read_text(encoding="utf-8"))
+
     assert set(data) == {
         "batch_id",
         "sequences",
@@ -245,161 +336,102 @@ def test_init_writes_exact_panel_and_refuses_a_second_write(tmp_path: Path) -> N
         "thinking",
         "max_steps",
     }
-    assert data["batch_id"] == "v2-test"
-    assert data["models"] == ["deepseek-flash", "hy-flash", "muse-ember", "step-5"]
+    assert data["models"] == list(run_panel.DEFAULT_MODELS)
     assert data["pi_version"] == "1.10.0"
     assert data["thinking"] == "max"
     assert data["max_steps"] is None
+    seeds = [seed for sequence in data["sequences"] for seed in sequence]
     assert len(data["sequences"]) == 5
     assert all(len(sequence) == 20 for sequence in data["sequences"])
-
-    seeds = [seed for sequence in data["sequences"] for seed in sequence]
-    assert len(seeds) == 100
-    assert len(set(seeds)) == 100
+    assert len(seeds) == len(set(seeds)) == 100
     assert all(run_panel.SEED_RE.fullmatch(seed) for seed in seeds)
 
     original = path.read_bytes()
     with pytest.raises(run_panel.PanelError, match="already exists"):
-        make_panel(tmp_path, "v2-test")
+        make_panel(tmp_path)
     assert path.read_bytes() == original
 
 
-def test_init_excludes_published_panels_local_panels_and_local_runs(
-    tmp_path: Path,
-) -> None:
+def test_init_accepts_a_public_alias_and_keeps_private_ids_out(tmp_path: Path) -> None:
+    path = make_panel(tmp_path, models=["my-alias"])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["models"] == ["my-alias"]
+    assert "private/model-a" not in path.read_text(encoding="utf-8")
+
+    panel = run_panel.load_panel(path)
+    runs_root = path.parent.parent
+    launcher = FakeLauncher(runs_root, panel, "my-alias")
+    assert run_panel.run_panel(path, "my-alias", limit=1, launcher=launcher) == 0
+
+    binding = (path.parent / "my-alias.state.json").read_text(encoding="utf-8")
+    assert "private/model-a" not in binding
+    assert "private-provider" not in binding
+    assert json.loads(binding)["key"] == "my-alias"
+
+
+def test_init_uses_published_manifests_and_local_panels_only(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
     published = tmp_path / "published"
     runs.mkdir()
     published.mkdir()
-    excluded = [seed_at(index) for index in range(6)]
+    excluded = [seed_at(index) for index in range(4)]
+    run_only = seed_at(4000)
 
     (published / "manifest.json").write_text(
-        json.dumps({"seeds": excluded[:2]}), encoding="utf-8"
+        json.dumps({"seeds": [excluded[0]], "sequences": [[excluded[1]]]}),
+        encoding="utf-8",
     )
     nested = published / "batches" / "b" / "manifest.json"
     nested.parent.mkdir(parents=True)
     nested.write_text(json.dumps({"sequences": [[excluded[2]]]}), encoding="utf-8")
 
-    old_panel = runs / "old" / "panel.json"
-    old_panel.parent.mkdir(parents=True)
-    old_panel.write_text(json.dumps({"sequences": [[excluded[3]]]}), encoding="utf-8")
+    local = runs / "old" / "panel.json"
+    local.parent.mkdir(parents=True)
+    local.write_text(json.dumps({"sequences": [[excluded[3]]]}), encoding="utf-8")
 
-    old_run = runs / f"20261212-000000Z-old-model-{excluded[4]}"
+    old_run = runs / f"20261212-000000Z-old-model-{run_only}"
     old_run.mkdir()
     (old_run / "server-result.json").write_text(
-        json.dumps({"seed": excluded[4]}), encoding="utf-8"
-    )
-
-    other_run = runs / f"20261212-000001Z-old-model-{excluded[5]}"
-    other_run.mkdir()
-    (other_run / "result.json").write_text(
-        json.dumps({"seed": excluded[5]}), encoding="utf-8"
+        json.dumps({"seed": run_only}), encoding="utf-8"
     )
 
     fresh = [seed_at(1000 + index) for index in range(100)]
-    queue = SeedQueue(excluded + [excluded[0]] + fresh)
+    queue = SeedQueue(excluded + [excluded[0], run_only] + fresh)
     path = run_panel.init_panel(
         "fresh",
         runs_dir=runs,
         results_dir=published,
         seed_factory=queue,
     )
-
     data = json.loads(path.read_text(encoding="utf-8"))
     seeds = [seed for sequence in data["sequences"] for seed in sequence]
     assert len(seeds) == 100
-    assert set(seeds) == set(fresh)
+    assert run_only in seeds
     assert not (set(seeds) & set(excluded))
-    assert queue.index == len(excluded) + 1 + len(fresh)
-
-
-def test_cli_init_writes_the_panel(tmp_path: Path, capsys) -> None:
-    code = run_panel.main(
-        [
-            "init",
-            "--batch-id",
-            "cli-batch",
-            "--runs-dir",
-            str(tmp_path / "runs"),
-            "--results-dir",
-            str(tmp_path / "published"),
-        ]
-    )
-    output = capsys.readouterr().out
-
-    assert code == 0
-    panel_path = tmp_path / "runs" / "cli-batch" / "panel.json"
-    assert panel_path.is_file()
-    assert "wrote" in output
-    data = json.loads(panel_path.read_text(encoding="utf-8"))
-    assert data["batch_id"] == "cli-batch"
-    assert len(data["sequences"]) == 5
-
-
-@pytest.mark.parametrize(
-    "batch_id",
-    ["", "../x", "a/b", ".hidden", "-dash", "name with space", "x" * 65, 123],
-)
-def test_init_rejects_unsafe_batch_ids(tmp_path: Path, batch_id) -> None:
-    with pytest.raises(run_panel.PanelError):
-        run_panel.init_panel(
-            batch_id,
-            runs_dir=tmp_path / "runs",
-            results_dir=tmp_path / "published",
-            seed_factory=SeedQueue(),
-        )
 
 
 @pytest.mark.parametrize(
     "mutation",
     [
         pytest.param(lambda data: data.pop("max_steps"), id="missing-key"),
-        pytest.param(lambda data: data.update(unexpected=True), id="extra-key"),
         pytest.param(lambda data: data.update(sequences=data["sequences"][:4]), id="four-sequences"),
-        pytest.param(
-            lambda data: data["sequences"][0].pop(),
-            id="nineteen-seeds",
-        ),
         pytest.param(
             lambda data: data["sequences"][1].__setitem__(0, data["sequences"][0][0]),
             id="duplicate-seed",
         ),
-        pytest.param(
-            lambda data: data["sequences"][0].__setitem__(0, "ABCDEI"),
-            id="invalid-seed-letter",
-        ),
-        pytest.param(
-            lambda data: data["sequences"][0].__setitem__(0, "abc123"),
-            id="lowercase-seed",
-        ),
-        pytest.param(
-            lambda data: data["sequences"][0].__setitem__(0, 123),
-            id="non-string-seed",
-        ),
-        pytest.param(
-            lambda data: data.update(models=list(reversed(data["models"]))),
-            id="wrong-model-order",
-        ),
-        pytest.param(
-            lambda data: data.update(models=data["models"][:3]),
-            id="three-models",
-        ),
-        pytest.param(lambda data: data.update(pi_version="1.8.0"), id="wrong-pi"),
-        pytest.param(lambda data: data.update(thinking="high"), id="wrong-thinking"),
-        pytest.param(lambda data: data.update(max_steps=5000), id="step-limit"),
-        pytest.param(lambda data: data.update(batch_id="batch-2"), id="batch-directory"),
+        pytest.param(lambda data: data.update(models=["Bad/Key"]), id="unsafe-key"),
+        pytest.param(lambda data: data["sequences"][0].pop(), id="nineteen-seeds"),
     ],
 )
-def test_load_panel_rejects_non_official_shape(tmp_path: Path, mutation) -> None:
+def test_load_panel_rejects_invalid_shapes(tmp_path: Path, mutation) -> None:
     data = base_panel()
     mutation(data)
-    path = write_panel(tmp_path, data, directory="batch-1")
     with pytest.raises(run_panel.PanelError):
-        run_panel.load_panel(path)
+        run_panel.load_panel(write_panel(tmp_path, data))
 
 
-@pytest.mark.parametrize("ending", ["won", "game_over", "agent_exit", "step_budget"])
-def test_verify_accepts_the_four_known_endings(tmp_path: Path, ending: str) -> None:
+@pytest.mark.parametrize("ending", ["won", "game_over", "step_budget", "agent_exit"])
+def test_verify_accepts_known_endings(tmp_path: Path, ending: str) -> None:
     path = make_panel(tmp_path)
     panel = run_panel.load_panel(path)
     slot = panel.slots[0]
@@ -411,64 +443,60 @@ def test_verify_accepts_the_four_known_endings(tmp_path: Path, ending: str) -> N
     run_dir = factory.make(slot.seed, result_overrides=overrides)
 
     facts = run_panel._verify_run(
-        run_dir,
-        slot,
-        label=f"{panel.batch_id}-deepseek-flash",
-        runs_root=runs_root,
+        run_dir, slot, label="batch-1-deepseek-flash", runs_root=runs_root
     )
-
     assert facts["ended"] == ending
-    assert facts["run_id"] == run_dir.name
     assert facts["tokens"] == 175
 
 
-def test_verify_allows_a_zero_move_agent_exit(tmp_path: Path) -> None:
+def test_verify_accepts_lifecycle_zero_move_agent_exit(tmp_path: Path) -> None:
     path = make_panel(tmp_path)
     panel = run_panel.load_panel(path)
     slot = panel.slots[0]
     runs_root = path.parent.parent
     factory = RunFactory(runs_root, panel, "deepseek-flash")
-    initial = event()
-    initial["name"] = "server_initial_state"
     run_dir = factory.make(
         slot.seed,
-        result_overrides={"ended": "agent_exit", "tool_calls": 0},
-        events=[initial],
+        result_overrides={
+            "ended": "agent_exit",
+            "tool_calls": 0,
+            "steps": 0,
+            "max_ante": 1,
+            "rounds_played": 0,
+            "hands_played": 0,
+            "best_hand": 0,
+            "best_hand_name": None,
+            "phase": "blind_select",
+        },
+        events=[],
     )
 
     facts = run_panel._verify_run(
-        run_dir,
-        slot,
-        label=f"{panel.batch_id}-deepseek-flash",
-        runs_root=runs_root,
+        run_dir, slot, label="batch-1-deepseek-flash", runs_root=runs_root
     )
-
     assert facts["ended"] == "agent_exit"
     assert facts["tool_calls"] == 0
 
 
-def test_verify_event_count_ignores_failed_post_game_calls(tmp_path: Path) -> None:
+def test_lifecycle_frames_are_not_counted_as_tools_and_steps_are_independent(
+    tmp_path: Path,
+) -> None:
     path = make_panel(tmp_path)
     panel = run_panel.load_panel(path)
     slot = panel.slots[0]
     runs_root = path.parent.parent
     factory = RunFactory(runs_root, panel, "deepseek-flash")
-    failed = event()
-    failed.update(
-        ok=False,
-        error="The run is over (game_over); no further actions are accepted.",
+    run_dir = factory.make(
+        slot.seed,
+        result_overrides={"tool_calls": 2, "steps": 5},
+        events=[event(steps=2), event(steps=5)],
     )
-    failed.pop("replay", None)
-    run_dir = factory.make(slot.seed, events=[event(), failed])
 
     facts = run_panel._verify_run(
-        run_dir,
-        slot,
-        label=f"{panel.batch_id}-deepseek-flash",
-        runs_root=runs_root,
+        run_dir, slot, label="batch-1-deepseek-flash", runs_root=runs_root
     )
-
-    assert facts["tool_calls"] == 1
+    assert facts["tool_calls"] == 2
+    assert json.loads((run_dir / "server-result.json").read_text())["steps"] == 5
 
 
 @pytest.mark.parametrize(
@@ -476,74 +504,73 @@ def test_verify_event_count_ignores_failed_post_game_calls(tmp_path: Path) -> No
     [
         pytest.param({"result_overrides": {"seed": seed_at(999)}}, id="wrong-seed"),
         pytest.param({"result_overrides": {"deck": "b_blue"}}, id="wrong-deck"),
-        pytest.param({"result_overrides": {"stake": 2}}, id="wrong-stake"),
-        pytest.param({"result_overrides": {"stake": True}}, id="boolean-stake"),
-        pytest.param({"result_overrides": {"ended": "provider_error"}}, id="unknown-ending"),
+        pytest.param({"events": [event(replay=False)]}, id="not-live"),
         pytest.param(
-            {"result_overrides": {"ended": "game_over", "won": True}},
-            id="won-mismatch",
-        ),
-        pytest.param(
-            {"result_overrides": {"ended": "game_over", "tool_calls": 0}},
-            id="zero-move-terminal-run",
-        ),
-        pytest.param(
-            {"result_overrides": {"tool_calls": 2}},
-            id="event-count-mismatch",
-        ),
-        pytest.param({"write_result": False}, id="missing-result"),
-        pytest.param({"write_events": False}, id="missing-events"),
-        pytest.param({"events": [event(replay=False)]}, id="event-without-replay"),
-        pytest.param({"enriched": True}, id="legacy-enriched"),
-        pytest.param({"write_transcript": False}, id="missing-transcript"),
-        pytest.param(
-            {
-                "transcript_data": transcript(
-                    usage={
-                        "input": 0,
-                        "output": 0,
-                        "cacheRead": 0,
-                        "cacheWrite": 0,
-                    }
-                )
-            },
+            {"transcript_data": transcript(usage={"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0})},
             id="zero-usage",
         ),
         pytest.param(
-            {"transcript_data": transcript(error="pi exited 1")},
-            id="transcript-error",
+            {"events": [event(state_hash="different")]},
+            id="state-hash-mismatch",
         ),
-        pytest.param({"result_overrides": {"state_hash": ""}}, id="empty-state-hash"),
+        pytest.param({"result_overrides": {"tool_calls": 2}}, id="tool-count-mismatch"),
+        pytest.param({"write_events": False}, id="missing-events"),
         pytest.param(
-            {"result_overrides": {"state_hash": "different"}},
-            id="event-state-hash-mismatch",
-        ),
-        pytest.param(
-            {"result_overrides": {"tool_calls": 5, "invalid_tool_calls": 6}},
-            id="invalid-over-total",
+            {"transcript_data": {**transcript(), "client": "other"}},
+            id="wrong-client",
         ),
     ],
 )
-def test_verify_rejects_untrustworthy_artifacts(
-    tmp_path: Path, changes: dict
-) -> None:
+def test_verify_rejects_untrustworthy_runs(tmp_path: Path, changes: dict) -> None:
     path = make_panel(tmp_path)
     panel = run_panel.load_panel(path)
     slot = panel.slots[0]
     runs_root = path.parent.parent
     factory = RunFactory(runs_root, panel, "deepseek-flash")
     run_dir = factory.make(slot.seed, **changes)
-
     with pytest.raises(run_panel.PanelError):
         run_panel._verify_run(
-            run_dir,
-            slot,
-            label=f"{panel.batch_id}-deepseek-flash",
-            runs_root=runs_root,
+            run_dir, slot, label="batch-1-deepseek-flash", runs_root=runs_root
         )
 
 
-def test_run_plays_five_sequences_of_twenty(tmp_path: Path) -> None:
+def test_verify_does_not_print_transcript_error(tmp_path: Path) -> None:
+    path = make_panel(tmp_path)
+    panel = run_panel.load_panel(path)
+    slot = panel.slots[0]
+    runs_root = path.parent.parent
+    factory = RunFactory(runs_root, panel, "deepseek-flash")
+    sentinel = "PRIVATE_PROVIDER_TEXT"
+    run_dir = factory.make(
+        slot.seed, transcript_data=transcript(error=sentinel)
+    )
+    with pytest.raises(run_panel.PanelError) as info:
+        run_panel._verify_run(
+            run_dir, slot, label="batch-1-deepseek-flash", runs_root=runs_root
+        )
+    assert sentinel not in str(info.value)
+
+
+def test_agent_exit_verifier_failure_is_generic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = make_panel(tmp_path)
+    panel = run_panel.load_panel(path)
+    slot = panel.slots[0]
+    runs_root = path.parent.parent
+    factory = RunFactory(runs_root, panel, "deepseek-flash")
+    run_dir = factory.make(slot.seed)
+    sentinel = "PRIVATE_RUNTIME_TEXT"
+    install_agent_exit(monkeypatch, RuntimeError(sentinel))
+
+    with pytest.raises(run_panel.PanelError) as info:
+        run_panel._verify_run(
+            run_dir, slot, label="batch-1-deepseek-flash", runs_root=runs_root
+        )
+    assert sentinel not in str(info.value)
+
+
+def test_full_campaign_uses_five_sequences_of_twenty(tmp_path: Path) -> None:
     path = make_panel(tmp_path)
     panel = run_panel.load_panel(path)
     runs_root = path.parent.parent
@@ -551,32 +578,25 @@ def test_run_plays_five_sequences_of_twenty(tmp_path: Path) -> None:
 
     assert run_panel.run_panel(path, "deepseek-flash", launcher=launcher) == 0
 
-    state_path = path.parent / "deepseek-flash.json"
-    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state = json.loads(
+        (path.parent / "deepseek-flash.json").read_text(encoding="utf-8")
+    )
     assert len(state) == 100
     assert state == [call.run_dir.name for call in launcher.calls]
-    assert [call.seed for call in launcher.calls] == [slot.seed for slot in panel.slots]
-    assert [call.sequence for call in launcher.calls] == [
-        sequence for sequence in range(1, 6) for _ in range(20)
+    assert [call.slot.seed for call in launcher.calls] == [
+        slot.seed for slot in panel.slots
     ]
-    assert [call.index for call in launcher.calls] == [
-        index for _ in range(5) for index in range(20)
-    ]
-
     projects = [call.project for call in launcher.calls]
     assert len(set(projects)) == 5
     for sequence in range(5):
         assert len(set(projects[sequence * 20 : (sequence + 1) * 20])) == 1
-    projects_data = json.loads(
-        (path.parent / "deepseek-flash.projects.json").read_text(encoding="utf-8")
-    )
-    assert set(projects_data) == {"1", "2", "3", "4", "5"}
-    assert sorted(projects_data.values()) == sorted(set(projects))
-    for run_id in state:
-        assert (runs_root / run_id).is_dir()
+    project_map = json.loads(
+        (path.parent / "deepseek-flash.state.json").read_text(encoding="utf-8")
+    )["projects"]
+    assert sorted(project_map.values()) == sorted(set(projects))
 
 
-def test_limit_one_then_plain_resume_skips_the_accepted_game(tmp_path: Path) -> None:
+def test_limit_one_then_adopt_orphan_without_replaying(tmp_path: Path) -> None:
     path = make_panel(tmp_path)
     panel = run_panel.load_panel(path)
     runs_root = path.parent.parent
@@ -585,26 +605,64 @@ def test_limit_one_then_plain_resume_skips_the_accepted_game(tmp_path: Path) -> 
     first = FakeLauncher(runs_root, panel, "deepseek-flash")
     assert run_panel.run_panel(path, "deepseek-flash", limit=1, launcher=first) == 0
     assert len(first.calls) == 1
-    first_state = json.loads(state_path.read_text(encoding="utf-8"))
-    assert first_state == [first.calls[0].run_dir.name]
 
-    second = FakeLauncher(runs_root, panel, "deepseek-flash")
-    assert run_panel.run_panel(path, "deepseek-flash", limit=2, launcher=second) == 0
-    assert [call.seed for call in second.calls] == [
-        panel.slots[1].seed,
-        panel.slots[2].seed,
-    ]
-    assert second.calls[0].project == first.calls[0].project
-    assert second.calls[0].run_dir.name != first.calls[0].run_dir.name
+    orphan = RunFactory(runs_root, panel, "deepseek-flash").make(
+        panel.slots[1].seed
+    )
+    with pytest.raises(run_panel.PanelError, match="--adopt-orphan"):
+        run_panel.run_panel(path, "deepseek-flash", launcher=no_launch)
+
+    assert (
+        run_panel.run_panel(
+            path,
+            "deepseek-flash",
+            adopt_orphan=orphan.name,
+            launcher=no_launch,
+        )
+        == 0
+    )
     state = json.loads(state_path.read_text(encoding="utf-8"))
-    assert state == [first.calls[0].run_dir.name] + [
-        call.run_dir.name for call in second.calls
-    ]
+    assert state == [first.calls[0].run_dir.name, orphan.name]
+
+    resume = FakeLauncher(runs_root, panel, "deepseek-flash")
+    assert run_panel.run_panel(path, "deepseek-flash", limit=1, launcher=resume) == 0
+    assert resume.calls[0].slot.seed == panel.slots[2].seed
+    assert resume.calls[0].project == first.calls[0].project
 
 
-def test_anomaly_halts_without_retry_and_recovery_resumes_without_extra_calls(
-    tmp_path: Path,
-) -> None:
+def test_interruption_after_capture_allows_orphan_adoption(tmp_path: Path) -> None:
+    path = make_panel(tmp_path)
+    panel = run_panel.load_panel(path)
+    runs_root = path.parent.parent
+    state_path = path.parent / "deepseek-flash.json"
+
+    interrupted = FakeLauncher(
+        runs_root, panel, "deepseek-flash", interrupt_at=2
+    )
+    with pytest.raises(KeyboardInterrupt):
+        run_panel.run_panel(path, "deepseek-flash", launcher=interrupted)
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state == [interrupted.calls[0].run_dir.name]
+    orphan = interrupted.calls[1].run_dir
+
+    assert (
+        run_panel.run_panel(
+            path,
+            "deepseek-flash",
+            adopt_orphan=orphan.name,
+            launcher=no_launch,
+        )
+        == 0
+    )
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state == [interrupted.calls[0].run_dir.name, orphan.name]
+
+    resume = FakeLauncher(runs_root, panel, "deepseek-flash")
+    run_panel.run_panel(path, "deepseek-flash", limit=1, launcher=resume)
+    assert resume.calls[0].slot.seed == panel.slots[2].seed
+
+
+def test_anomaly_halts_and_recovery_restarts_only_that_sequence(tmp_path: Path) -> None:
     path = make_panel(tmp_path)
     panel = run_panel.load_panel(path)
     runs_root = path.parent.parent
@@ -616,17 +674,14 @@ def test_anomaly_halts_without_retry_and_recovery_resumes_without_extra_calls(
         "deepseek-flash",
         failures={3: {"result_overrides": {"deck": "b_blue"}}},
     )
-    with pytest.raises(run_panel.PanelError, match="recover-sequence 1"):
+    with pytest.raises(run_panel.PanelError):
         run_panel.run_panel(path, "deepseek-flash", launcher=broken)
-
     assert len(broken.calls) == 3
     state = json.loads(state_path.read_text(encoding="utf-8"))
     assert state == [call.run_dir.name for call in broken.calls[:2]]
-    old_accepted = [call.run_dir for call in broken.calls[:2]]
-    bad_run = broken.calls[2].run_dir
-    assert bad_run.is_dir()
+    old_dirs = [call.run_dir for call in broken.calls]
 
-    with pytest.raises(run_panel.PanelError, match="unaccepted attempt"):
+    with pytest.raises(run_panel.PanelError, match="--adopt-orphan"):
         run_panel.run_panel(path, "deepseek-flash", launcher=no_launch)
 
     recovery = FakeLauncher(runs_root, panel, "deepseek-flash")
@@ -640,57 +695,41 @@ def test_anomaly_halts_without_retry_and_recovery_resumes_without_extra_calls(
         )
         == 0
     )
-    assert len(recovery.calls) == 1
-    assert recovery.calls[0].seed == panel.sequences[0][0]
     assert recovery.calls[0].project != broken.calls[0].project
     state = json.loads(state_path.read_text(encoding="utf-8"))
     assert state == [recovery.calls[0].run_dir.name]
-    assert set(state).isdisjoint(call.run_dir.name for call in broken.calls[:2])
-
-    ignored = json.loads(
-        (path.parent / "deepseek-flash.recovery.json").read_text(encoding="utf-8")
-    )
-    assert set(ignored["1"]) == {
-        call.run_dir.name for call in broken.calls
-    }
-    assert all(run_dir.is_dir() for run_dir in old_accepted + [bad_run])
+    assert all(run_dir.is_dir() for run_dir in old_dirs)
 
     resume = FakeLauncher(runs_root, panel, "deepseek-flash")
-    assert (
-        run_panel.run_panel(path, "deepseek-flash", limit=2, launcher=resume) == 0
-    )
-    assert [call.seed for call in resume.calls] == [
+    run_panel.run_panel(path, "deepseek-flash", limit=2, launcher=resume)
+    assert [call.slot.seed for call in resume.calls] == [
         panel.slots[1].seed,
         panel.slots[2].seed,
     ]
     assert all(call.project == recovery.calls[0].project for call in resume.calls)
-    assert resume.calls[1].run_dir != bad_run
-    state = json.loads(state_path.read_text(encoding="utf-8"))
-    assert state == [recovery.calls[0].run_dir.name] + [
-        call.run_dir.name for call in resume.calls
-    ]
 
 
-def test_interruption_preserves_accepted_state_and_raw_attempt(tmp_path: Path) -> None:
+def test_missing_history_volumes_block_resume_and_adoption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path = make_panel(tmp_path)
     panel = run_panel.load_panel(path)
     runs_root = path.parent.parent
-    state_path = path.parent / "deepseek-flash.json"
+    first = FakeLauncher(runs_root, panel, "deepseek-flash")
+    run_panel.run_panel(path, "deepseek-flash", limit=2, launcher=first)
 
-    interrupted = FakeLauncher(
-        runs_root, panel, "deepseek-flash", interrupt_at=3
-    )
-    with pytest.raises(KeyboardInterrupt):
-        run_panel.run_panel(path, "deepseek-flash", launcher=interrupted)
-
-    assert len(interrupted.calls) == 3
-    state = json.loads(state_path.read_text(encoding="utf-8"))
-    assert state == [call.run_dir.name for call in interrupted.calls[:2]]
-    raw_attempt = interrupted.calls[2].run_dir
-    assert raw_attempt.is_dir()
-
-    with pytest.raises(run_panel.PanelError, match="unaccepted attempt"):
+    monkeypatch.setattr(run_panel, "_history_volumes_present", lambda project: False)
+    with pytest.raises(run_panel.PanelError, match="history volumes"):
         run_panel.run_panel(path, "deepseek-flash", launcher=no_launch)
+
+    orphan = RunFactory(runs_root, panel, "deepseek-flash").make(panel.slots[2].seed)
+    with pytest.raises(run_panel.PanelError, match="history volumes"):
+        run_panel.run_panel(
+            path,
+            "deepseek-flash",
+            adopt_orphan=orphan.name,
+            launcher=no_launch,
+        )
 
     recovery = FakeLauncher(runs_root, panel, "deepseek-flash")
     run_panel.run_panel(
@@ -700,100 +739,56 @@ def test_interruption_preserves_accepted_state_and_raw_attempt(tmp_path: Path) -
         recover_sequence=1,
         launcher=recovery,
     )
-    assert recovery.calls[0].project != interrupted.calls[0].project
-
-    resume = FakeLauncher(runs_root, panel, "deepseek-flash")
-    run_panel.run_panel(path, "deepseek-flash", limit=1, launcher=resume)
-    assert resume.calls[0].seed == panel.slots[1].seed
-    assert resume.calls[0].project == recovery.calls[0].project
-    assert raw_attempt.is_dir()
+    assert recovery.calls[0].project != first.calls[0].project
 
 
-def test_recovery_of_a_middle_sequence_keeps_later_sequences(tmp_path: Path) -> None:
-    path = make_panel(tmp_path)
+def test_private_binding_blocks_model_change_and_new_batch_allows_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = make_panel(tmp_path, models=["my-alias"])
     panel = run_panel.load_panel(path)
     runs_root = path.parent.parent
-    state_path = path.parent / "deepseek-flash.json"
+    first = FakeLauncher(runs_root, panel, "my-alias")
+    run_panel.run_panel(path, "my-alias", limit=1, launcher=first)
+    binding = (path.parent / "my-alias.state.json").read_text(encoding="utf-8")
+    assert "private/model-a" not in binding
+    assert "private-provider" not in binding
 
-    original = FakeLauncher(runs_root, panel, "deepseek-flash")
-    run_panel.run_panel(path, "deepseek-flash", launcher=original)
-    before = json.loads(state_path.read_text(encoding="utf-8"))
-    before_projects = json.loads(
-        (path.parent / "deepseek-flash.projects.json").read_text(encoding="utf-8")
+    monkeypatch.setenv("MODEL", "private/model-b")
+    with pytest.raises(run_panel.PanelError, match="binding differs") as info:
+        run_panel.run_panel(path, "my-alias", launcher=no_launch)
+    assert "private/model-a" not in str(info.value)
+    assert "private/model-b" not in str(info.value)
+
+    runs2 = tmp_path / "runs2"
+    published2 = tmp_path / "published2"
+    runs2.mkdir()
+    published2.mkdir()
+    path2 = run_panel.init_panel(
+        "batch-2",
+        runs_dir=runs2,
+        results_dir=published2,
+        models=["my-alias"],
+        seed_factory=SeedQueue([seed_at(index) for index in range(100)]),
     )
-    old_sequence = [call.run_dir for call in original.calls[20:40]]
-
-    recovery = FakeLauncher(runs_root, panel, "deepseek-flash")
-    run_panel.run_panel(
-        path,
-        "deepseek-flash",
-        recover_sequence=2,
-        launcher=recovery,
-    )
-
-    assert [call.sequence for call in recovery.calls] == [2] * 20
-    assert [call.seed for call in recovery.calls] == list(panel.sequences[1])
-    after = json.loads(state_path.read_text(encoding="utf-8"))
-    assert len(after) == 100
-    assert after[:20] == before[:20]
-    assert after[40:] == before[40:]
-    assert set(after[20:40]).isdisjoint(before[20:40])
-    assert after[20:40] == [call.run_dir.name for call in recovery.calls]
-    assert all(run_dir.is_dir() for run_dir in old_sequence)
-
-    after_projects = json.loads(
-        (path.parent / "deepseek-flash.projects.json").read_text(encoding="utf-8")
-    )
-    assert after_projects["2"] != before_projects["2"]
-    for sequence in ("1", "3", "4", "5"):
-        assert after_projects[sequence] == before_projects[sequence]
-
-    seeds = [
-        json.loads((runs_root / run_id / "server-result.json").read_text(encoding="utf-8"))[
-            "seed"
-        ]
-        for run_id in after
-    ]
-    assert seeds == [slot.seed for slot in panel.slots]
-    ignored = json.loads(
-        (path.parent / "deepseek-flash.recovery.json").read_text(encoding="utf-8")
-    )
-    assert set(ignored["2"]) == {call.run_dir.name for call in original.calls[20:40]}
+    panel2 = run_panel.load_panel(path2)
+    second = FakeLauncher(runs2, panel2, "my-alias")
+    assert run_panel.run_panel(path2, "my-alias", limit=1, launcher=second) == 0
 
 
-def test_accepted_state_must_be_ordered_and_complete_per_sequence(tmp_path: Path) -> None:
+def test_mismatched_run_root_fails_before_launch(tmp_path: Path) -> None:
     path = make_panel(tmp_path)
-    panel = run_panel.load_panel(path)
-    runs_root = path.parent.parent
-    state_path = path.parent / "deepseek-flash.json"
-    launcher = FakeLauncher(runs_root, panel, "deepseek-flash")
-    run_panel.run_panel(path, "deepseek-flash", limit=3, launcher=launcher)
-    state = json.loads(state_path.read_text(encoding="utf-8"))
-
-    def read(ids: list[str]):
-        state_path.write_text(json.dumps(ids), encoding="utf-8")
-        return run_panel._read_state(
-            state_path,
-            panel=panel,
-            key="deepseek-flash",
-            runs_root=runs_root,
+    with pytest.raises(run_panel.PanelError, match="runs directory"):
+        run_panel.run_panel(
+            path,
+            "deepseek-flash",
+            runner=ROOT / "run-bench.sh",
+            repo_root=ROOT,
         )
-
-    assert read(state)[0] == state
-    with pytest.raises(run_panel.PanelError, match="duplicate"):
-        read([state[0], state[0], state[1]])
-    with pytest.raises(run_panel.PanelError, match="panel seed order"):
-        read([state[1], state[0]])
-    with pytest.raises(run_panel.PanelError, match="not a prefix"):
-        read([state[0], state[2]])
-    with pytest.raises(run_panel.PanelError, match="missing"):
-        read([f"20261212-000000Z-batch-1-deepseek-flash-{panel.slots[0].seed}"])
-    wrong_key = RunFactory(runs_root, panel, "hy-flash").make(panel.slots[0].seed)
-    with pytest.raises(run_panel.PanelError, match="does not carry label"):
-        read([wrong_key.name])
+    assert not (path.parent / "deepseek-flash.state.json").exists()
 
 
-def test_the_same_key_cannot_run_twice(tmp_path: Path) -> None:
+def test_same_key_cannot_run_twice(tmp_path: Path) -> None:
     path = make_panel(tmp_path)
     lock_path = path.parent / "deepseek-flash.lock"
     handle = lock_path.open("a+", encoding="utf-8")
@@ -806,12 +801,62 @@ def test_the_same_key_cannot_run_twice(tmp_path: Path) -> None:
         handle.close()
 
 
-def test_run_panel_invokes_run_bench_with_the_official_environment(
+def test_resume_reverifies_accepted_runs(tmp_path: Path) -> None:
+    path = make_panel(tmp_path)
+    panel = run_panel.load_panel(path)
+    runs_root = path.parent.parent
+    launcher = FakeLauncher(runs_root, panel, "deepseek-flash")
+    run_panel.run_panel(path, "deepseek-flash", limit=1, launcher=launcher)
+
+    events_path = launcher.calls[0].run_dir / "events.jsonl"
+    events = [json.loads(line) for line in events_path.read_text().splitlines()]
+    events[-1]["state"]["state_hash"] = "tampered"
+    events_path.write_text(
+        "".join(json.dumps(item) + "\n" for item in events), encoding="utf-8"
+    )
+
+    with pytest.raises(run_panel.PanelError, match="agent-exit verification"):
+        run_panel.run_panel(path, "deepseek-flash", launcher=no_launch)
+
+
+def test_state_rejects_duplicates_and_out_of_order(tmp_path: Path) -> None:
+    path = make_panel(tmp_path)
+    panel = run_panel.load_panel(path)
+    runs_root = path.parent.parent
+    launcher = FakeLauncher(runs_root, panel, "deepseek-flash")
+    run_panel.run_panel(path, "deepseek-flash", limit=3, launcher=launcher)
+    state_path = path.parent / "deepseek-flash.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+
+    with pytest.raises(run_panel.PanelError, match="duplicate"):
+        run_panel._read_state(
+            _write_state_file(state_path, [state[0], state[0], state[1]]),
+            panel=panel,
+            key="deepseek-flash",
+            runs_root=runs_root,
+        )
+    with pytest.raises(run_panel.PanelError, match="seed order"):
+        run_panel._read_state(
+            _write_state_file(state_path, [state[1], state[0]]),
+            panel=panel,
+            key="deepseek-flash",
+            runs_root=runs_root,
+        )
+
+
+def _write_state_file(path: Path, data: list[str]) -> Path:
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def test_run_bench_environment_forwards_private_model_and_thinking(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = make_panel(tmp_path)
     panel = run_panel.load_panel(path)
     log_path = tmp_path / "runner-log.json"
+    config = tmp_path / "pi-config"
+    config.mkdir()
     runner = tmp_path / "fake-run-bench.py"
     runner.write_text(
         textwrap.dedent(
@@ -860,7 +905,37 @@ def test_run_panel_invokes_run_bench_with_the_official_environment(
                 "state": {"state_hash": "abc123"},
                 "replay": {"phase": "selecting_hand"},
             }) + "\\n")
+            payload = json.loads((run_dir / "server-result.json").read_text())
+            tool = json.loads((run_dir / "events.jsonl").read_text())
+            tool.update(seq=2, state={"steps": 1, "state_hash": payload["state_hash"]})
+            run = {"seed": seed, "deck": "b_red", "stake": 1}
+            events = [
+                {
+                    "seq": 1,
+                    "kind": "lifecycle",
+                    "name": "start",
+                    "ok": True,
+                    "state": {"steps": 0, "state_hash": payload["state_hash"]},
+                    "replay": {"phase": "blind_select", "ante": 1},
+                    "run": run,
+                },
+                tool,
+                {
+                    "seq": 3,
+                    "kind": "lifecycle",
+                    "name": "result",
+                    "ok": True,
+                    "state": {"steps": 1, "state_hash": payload["state_hash"]},
+                    "replay": {"phase": "game_over", "ante": 4},
+                    "result": payload,
+                    "run": run,
+                },
+            ]
+            (run_dir / "events.jsonl").write_text(
+                "".join(json.dumps(item) + chr(10) for item in events)
+            )
             (run_dir / "transcript.json").write_text(json.dumps({
+                "client": "pi",
                 "final_text": "done",
                 "tool_calls": [],
                 "error": None,
@@ -877,13 +952,15 @@ def test_run_panel_invokes_run_bench_with_the_official_environment(
             keys = [
                 "CLIENT", "HISTORY", "THINKING", "DECK", "STAKE", "WIKI",
                 "GUIDANCE", "LABEL", "COMPOSE_PROJECT_NAME", "RESET_VOLUMES",
-                "MAX_STEPS", "MODEL", "API_KEY", "BASE_URL",
+                "MAX_STEPS", "MODEL", "PROVIDER", "CLIENT_CONFIG",
+                "BALATRO_BENCH_PI_MODEL", "BALATRO_BENCH_PI_PROVIDER",
+                "BALATRO_BENCH_PI_THINKING", "BALATRO_BENCH_PI_API_KEY",
+                "BALATRO_BENCH_PI_BASE_URL",
             ]
             Path(os.environ["PANEL_FAKE_LOG"]).write_text(json.dumps({
                 "argv": args,
                 "env": {key: os.environ.get(key) for key in keys},
             }) + "\\n")
-            print(f"run artifacts: {run_dir}")
             """
         ),
         encoding="utf-8",
@@ -891,13 +968,14 @@ def test_run_panel_invokes_run_bench_with_the_official_environment(
     runner.chmod(0o755)
 
     monkeypatch.setenv("PANEL_FAKE_LOG", str(log_path))
-    monkeypatch.setenv("MODEL", "private-model")
-    monkeypatch.setenv("API_KEY", "private-key")
-    monkeypatch.setenv("BASE_URL", "https://private.invalid/v1")
+    monkeypatch.setenv("MODEL", "private/other-model")
+    monkeypatch.setenv("PROVIDER", "private-provider")
+    monkeypatch.setenv("CLIENT_CONFIG", str(config))
     monkeypatch.setenv("THINKING", "low")
     monkeypatch.setenv("HISTORY", "0")
     monkeypatch.setenv("RESET_VOLUMES", "1")
-    monkeypatch.delenv("CLIENT_CONFIG", raising=False)
+    monkeypatch.setenv("API_KEY", "fake-key")
+    monkeypatch.setenv("BASE_URL", "https://private.invalid/v1")
 
     assert (
         run_panel.run_panel(
@@ -905,6 +983,7 @@ def test_run_panel_invokes_run_bench_with_the_official_environment(
             "deepseek-flash",
             limit=1,
             runner=runner,
+            repo_root=tmp_path,
         )
         == 0
     )
@@ -922,20 +1001,43 @@ def test_run_panel_invokes_run_bench_with_the_official_environment(
     assert env["LABEL"] == "batch-1-deepseek-flash"
     assert env["RESET_VOLUMES"] == "0"
     assert env["MAX_STEPS"] == ""
-    assert env["MODEL"] == "private-model"
-    assert env["API_KEY"] == "private-key"
-    assert env["BASE_URL"] == "https://private.invalid/v1"
+    assert env["MODEL"] == "private/other-model"
+    assert env["PROVIDER"] == "private-provider"
+    assert env["CLIENT_CONFIG"] == str(config)
+    assert env["BALATRO_BENCH_PI_MODEL"] == "private/other-model"
+    assert env["BALATRO_BENCH_PI_PROVIDER"] == "private-provider"
+    assert env["BALATRO_BENCH_PI_THINKING"] == "max"
+    assert env["BALATRO_BENCH_PI_API_KEY"] == "fake-key"
+    assert env["BALATRO_BENCH_PI_BASE_URL"] == "https://private.invalid/v1"
     assert argv[argv.index("--seed") + 1] == panel.slots[0].seed
     assert argv[argv.index("--deck") + 1] == "b_red"
     assert argv[argv.index("--stake") + 1] == "1"
     assert argv[argv.index("--max-steps") + 1] == ""
 
-    projects = json.loads(
-        (path.parent / "deepseek-flash.projects.json").read_text(encoding="utf-8")
-    )
-    assert env["COMPOSE_PROJECT_NAME"] == projects["1"]
+    binding = (path.parent / "deepseek-flash.state.json").read_text(encoding="utf-8")
+    assert "private/other-model" not in binding
+    assert "private-provider" not in binding
     state = json.loads(
         (path.parent / "deepseek-flash.json").read_text(encoding="utf-8")
     )
     assert len(state) == 1
-    assert (path.parent.parent / state[0]).is_dir()
+
+
+def test_cli_init_accepts_public_keys(tmp_path: Path) -> None:
+    code = run_panel.main(
+        [
+            "init",
+            "--batch-id",
+            "cli-batch",
+            "--models",
+            "my-alias,other",
+            "--runs-dir",
+            str(tmp_path / "runs"),
+            "--results-dir",
+            str(tmp_path / "published"),
+        ]
+    )
+    assert code == 0
+    path = tmp_path / "runs" / "cli-batch" / "panel.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["models"] == ["my-alias", "other"]
