@@ -170,6 +170,7 @@ export const RunPage: Component<Props> = props => {
   );
 
   const tools = createMemo(() => Object.entries(props.run.tool_counts).sort((a, b) => b[1] - a[1]));
+  const splitTools = () => tools().length >= 8;
   const totalCalls = createMemo(() => tools().reduce((sum, [, n]) => sum + n, 0));
   const maxTool = createMemo(() => Math.max(1, ...tools().map(([, n]) => n)));
 
@@ -516,8 +517,8 @@ export const RunPage: Component<Props> = props => {
         </Show>
 
         <Show when={tab() === 'tokens'}>
-          <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
-            <div class="rounded-[14px] bg-elevated p-4 sm:p-5">
+          <div class="grid gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
+            <div class="flex flex-col rounded-[14px] bg-elevated p-4 sm:p-5">
               <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.tools)}</h3>
                 <span class="num text-[18px] leading-none text-ink">
@@ -535,12 +536,12 @@ export const RunPage: Component<Props> = props => {
                     : '—'}
                 </span>
               </p>
-              <div class="mt-3 grid grid-cols-1 gap-x-5 sm:grid-cols-2">
+              <div class={`mt-3 grid flex-1 grid-cols-1 gap-x-5 ${splitTools() ? 'sm:grid-cols-2' : ''}`}>
                 <For each={tools()}>
                   {([name, n]) => (
-                    <div class="flex min-w-0 items-center gap-2 border-b border-hairline py-[7px] last:border-b-0">
+                    <div class={`flex min-w-0 items-center gap-2 border-t border-hairline py-[7px] first:border-t-0 ${splitTools() ? 'sm:nth-2:border-t-0' : ''}`}>
                       <span class="min-w-0 flex-1 text-[12px] leading-[1.25] text-ink-2">{toolLabel(name)}</span>
-                      <span class="h-[3px] w-16 shrink-0 overflow-hidden rounded-full bg-[rgba(245,242,235,0.06)]" aria-hidden="true">
+                      <span class={`h-[3px] w-16 shrink-0 overflow-hidden rounded-full bg-[rgba(245,242,235,0.06)] ${splitTools() ? '' : 'sm:w-1/2'}`} aria-hidden="true">
                         <span
                           class="block h-full rounded-full bg-cobalt"
                           style={{ width: `${(n / maxTool()) * 100}%` }}
@@ -553,13 +554,13 @@ export const RunPage: Component<Props> = props => {
               </div>
             </div>
 
-            <div class="rounded-[14px] bg-elevated p-4 sm:p-5">
+            <div class="flex flex-col rounded-[14px] bg-elevated p-4 sm:p-5">
               <div class="flex items-baseline justify-between gap-3">
                 <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.total)}</h3>
                 <span class="num text-[18px] leading-none text-ink">{formatInt(totalTokens(props.run.usage))}</span>
               </div>
               <p class="mt-2 text-[11px] text-ink-3">{t(RC.tokens.formula)}</p>
-              <div class="mt-3">
+              <div class="mt-3 flex-1">
                 <TokenUsage usage={props.run.usage} />
               </div>
               <div class="mt-4 flex items-baseline justify-between gap-3 border-t border-hairline pt-3">
