@@ -23,22 +23,14 @@ export interface ReplayCard {
   f?: boolean;
 }
 
-export interface ReplayJoker {
+export interface ReplayItem {
   k: string;
   n: string;
   ed?: string;
 }
 
-export interface ReplayConsumable {
-  k: string;
-  n: string;
-}
-
-export interface ReplayShopItem {
-  k: string;
-  n: string;
+export interface ReplayShopItem extends ReplayItem {
   cost?: number;
-  ed?: string;
 }
 
 export interface ReplayShop {
@@ -57,8 +49,8 @@ export interface ReplayEvent extends TimelineEntry {
   score_mult?: number;
   played?: string[];
   hand?: ReplayCard[];
-  jokers?: ReplayJoker[];
-  consumables?: ReplayConsumable[];
+  jokers?: ReplayItem[];
+  consumables?: ReplayItem[];
   shop?: ReplayShop;
   tags?: string[];
 }
@@ -122,8 +114,8 @@ export interface ReplayFrame {
   /** Raw enriched payload, forwarded to the table without re-deriving. */
   hand: ReplayCard[] | null;
   played: string[] | null;
-  enrichedJokers: ReplayJoker[] | null;
-  consumables: ReplayConsumable[] | null;
+  enrichedJokers: ReplayItem[] | null;
+  consumables: ReplayItem[] | null;
   shop: ReplayShop | null;
   tags: string[] | null;
   /** Previous played hand score for the delta readout. */

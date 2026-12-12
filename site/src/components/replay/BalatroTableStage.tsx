@@ -13,6 +13,8 @@ import { createMemo, For, Show } from 'solid-js';
 import { handName, t, toolLabel } from '../../lib/i18n';
 import { formatInt } from '../../lib/format';
 import { CardRow } from './PlayingCard';
+import { ReplayArt } from './ReplayArt';
+import { consumableArtPath, jokerArtPath, shopArtPath } from './replayArtPaths';
 import { blindLabel, blindName, itemName, phaseText, RC } from './replayI18n';
 import { parseCardTokens, type ReplayFrame, type ReplayShopItem } from './replayState';
 
@@ -22,6 +24,63 @@ interface Props {
   next?: ReplayFrame;
 }
 
+const JokerTile: Component<{
+  joker: { key: string; name?: string; edition?: string };
+  added: boolean;
+}> = props => {
+  const art = () => jokerArtPath(props.joker.key, props.joker.edition);
+
+  return (
+    <div
+      class={[
+        'flex h-[54px] w-[calc(50%-3px)] min-w-0 items-center gap-2 overflow-hidden rounded-[9px] px-2 transition-colors duration-300 max-[359px]:gap-1.5 max-[359px]:px-1.5 sm:h-[46px] sm:w-[152px] xl:h-[64px]',
+        props.added
+          ? 'bg-[#17130A] shadow-[inset_0_0_0_1px_rgba(230,194,122,0.55)]'
+          : 'bg-[#0E1118] shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)]',
+      ]}
+    >
+      <ReplayArt
+        path={art()}
+        class="block h-[46px] w-[34px] shrink-0 rounded-[3px] bg-[#070910] object-contain [image-rendering:pixelated] sm:h-[40px] sm:w-[30px] xl:h-[52px] xl:w-[39px]"
+        fallback={
+          <span class="block h-[5px] w-[5px] shrink-0 rotate-45 bg-gold/70" aria-hidden="true" />
+        }
+      />
+      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span class="line-clamp-2 break-words text-[12px] leading-[1.2] text-ink">
+          {itemName(props.joker.key, props.joker.name)}
+        </span>
+        <Show when={props.added}>
+          <span class="self-start rounded-full bg-gold/16 px-1.5 py-[2px] text-[9.5px] leading-none text-gold">
+            {t(RC.table.added)}
+          </span>
+        </Show>
+      </span>
+    </div>
+  );
+};
+
+const ShopItem: Component<{ item: ReplayShopItem }> = props => {
+  const art = () => shopArtPath(props.item);
+
+  return (
+    <div class="flex h-[42px] max-w-full items-center gap-1.5 rounded-[8px] bg-[#0B0D14] px-1.5 py-1 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)] sm:h-[52px] sm:gap-2 sm:px-2 sm:py-1.5">
+      <ReplayArt
+        path={art()}
+        class="block h-[32px] w-[24px] shrink-0 rounded-[3px] bg-[#070910] object-contain [image-rendering:pixelated] sm:h-[40px] sm:w-[30px]"
+      />
+      <span class="min-w-0 flex-1 break-words text-[12px] leading-tight text-ink">
+        {itemName(props.item.k, props.item.n)}
+      </span>
+      <Show when={typeof props.item.cost === 'number'}>
+        <span class="num shrink-0 rounded-full bg-gold/14 px-1.5 py-[1px] text-[11px] text-gold">
+          ${props.item.cost}
+        </span>
+      </Show>
+    </div>
+  );
+};
+
 const ShopRow: Component<{ title: string; items: ReplayShopItem[] }> = props => (
   <div>
     <div class="text-[10.5px] tracking-[0.08em] text-ink-3">{props.title}</div>
@@ -29,19 +88,8 @@ const ShopRow: Component<{ title: string; items: ReplayShopItem[] }> = props => 
       when={props.items.length > 0}
       fallback={<div class="mt-1.5 text-[11.5px] text-ink-3">{t(RC.table.shopEmpty)}</div>}
     >
-      <div class="mt-1.5 flex flex-wrap gap-2">
-        <For each={props.items}>
-          {item => (
-            <div class="flex items-center gap-2 rounded-[8px] bg-[#0B0D14] px-2.5 py-1.5 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)]">
-              <span class="text-[12px] text-ink">{itemName(item.k, item.n)}</span>
-              <Show when={typeof item.cost === 'number'}>
-                <span class="num rounded-full bg-gold/14 px-1.5 py-[1px] text-[11px] text-gold">
-                  ${item.cost}
-                </span>
-              </Show>
-            </div>
-          )}
-        </For>
+      <div class="mt-1 flex flex-wrap gap-2 sm:mt-1.5">
+        <For each={props.items}>{item => <ShopItem item={item} />}</For>
       </div>
     </Show>
   </div>
@@ -241,7 +289,7 @@ export const BalatroTableStage: Component<Props> = props => {
           }}
         >
           {/* Tier 1: joker shelf */}
-          <div class="replay-scroll h-[246px] shrink-0 overflow-y-auto rounded-[12px] bg-[#0B0D14]/80 p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)] sm:h-[168px] xl:h-[140px]">
+          <div class="replay-scroll h-[246px] shrink-0 overflow-y-auto rounded-[12px] bg-[#0B0D14]/80 p-2 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)] sm:h-[168px] xl:h-[140px] xl:px-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-[10.5px] tracking-[0.08em] text-ink-3">{t(RC.table.jokers)}</span>
               <div class="flex flex-wrap items-center gap-2">
@@ -266,36 +314,20 @@ export const BalatroTableStage: Component<Props> = props => {
               when={jokerList().length > 0}
               fallback={<div class="mt-2 text-[12px] text-ink-3">{t(RC.table.noJokers)}</div>}
             >
-              <div class="mt-2.5 flex flex-wrap gap-2">
+              <div class="mt-1.5 flex flex-wrap gap-1.5 xl:mt-2.5 xl:gap-2">
                 <For each={jokerList()}>
-                  {j => (
-                    <div
-                      class={[
-                        'relative flex min-w-[104px] flex-col gap-3 rounded-[9px] px-2.5 py-2 transition-colors duration-300',
-                        f().justAddedJokers.includes(j.key)
-                          ? 'bg-[#17130A] shadow-[inset_0_0_0_1px_rgba(230,194,122,0.55)]'
-                          : 'bg-[#0E1118] shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)]',
-                      ]}
-                    >
-                      <span class="block h-[5px] w-[5px] rotate-45 bg-gold/70" />
-                      <span class="text-[12.5px] leading-tight text-ink">{itemName(j.key, j.name)}</span>
-                      <Show when={f().justAddedJokers.includes(j.key)}>
-                        <span class="absolute top-2 right-2 rounded-full bg-gold/16 px-1.5 py-[2px] text-[9.5px] leading-none text-gold">
-                          {t(RC.table.added)}
-                        </span>
-                      </Show>
-                    </div>
-                  )}
+                  {j => <JokerTile joker={j} added={f().justAddedJokers.includes(j.key)} />}
                 </For>
               </div>
             </Show>
 
             <Show when={(f().consumables?.length ?? 0) > 0}>
-              <div class="mt-3 flex flex-wrap items-center gap-2">
+              <div class="mt-1.5 flex flex-wrap items-center gap-2">
                 <span class="text-[10.5px] tracking-[0.08em] text-ink-3">{t(RC.table.consumables)}</span>
                 <For each={f().consumables ?? []}>
                   {c => (
-                    <span class="rounded-full bg-cobalt/14 px-2 py-[3px] text-[11px] leading-none text-[#A9C6FF]">
+                    <span class="inline-flex items-center gap-1.5 rounded-md bg-cobalt/14 px-1.5 py-0.5 text-[11px] leading-none text-[#A9C6FF]">
+                      <ReplayArt path={consumableArtPath(c.k, c.ed)} class="h-5 w-4 object-contain [image-rendering:pixelated]" />
                       {itemName(c.k, c.n)}
                     </span>
                   )}
@@ -371,9 +403,9 @@ export const BalatroTableStage: Component<Props> = props => {
               </Show>
 
               <Show when={isShop()}>
-                <div class="flex flex-col gap-3">
+                <div class="flex flex-col gap-2 sm:gap-3">
                   <div class="text-[11px] tracking-[0.08em] text-ink-3">{t(RC.table.shopTitle)}</div>
-                  <div class="grid gap-3 sm:grid-cols-3">
+                  <div class="grid gap-1.5 sm:grid-cols-3 sm:gap-3">
                     <ShopRow title={t(RC.table.shopCards)} items={f().shop?.cards ?? []} />
                     <ShopRow title={t(RC.table.shopBoosters)} items={f().shop?.boosters ?? []} />
                     <ShopRow title={t(RC.table.shopVouchers)} items={f().shop?.vouchers ?? []} />
