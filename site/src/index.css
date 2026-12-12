@@ -190,8 +190,10 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
     font-size: 12px;
   }
 
-  /* The capsule has to fit inside 100vw - 24px, so GitHub drops out on phones. */
-  .nav-link-wide {
+  /* The capsule has to fit inside 100vw - 24px, so GitHub and the docs link
+     drop out on phones. Both remain in the hero and footer. */
+  .nav-link-wide,
+  .nav-link-docs {
     display: none;
   }
 

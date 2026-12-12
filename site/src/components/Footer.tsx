@@ -1,9 +1,10 @@
 import type { Component } from 'solid-js';
 import { createSignal, onSettled } from 'solid-js';
+import { resolvedStandard } from '../lib/data';
 import { COPY, t } from '../lib/i18n';
+import { scoringHref, scoringLabel } from '../lib/router';
 
 const REPO_URL = 'https://github.com/4fuu/balatro-benchmark';
-const SCORING_URL = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring.md';
 const NOTICE_URL = 'https://github.com/4fuu/balatro-benchmark/blob/main/NOTICE.md';
 
 export const Footer: Component = () => {
@@ -23,8 +24,13 @@ export const Footer: Component = () => {
             <a href={REPO_URL} target="_blank" rel="noreferrer" class="link-quiet">
               {t(COPY.nav.github)}
             </a>
-            <a href={SCORING_URL} target="_blank" rel="noreferrer" class="link-quiet">
-              docs/scoring.md
+            <a
+              href={scoringHref(resolvedStandard())}
+              target="_blank"
+              rel="noreferrer"
+              class="link-quiet"
+            >
+              {scoringLabel(resolvedStandard())}
             </a>
             <a href={NOTICE_URL} target="_blank" rel="noreferrer" class="link-quiet">
               NOTICE.md
