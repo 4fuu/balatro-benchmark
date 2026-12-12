@@ -146,9 +146,9 @@ const lateConversion = (model: ModelDetail): number | null =>
   lateDenominator(model) > 0 ? (model.diagnostics?.late_conversion ?? null) : null;
 
 const compactDisplay = (value: number): number => {
-  if (value >= 1e9) return Number((value / 1e9).toFixed(2));
-  if (value >= 1e6) return Number((value / 1e6).toFixed(1));
-  if (value >= 1e3) return Number((value / 1e3).toFixed(1));
+  if (value >= 1e9) return Math.round(Number((value / 1e9).toFixed(2)) * 1e9);
+  if (value >= 1e6) return Math.round(Number((value / 1e6).toFixed(1)) * 1e6);
+  if (value >= 1e3) return Math.round(Number((value / 1e3).toFixed(1)) * 1e3);
   return Math.round(value);
 };
 
@@ -504,7 +504,7 @@ export const ComparePage: Component<Props> = props => {
       <For each={entries()}>
         {(e, i) => (
           <td
-            class="px-3 py-3 align-baseline"
+            class="px-3 py-3 align-baseline whitespace-nowrap"
             onPointerEnter={() => setHover(e.slot)}
             onPointerLeave={() => setHover(null)}
           >

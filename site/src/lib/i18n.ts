@@ -195,10 +195,10 @@ export const COPY = {
       zh: '这些模型不在同一批次，分数不能直接比较。',
       en: 'These models come from different batches, so their scores are not directly comparable.',
     },
-    notFound: { zh: '链接里的模型不存在', en: 'A model in this link does not exist' },
+    notFound: { zh: '已跳过本批次找不到的模型：', en: 'Skipped models not found in this batch:' },
     unknownIgnored: {
-      zh: '未知 key 已忽略，不占对比名额。',
-      en: 'Unknown keys are ignored and do not use a comparison slot.',
+      zh: '不占对比名额。',
+      en: 'They do not use a comparison slot.',
     },
   },
   columns: {
