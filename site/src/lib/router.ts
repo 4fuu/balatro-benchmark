@@ -65,6 +65,17 @@ export function setQuery(
   navigate(`#${route().path}${search ? `?${search}` : ''}`, options);
 }
 
+/** Keeps the selected batch on an internal link, so navigation never changes it. */
+export function withBatch(path: string): string {
+  const batch = route().query.get('batch');
+  if (!batch) return path;
+  const [target, search = ''] = path.split('?');
+  const params = new URLSearchParams(search);
+  if (!params.has('batch')) params.set('batch', batch);
+  const query = params.toString();
+  return `${target}${query ? `?${query}` : ''}`;
+}
+
 export function scrollToId(id: string): void {
   const el = document.getElementById(id);
   if (!el) return;

@@ -2,10 +2,19 @@ import type { Component } from 'solid-js';
 import { createEffect, createMemo, Errored, Loading, Match, Show, Switch } from 'solid-js';
 import { Footer } from './components/Footer';
 import { TopNav } from './components/TopNav';
-import { fetchLeaderboard, fetchManifest, fetchModel, fetchRun, fetchRunIndex, runsLoad } from './lib/data';
+import {
+  fetchModel,
+  fetchRun,
+  fetchRunIndex,
+  loadSiteData,
+  manifestSeeds,
+  runsLoad,
+  type SiteData,
+} from './lib/data';
 import { COPY, t } from './lib/i18n';
 import { listParam } from './lib/query';
 import { route } from './lib/router';
+import { rankByScore } from './lib/scoring';
 import { ComparePage } from './pages/ComparePage';
 import { Hero } from './pages/Hero';
 import { Home } from './pages/Home';
@@ -68,24 +77,49 @@ const RunsLoading: Component = () => {
   );
 };
 
-const Routes: Component = () => {
-  const manifest = createMemo(() => fetchManifest());
-  const leaderboard = createMemo(() => fetchLeaderboard());
-  // lazy: the home page must not download every run record
-  const runIndex = createMemo(async () => fetchRunIndex(await manifest()), { lazy: true });
+const HomeLoading: Component = () => (
+  <>
+    <Hero />
+    <main class="shell relative z-10">
+      <div class="relative z-20 pt-10">
+        <div class="h-[28px] w-[180px] bg-[rgba(245,242,235,0.05)]" />
+        <div class="mt-6 h-[32px] w-full max-w-[520px] bg-[rgba(245,242,235,0.03)]" />
+        <div class="mt-5 h-[220px] w-full bg-[rgba(245,242,235,0.025)]" />
+      </div>
+    </main>
+  </>
+);
 
+const PageFallback: Component = () => {
+  if (route().name === 'home') return <HomeLoading />;
+  if (route().name === 'runs') return <RunsLoading />;
+  return <div class="shell relative z-10 h-[520px] pt-[96px]" />;
+};
+
+interface SiteRoutesProps {
+  site: SiteData;
+}
+
+const SiteRoutes: Component<SiteRoutesProps> = props => {
   const current = createMemo(() => route());
+  const manifest = createMemo(() => props.site.bundle.manifest);
+  const leaderboard = createMemo(() => props.site.bundle.leaderboard);
+  const ranks = createMemo(() => rankByScore(leaderboard().models));
+
+  // lazy: the home page must not download every run record
+  const runIndex = createMemo(async () => fetchRunIndex(manifest()), { lazy: true });
+
   const modelDetail = createMemo(
     () => {
       const r = current();
-      return r.name === 'model' ? fetchModel(r.param) : undefined;
+      return r.name === 'model' ? fetchModel(r.param, props.site.bundle.base) : undefined;
     },
     { lazy: true },
   );
   const runDetail = createMemo(
     () => {
       const r = current();
-      return r.name === 'run' ? fetchRun(r.param) : undefined;
+      return r.name === 'run' ? fetchRun(r.param, props.site.bundle.base) : undefined;
     },
     { lazy: true },
   );
@@ -96,12 +130,16 @@ const Routes: Component = () => {
   return (
     <Switch fallback={<NotFound />}>
       <Match when={current().name === 'home'}>
-        <Hero />
-        <Loading fallback={<div class="shell relative z-10 h-[420px]" />}>
-          <Errored fallback={err => <LoadError message={String(err())} />}>
-            <Home manifest={manifest()} leaderboard={leaderboard()} />
-          </Errored>
-        </Loading>
+        <Hero
+          standard={manifest().standard}
+          batchId={manifest().standard === 'v2' ? props.site.selection.id : undefined}
+        />
+        <Home
+          manifest={manifest()}
+          leaderboard={leaderboard()}
+          batches={props.site.batches}
+          selection={props.site.selection}
+        />
       </Match>
 
       <Match when={current().name === 'runs'}>
@@ -109,7 +147,7 @@ const Routes: Component = () => {
           <Errored fallback={err => <LoadError message={String(err())} />}>
             <RunsPage
               runs={runIndex()}
-              seeds={manifest().seeds}
+              seeds={manifestSeeds(manifest())}
               modelNames={new Map(leaderboard().models.map(m => [m.key, m.name] as const))}
             />
           </Errored>
@@ -119,7 +157,11 @@ const Routes: Component = () => {
       <Match when={current().name === 'compare'}>
         <Loading fallback={<div class="shell relative z-10 h-[520px] pt-[96px]" />}>
           <Errored fallback={() => <NotFound />}>
-            <ComparePage keys={compareKeys()} leaderboard={leaderboard()} manifest={manifest()} />
+            <ComparePage
+              keys={compareKeys()}
+              leaderboard={leaderboard()}
+              manifest={manifest()}
+            />
           </Errored>
         </Loading>
       </Match>
@@ -132,7 +174,7 @@ const Routes: Component = () => {
                 <ModelPage
                   manifest={manifest()}
                   model={model()}
-                  rank={leaderboard().models.findIndex(m => m.key === model().key) + 1}
+                  rank={ranks().get(model().key) ?? 0}
                 />
               )}
             </Show>
@@ -158,6 +200,30 @@ const Routes: Component = () => {
         </Loading>
       </Match>
     </Switch>
+  );
+};
+
+const Routes: Component = () => {
+  const requestedBatch = createMemo(() => route().query.get('batch'));
+  // A route change within one batch keeps this memo stable, so moving between
+  // pages never reloads or repaints the leaderboard.
+  const site = createMemo(() => loadSiteData(requestedBatch()));
+
+  return (
+    <Loading fallback={<PageFallback />}>
+      <Errored
+        fallback={err => (
+          <>
+            <Show when={route().name === 'home'}>
+              <Hero />
+            </Show>
+            <LoadError message={String(err())} />
+          </>
+        )}
+      >
+        <Show when={site()}>{resolved => <SiteRoutes site={resolved()} />}</Show>
+      </Errored>
+    </Loading>
   );
 };
 
