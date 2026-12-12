@@ -33,6 +33,11 @@ services:
       BALATRO_BENCH_RUN_DIR: /run/agent
       BALATRO_BENCH_WIKI_DIR: ${WIKI_DIR:-/app/data/wiki}
       BALATRO_BENCH_RESULT_PATH: /run/result/server-result.json
+      # The run token is a freshness nonce written into the start frame; the
+      # control token authorizes the harness-only finalization route. Neither
+      # reaches the agent container.
+      BALATRO_BENCH_RUN_TOKEN: ${BALATRO_BENCH_RUN_TOKEN:-}
+      BALATRO_BENCH_CONTROL_TOKEN: ${BALATRO_BENCH_CONTROL_TOKEN:-}
     volumes:
       - agent-workspace:/run/agent
       - result:/run/result

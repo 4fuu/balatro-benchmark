@@ -24,7 +24,7 @@ from .clients import ClientAdapter, Transcript, UnknownClientError, get_adapter
 RESULT_SCHEMA = "balatro-bench/result/1"
 TRANSCRIPT_SCHEMA = "balatro-bench/transcript/1"
 
-ENDED_VALUES = frozenset({"game_over", "won", "step_budget"})
+ENDED_VALUES = frozenset({"game_over", "won", "step_budget", "agent_exit"})
 
 REQUIRED_RESULT_FIELDS = (
     "schema",

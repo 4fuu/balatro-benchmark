@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import functools
+import hmac
 import json
 import logging
 import os
@@ -23,10 +24,13 @@ from typing import Any, Mapping, NoReturn, Sequence
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
 
 from . import render
 from .capture import GAME_TOOLS_SKIP, PRE_ACTION_TOOLS, game_snapshot, pre_action
 from .engine import ActionResult, Engine, build_action
+from .events import INITIAL_EVENT, LIFECYCLE_KIND, RESULT_EVENT, read_event_stream
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +49,10 @@ class Config:
     result_path: Path | None = None
     events_path: Path | None = None
     auto_context: bool = True
+    #: A per-run nonce the harness checks before trusting the event stream.
+    run_token: str | None = None
+    #: The token that authorizes the harness-only agent-exit control route.
+    control_token: str | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -77,6 +85,8 @@ class Config:
         wiki_raw = os.environ.get("BALATRO_BENCH_WIKI_DIR", "").strip()
         result_raw = os.environ.get("BALATRO_BENCH_RESULT_PATH", "").strip()
         events_raw = os.environ.get("BALATRO_BENCH_EVENTS_PATH", "").strip()
+        run_token = os.environ.get("BALATRO_BENCH_RUN_TOKEN", "").strip() or None
+        control_token = os.environ.get("BALATRO_BENCH_CONTROL_TOKEN", "").strip() or None
         auto_context = os.environ.get("BALATRO_BENCH_AUTO_CONTEXT", "1").strip().lower()
         return cls(
             seed=seed,
@@ -88,6 +98,8 @@ class Config:
             result_path=Path(result_raw) if result_raw else None,
             events_path=Path(events_raw) if events_raw else None,
             auto_context=auto_context not in ("0", "false", "no"),
+            run_token=run_token,
+            control_token=control_token,
         )
 
 
@@ -131,8 +143,11 @@ class BenchServer:
         self._current_tool: str | None = None
         self._ended = False
         self._result_written = False
+        self._initial_written = False
+        self._finish_written = False
         self._event_seq = 0
         self._events_started = False
+        self._highest_ante = int(self.engine.result()["max_ante"])
         self._lock = threading.RLock()
 
         self.mcp = MCPServer(
@@ -145,6 +160,9 @@ class BenchServer:
             ),
         )
         self._register()
+        self._register_control_route()
+        self._clear_stale_result()
+        self._record_initial_event()
 
     # ------------------------------------------------------------------ server
 
@@ -189,6 +207,63 @@ class BenchServer:
             return self.config.result_path.parent / "events.jsonl"
         return None
 
+    def _clear_stale_result(self) -> None:
+        path = self.config.result_path
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("could not clear the previous result at %s: %s", path, exc)
+
+    def _append_event(self, event: Mapping[str, Any]) -> bool:
+        path = self._events_path()
+        if path is None:
+            return False
+        line = json.dumps(event, ensure_ascii=False, default=str) + "\n"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            mode = "a" if self._events_started else "w"
+            with path.open(mode, encoding="utf-8") as handle:
+                handle.write(line)
+            self._events_started = True
+            return True
+        except OSError as exc:
+            logger.warning("could not write the event log at %s: %s", path, exc)
+            return False
+
+    def _run_meta(self) -> dict[str, Any]:
+        run: dict[str, Any] = {
+            "seed": self.config.seed,
+            "deck": self.config.deck,
+            "stake": self.config.stake,
+        }
+        if self.config.run_token:
+            run["token"] = self.config.run_token
+        return run
+
+    def _record_initial_event(self) -> None:
+        """Write the initial state frame that makes a zero-move run verifiable."""
+        if self._events_path() is None:
+            return
+        self._event_seq = 1
+        view = self.engine.view()
+        event = {
+            "seq": self._event_seq,
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "kind": LIFECYCLE_KIND,
+            "name": "start",
+            "arguments": {},
+            "ok": True,
+            "error": None,
+            "duration_ms": 0.0,
+            "state": self._snapshot(view),
+            "replay": game_snapshot(view),
+            "run": self._run_meta(),
+        }
+        self._initial_written = self._append_event(event)
+
     def _record_event(
         self,
         fn: Any,
@@ -199,8 +274,7 @@ class BenchServer:
         pre: Mapping[str, Any] | None = None,
     ) -> None:
         """Append one authoritative record per call, outside the agent's reach."""
-        path = self._events_path()
-        if path is None:
+        if self._events_path() is None or self._finish_written:
             return
         self._event_seq += 1
         name = fn.__name__
@@ -222,23 +296,46 @@ class BenchServer:
             if pre is not None:
                 snapshot["pre"] = dict(pre)
             event["replay"] = snapshot
-        line = json.dumps(event, ensure_ascii=False, default=str) + "\n"
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            mode = "a" if self._events_started else "w"
-            with path.open(mode, encoding="utf-8") as handle:
-                handle.write(line)
-            self._events_started = True
-        except OSError as exc:
-            logger.warning("could not write the event log at %s: %s", path, exc)
+        if self._append_event(event):
+            self._record_finish_if_ready()
+
+    def _record_finish_event(self) -> None:
+        if not self._initial_written or self._finish_written or self.final_result is None:
+            return
+        view = self.engine.view()
+        self._event_seq += 1
+        event = {
+            "seq": self._event_seq,
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "kind": LIFECYCLE_KIND,
+            "name": RESULT_EVENT,
+            "arguments": {},
+            "ok": True,
+            "error": None,
+            "duration_ms": 0.0,
+            "state": self._snapshot(view),
+            "replay": game_snapshot(view),
+            "result": dict(self.final_result),
+            "run": self._run_meta(),
+        }
+        self._finish_written = self._append_event(event)
+
+    def _record_finish_if_ready(self) -> None:
+        # A result triggered inside a tool call must follow that call's event, so
+        # the result frame stays the last record in the stream.
+        if self._ended and self.final_result is not None:
+            self._record_finish_event()
 
     def _snapshot(self, view: Mapping[str, Any]) -> dict[str, Any]:
         game = view.get("game") or {}
         blind = view.get("blind") or {}
         run = view.get("run") or {}
+        ante = game.get("ante")
+        if isinstance(ante, int) and not isinstance(ante, bool):
+            self._highest_ante = max(self._highest_ante, ante)
         return {
             "phase": self.engine.phase,
-            "ante": game.get("ante"),
+            "ante": ante,
             "round": game.get("round"),
             "dollars": game.get("dollars"),
             "chips": game.get("chips"),
@@ -706,6 +803,34 @@ class BenchServer:
                 )
             return page
 
+    def _register_control_route(self) -> None:
+        @self.mcp.custom_route(
+            "/control/agent-exit", methods=["POST"], include_in_schema=False
+        )
+        async def agent_exit(request: Request) -> Response:
+            token = self.config.control_token
+            if not token:
+                return JSONResponse({"error": "control endpoint disabled"}, status_code=404)
+            scheme, _, supplied = request.headers.get("authorization", "").partition(" ")
+            if scheme.lower() != "bearer" or not hmac.compare_digest(
+                token.encode("utf-8"), supplied.encode("utf-8")
+            ):
+                return JSONResponse(
+                    {"error": "unauthorized"},
+                    status_code=403,
+                    headers={"Cache-Control": "no-store"},
+                )
+            try:
+                result = self.finish_agent_exit()
+            except Exception as exc:
+                logger.warning("agent-exit finalization refused: %s", exc)
+                return JSONResponse(
+                    {"error": str(exc)},
+                    status_code=409,
+                    headers={"Cache-Control": "no-store"},
+                )
+            return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
     # ------------------------------------------------------------------- tools
 
     def _begin(self, tool: str) -> None:
@@ -924,6 +1049,40 @@ class BenchServer:
         self.final_result = self._payload()
         self._write_result(self.final_result)
 
+    def finish_agent_exit(self) -> dict[str, Any]:
+        """Record the server's current state after a confirmed voluntary exit.
+
+        A terminal game or the step budget keeps its own reason. Otherwise the
+        run ends as ``agent_exit``. The event log must already be complete, so a
+        crash or a truncated log can never be turned into a result.
+        """
+        with self._lock:
+            self._maybe_finish()
+            if self._ended:
+                self._record_finish_if_ready()
+                if self.final_result is None or not self._finish_written:
+                    raise RuntimeError("the event log has no result frame")
+                return dict(self.final_result)
+            if not self._initial_written:
+                raise RuntimeError("the event log has no start frame")
+            events = read_event_stream(self._events_path())
+            if events is None:
+                raise RuntimeError("the event log is incomplete or truncated")
+            if (
+                events[0].get("kind") != LIFECYCLE_KIND
+                or events[0].get("name") != INITIAL_EVENT
+                or [event.get("seq") for event in events] != list(range(1, len(events) + 1))
+            ):
+                raise RuntimeError("the event log is not a fresh, contiguous stream")
+            self.ended_reason = "agent_exit"
+            self._ended = True
+            self.final_result = self._payload()
+            self._write_result(self.final_result)
+            self._record_finish_if_ready()
+            if not self._finish_written:
+                raise RuntimeError("could not write the result frame")
+            return dict(self.final_result)
+
     def _payload(self) -> dict[str, Any]:
         result = self.engine.result()
         return {
@@ -934,7 +1093,7 @@ class BenchServer:
             "ended": self.ended_reason,
             "won": result["won"],
             "phase": result["phase"],
-            "max_ante": result["max_ante"],
+            "max_ante": max(int(result["max_ante"]), self._highest_ante),
             "rounds_played": result["rounds_played"],
             "best_hand": result["best_hand"],
             "best_hand_name": result["best_hand_name"],

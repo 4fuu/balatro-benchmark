@@ -2,7 +2,9 @@
 
 A run is scoreable when its event stream carries authoritative engine state.
 Live-captured runs embed a ``replay`` snapshot on every successful game tool
-event in ``events.jsonl``. Legacy runs are backfilled into
+event in ``events.jsonl``. The live server also writes a ``lifecycle`` start
+frame with the initial replay snapshot and a final result frame, so a run that
+made no moves can still be verified. Legacy runs are backfilled into
 ``events.enriched.jsonl`` by :mod:`balatro_bench.replay`.
 """
 
@@ -14,11 +16,51 @@ from typing import Any, Mapping, Sequence
 
 from .capture import GAME_TOOLS_SKIP
 
+LIFECYCLE_KIND = "lifecycle"
+INITIAL_EVENT = "start"
+RESULT_EVENT = "result"
+
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
     """Read a JSONL file, ignoring blank lines."""
     with Path(path).open(encoding="utf-8") as handle:
         return [json.loads(line) for line in handle if line.strip()]
+
+
+def read_event_stream(path: Path) -> list[dict[str, Any]] | None:
+    """Read a complete JSONL event stream, or ``None`` when it is truncated.
+
+    The live writer terminates every record with LF, so a file that does not
+    end in LF was cut mid-write. A malformed record or a non-object record also
+    makes the stream unusable: scoring must never guess around a partial log.
+    """
+    try:
+        raw = Path(path).read_bytes()
+    except OSError:
+        return None
+    if not raw or not raw.endswith(b"\n"):
+        return None
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    events: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(event, dict):
+            return None
+        events.append(event)
+    return events or None
+
+
+def is_lifecycle(event: Mapping[str, Any], name: str) -> bool:
+    """True for one of the server's own lifecycle frames."""
+    return event.get("kind") == LIFECYCLE_KIND and event.get("name") == name
 
 
 def is_game_tool_event(event: Mapping[str, Any]) -> bool:
@@ -30,12 +72,109 @@ def is_game_tool_event(event: Mapping[str, Any]) -> bool:
     )
 
 
-def live_captured(events: Sequence[Mapping[str, Any]]) -> bool:
-    """True when every successful game tool event has a live replay snapshot."""
-    game_events = [event for event in events if is_game_tool_event(event)]
-    return bool(game_events) and all(
-        isinstance(event.get("replay"), dict) for event in game_events
+def _ante(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _int(value: Any) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def highest_ante(events: Sequence[Mapping[str, Any]]) -> int:
+    """The highest Ante observed in state or replay frames.
+
+    A later frame can show a lower Ante after a rollback. Ranking must use the
+    peak, never the last frame. The result payload is deliberately excluded:
+    it may not lower its own bar by naming a smaller Ante.
+    """
+    best = 0
+    for event in events:
+        for key in ("state", "replay"):
+            block = event.get(key)
+            if isinstance(block, Mapping):
+                best = max(best, _ante(block.get("ante")))
+    return best
+
+
+def _initial_frame_ok(event: Mapping[str, Any]) -> bool:
+    state = event.get("state")
+    return (
+        is_lifecycle(event, INITIAL_EVENT)
+        and isinstance(event.get("replay"), Mapping)
+        and isinstance(state, Mapping)
+        and _int(state.get("steps")) == 0
     )
+
+
+def _result_frame_ok(
+    event: Mapping[str, Any],
+    events: Sequence[Mapping[str, Any]],
+    initial: Mapping[str, Any],
+) -> bool:
+    if not is_lifecycle(event, RESULT_EVENT):
+        return False
+    result = event.get("result")
+    state = event.get("state")
+    if not isinstance(result, Mapping) or not isinstance(state, Mapping):
+        return False
+    if not isinstance(result.get("ended"), str) or not result["ended"]:
+        return False
+    if not isinstance(result.get("won"), bool):
+        return False
+    if not isinstance(result.get("state_hash"), str) or not result["state_hash"]:
+        return False
+    if result.get("state_hash") != state.get("state_hash"):
+        return False
+    result_steps = _int(result.get("steps"))
+    state_steps = _int(state.get("steps"))
+    if result_steps is None or state_steps is None or result_steps != state_steps:
+        return False
+    max_ante = _int(result.get("max_ante"))
+    if max_ante is None or max_ante < highest_ante(events):
+        return False
+
+    run = initial.get("run")
+    run = run if isinstance(run, Mapping) else {}
+    for field in ("seed", "deck", "stake"):
+        if field in run and result.get(field) != run[field]:
+            return False
+
+    tool_events = [item for item in events if item.get("kind") == "tool"]
+    game_events = [item for item in tool_events if is_game_tool_event(item)]
+    tool_calls = _int(result.get("tool_calls"))
+    if tool_calls is None or not (len(game_events) <= tool_calls <= len(tool_events)):
+        return False
+    return True
+
+
+def live_captured(events: Sequence[Mapping[str, Any]]) -> bool:
+    """True when the stream carries a complete, authoritative live capture.
+
+    New streams open with a lifecycle start frame and close with a lifecycle
+    result frame. A start frame commits the run to that contract: a missing or
+    truncated result frame leaves it unverified. Legacy streams without a start
+    frame still verify when every successful game tool event has a snapshot.
+    """
+    if not events:
+        return False
+
+    started = is_lifecycle(events[0], INITIAL_EVENT)
+    finished = is_lifecycle(events[-1], RESULT_EVENT)
+    if started and not _initial_frame_ok(events[0]):
+        return False
+    if started and not finished:
+        return False
+    if finished and not started:
+        return False
+    if finished and not _result_frame_ok(events[-1], events, events[0]):
+        return False
+
+    game_events = [event for event in events if is_game_tool_event(event)]
+    if not game_events:
+        return started
+    return all(isinstance(event.get("replay"), Mapping) for event in game_events)
 
 
 def verified_events(run_dir: Path) -> list[dict[str, Any]] | None:
@@ -43,9 +182,12 @@ def verified_events(run_dir: Path) -> list[dict[str, Any]] | None:
     directory = Path(run_dir)
     enriched = directory / "events.enriched.jsonl"
     if enriched.is_file():
-        return read_jsonl(enriched)
+        # The replay backfill writes this file only after its hash chain
+        # matches, so its snapshots are already authoritative. Still require a
+        # complete file so a half-written log cannot be scored.
+        return read_event_stream(enriched)
     plain = directory / "events.jsonl"
     if not plain.is_file():
         return None
-    events = read_jsonl(plain)
-    return events if live_captured(events) else None
+    events = read_event_stream(plain)
+    return events if events is not None and live_captured(events) else None

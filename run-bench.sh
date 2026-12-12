@@ -20,7 +20,9 @@ cd "$repo_root"
 CLIENT="${CLIENT:-pi}"
 CLIENT_CONFIG="${CLIENT_CONFIG:-}"
 
-# pi convenience mode only; ignored when CLIENT_CONFIG is set.
+# MODEL selects the model pi runs. With CLIENT_CONFIG it names an entry in the
+# caller's private catalog; without one it enables convenience mode. PROVIDER
+# and THINKING travel with MODEL; BASE_URL, API_KEY and API are convenience-only.
 MODEL="${MODEL:-}"
 BASE_URL="${BASE_URL:-}"
 API_KEY="${API_KEY:-}"
@@ -46,16 +48,21 @@ Environment (or flags):
   CLIENT_CONFIG  the client's own config directory  passed through untouched
   SEED/SEEDS DECK STAKE MAX_STEPS WIKI              benchmark settings
 
-pi convenience mode (CLIENT=pi, no CLIENT_CONFIG):
-  MODEL      model id sent to the API            required
+pi model selection (CLIENT=pi):
+  MODEL      model id passed to pi as --model; with CLIENT_CONFIG it must
+             name an entry in that catalog; without one it enables convenience mode
+  PROVIDER   provider id passed as --provider     default: bench
+  THINKING   off|minimal|low|medium|high|xhigh|max   default: max
+
+pi convenience mode (CLIENT=pi, no CLIENT_CONFIG, MODEL set):
   BASE_URL   API base URL, e.g. https://host/v1  for a custom endpoint
   API_KEY    one-off key; prompted for if unset  required
-  PROVIDER   provider id used inside pi          default: bench
   API        API shape                           default: openai-completions
-  THINKING   off|minimal|low|medium|high|xhigh|max   default: max
 
 Examples:
   CLIENT_CONFIG=./my-pi-config ./run-bench.sh --seed ALPHA
+  MODEL=my-alias PROVIDER=my-provider THINKING=high \
+    CLIENT_CONFIG=./my-pi-config ./run-bench.sh --seed ALPHA
   MODEL=my-model BASE_URL=https://api.example.com/v1 API_KEY=sk-... ./run-bench.sh
 EOF
 }
@@ -138,13 +145,15 @@ if [ "$MODE" = "local" ]; then
   config_args=()
   [ -n "$CLIENT_CONFIG" ] && config_args=(--client-config "$CLIENT_CONFIG")
 
-  if [ "$quick" = "1" ]; then
+  if [ -n "$MODEL" ]; then
     export BALATRO_BENCH_PI_PROVIDER="$PROVIDER"
     export BALATRO_BENCH_PI_MODEL="$MODEL"
+    export BALATRO_BENCH_PI_THINKING="$THINKING"
+  fi
+  if [ "$quick" = "1" ]; then
     export BALATRO_BENCH_PI_API="$API"
     export BALATRO_BENCH_PI_BASE_URL="$BASE_URL"
     export BALATRO_BENCH_PI_API_KEY="$API_KEY"
-    export BALATRO_BENCH_PI_THINKING="$THINKING"
   fi
 
   exec .venv/bin/balatro-bench run --client "$CLIENT" \
@@ -180,13 +189,21 @@ export BALATRO_BENCH_SEED="$SEED"
 export BALATRO_BENCH_DECK="$DECK"
 export BALATRO_BENCH_STAKE="$STAKE"
 export BALATRO_BENCH_MAX_STEPS="$MAX_STEPS"
-if [ "$quick" = "1" ]; then
+run_token="$(.venv/bin/python -c 'import secrets; print(secrets.token_hex(16))' 2>/dev/null || true)"
+[ -n "$run_token" ] || run_token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+control_token="$(.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))' 2>/dev/null || true)"
+[ -n "$control_token" ] || control_token="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+export BALATRO_BENCH_RUN_TOKEN="$run_token"
+export BALATRO_BENCH_CONTROL_TOKEN="$control_token"
+if [ -n "$MODEL" ]; then
   export BALATRO_BENCH_PI_PROVIDER="$PROVIDER"
   export BALATRO_BENCH_PI_MODEL="$MODEL"
+  export BALATRO_BENCH_PI_THINKING="$THINKING"
+fi
+if [ "$quick" = "1" ]; then
   export BALATRO_BENCH_PI_API="$API"
   export BALATRO_BENCH_PI_BASE_URL="$BASE_URL"
   export BALATRO_BENCH_PI_API_KEY="$API_KEY"
-  export BALATRO_BENCH_PI_THINKING="$THINKING"
 fi
 
 echo "building the images (first run takes a few minutes)"
@@ -218,7 +235,8 @@ mkdir -p "$run_dir/workspace"
 # before the engine finishes can never inherit the previous run's result.
 "${compose[@]}" run --rm --no-deps --entrypoint /bin/sh game \
   -c 'rm -f /run/result/server-result.json /run/result/events.jsonl' >/dev/null 2>&1 || true
-"${compose[@]}" up -d 2>&1 | tee "$run_dir/compose.log"
+# Fresh containers keep docker logs free of a previous run's stdout.
+"${compose[@]}" up -d --force-recreate 2>&1 | tee "$run_dir/compose.log"
 agent_id="$("${compose[@]}" ps -q -a agent)"
 # Follow only this project's agent: podman's compose logs -f streams every
 # container on the socket, which mixes other models' tokens into this log.
@@ -227,14 +245,44 @@ logs_pid=$!
 status=1
 while :; do
   state="$(docker inspect --format '{{.State.Status}}' "$agent_id" 2>/dev/null || echo gone)"
-  if [ "$state" != "running" ]; then
-    status="$(docker inspect --format '{{.State.ExitCode}}' "$agent_id" 2>/dev/null || echo 1)"
-    break
+  if [ "$state" = "created" ] || [ "$state" = "running" ] || [ "$state" = "restarting" ]; then
+    sleep 5
+    continue
   fi
-  sleep 5
+  status="$(docker inspect --format '{{.State.ExitCode}}' "$agent_id" 2>/dev/null || echo 1)"
+  break
 done
 kill "$logs_pid" 2>/dev/null || true
 wait "$logs_pid" 2>/dev/null || true
+# The follower can be killed before its last lines reach the file. Read the
+# complete log once after exit and classify from that instead.
+docker logs "$agent_id" >"$run_dir/agent.log" 2>&1 || true
+transcript_log="$run_dir/agent.log"
+[ -s "$transcript_log" ] || transcript_log="$run_dir/compose.log"
+
+# pi exits 0 for a provider error, so the container status alone is not enough.
+# Rebuild the transcript first and require a confirmed voluntary stop; only then
+# let the game server write the current state as an agent exit.
+agent_exit_ok=1
+if [ -x .venv/bin/python ] && [ -f "$transcript_log" ]; then
+  if .venv/bin/python -m balatro_bench.agent_transcript \
+      --log "$transcript_log" --out "$run_dir/transcript.json" \
+      --exit-code "$status" --require-agent-exit >/dev/null 2>"$run_dir/agent-exit.err"; then
+    agent_exit_ok=0
+  fi
+else
+  echo "warning: cannot rebuild the transcript or classify the agent exit" >&2
+fi
+
+if [ "$status" -eq 0 ] && [ "$agent_exit_ok" -eq 0 ]; then
+  if "${compose[@]}" exec -T game python -m balatro_bench.agent_exit \
+      >"$run_dir/agent-exit.json" 2>>"$run_dir/agent-exit.err"; then
+    echo "agent exit recorded by the game server"
+  else
+    echo "warning: the game server did not record the agent exit" >&2
+    status=1
+  fi
+fi
 
 # The run only exists in the volumes; copy it out so the host can export it.
 # The agent never mounts the result volume, so this stays off its reach.
@@ -248,18 +296,33 @@ if [ -n "$agent_id" ]; then
   docker cp "$agent_id:/run/agent/." "$run_dir/workspace/" \
     || echo "warning: could not copy the agent workspace" >&2
 fi
-# Agent-side record: a transcript rebuilt from the captured stdout, so a
-# container run exports the same shape as a local one.
-if [ -x .venv/bin/python ] && [ -f "$run_dir/compose.log" ]; then
-  .venv/bin/python -m balatro_bench.agent_transcript \
-    --log "$run_dir/compose.log" --out "$run_dir/transcript.json" \
-    >/dev/null 2>&1 || echo "warning: could not rebuild the transcript" >&2
+
+# A result is only usable when it belongs to this run's event stream and that
+# stream is complete. Stale files, crashes and truncated logs fail here.
+if [ -f "$run_dir/server-result.json" ]; then
+  if [ -x .venv/bin/python ]; then
+    if ! .venv/bin/python -m balatro_bench.agent_exit \
+        --run-dir "$run_dir" --run-token "$run_token"; then
+      echo "warning: the server result is not replay-verified" >&2
+      [ "$status" -eq 0 ] && status=1
+    fi
+  else
+    echo "warning: skipping replay verification; no .venv interpreter" >&2
+    [ "$status" -eq 0 ] && status=1
+  fi
+else
+  [ "$status" -eq 0 ] && status=1
 fi
 # Stop this project's containers but keep its volumes: a series reuses the
 # workspace on purpose.
 "${compose[@]}" down --remove-orphans >/dev/null 2>&1 || true
 
 echo
+if [ -s "$run_dir/agent-exit.err" ]; then
+  echo "agent exit:"
+  sed -n '1,5p' "$run_dir/agent-exit.err"
+  echo
+fi
 echo "result:"
 cat "$run_dir/server-result.json" 2>/dev/null || echo "(the game server wrote no result)"
 echo

@@ -585,6 +585,142 @@ def test_a_stream_without_successful_game_events_is_unverified(tmp_path: Path) -
     assert evaluate_run(run) is None
 
 
+def _zero_move_frames(run: Path) -> tuple[dict, list[dict]]:
+    result = json.loads((run / "server-result.json").read_text(encoding="utf-8"))
+    result.update(
+        ended="agent_exit",
+        phase="blind_select",
+        won=False,
+        max_ante=1,
+        rounds_played=0,
+        hands_played=0,
+        best_hand=0,
+        best_hand_name=None,
+        dollars=4,
+        steps=0,
+        tool_calls=0,
+        invalid_tool_calls=0,
+        state_hash="initial-hash",
+    )
+    (run / "server-result.json").write_text(
+        json.dumps(result, indent=2) + "\n", encoding="utf-8"
+    )
+    events = [
+        {
+            "seq": 1,
+            "kind": "lifecycle",
+            "name": "start",
+            "ok": True,
+            "state": {"ante": 1, "steps": 0, "state_hash": "initial-hash"},
+            "replay": {"ante": 1, "phase": "blind_select"},
+            "run": {"seed": result["seed"], "deck": result["deck"], "stake": result["stake"]},
+        },
+        {
+            "seq": 2,
+            "kind": "lifecycle",
+            "name": "result",
+            "ok": True,
+            "state": {"ante": 1, "steps": 0, "state_hash": "initial-hash"},
+            "replay": {"ante": 1, "phase": "blind_select"},
+            "result": result,
+        },
+    ]
+    return result, events
+
+
+def test_a_zero_move_agent_exit_is_verified_and_scored(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs",
+        "20261210-000094Z-alpha-SEED94",
+        max_ante=1,
+        enriched=False,
+    )
+    _, events = _zero_move_frames(run)
+    _write_jsonl(run / "events.jsonl", events)
+
+    assert verified_events(run) == events
+    evaluated = evaluate_run(run)
+    assert evaluated is not None
+    assert evaluated["depth"] == 1
+    assert evaluated["won"] is False
+    assert 0.0 <= evaluated["axes"]["depth"] <= 1.0
+
+
+def test_a_new_stream_without_its_result_frame_is_unverified(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs",
+        "20261210-000095Z-alpha-SEED95",
+        max_ante=1,
+        enriched=False,
+    )
+    _, events = _zero_move_frames(run)
+    _write_jsonl(run / "events.jsonl", events[:1])
+
+    assert verified_events(run) is None
+
+
+def test_a_truncated_event_file_is_unverified(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs",
+        "20261210-000096Z-alpha-SEED96",
+        max_ante=1,
+        enriched=False,
+    )
+    _, events = _zero_move_frames(run)
+    text = "".join(json.dumps(event) + "\n" for event in events)
+    (run / "events.jsonl").write_text(text[:-1], encoding="utf-8")
+
+    assert verified_events(run) is None
+
+
+def test_the_result_must_keep_the_highest_ante_after_a_rollback(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs",
+        "20261210-000097Z-alpha-SEED97",
+        max_ante=5,
+        enriched=False,
+    )
+    result = json.loads((run / "server-result.json").read_text(encoding="utf-8"))
+    result.update(max_ante=5, steps=3, tool_calls=3, state_hash="h3")
+    start = {
+        "seq": 1,
+        "kind": "lifecycle",
+        "name": "start",
+        "ok": True,
+        "state": {"ante": 1, "steps": 0, "state_hash": "h0"},
+        "replay": {"ante": 1},
+        "run": {"seed": result["seed"], "deck": result["deck"], "stake": result["stake"]},
+    }
+    game_events = [
+        {
+            "seq": index + 2,
+            "kind": "tool",
+            "name": "balatro_select_blind",
+            "ok": True,
+            "state": {"ante": ante, "steps": index + 1, "state_hash": f"h{index + 1}"},
+            "replay": {"ante": ante},
+        }
+        for index, ante in enumerate((3, 5, 4))
+    ]
+    finish = {
+        "seq": 5,
+        "kind": "lifecycle",
+        "name": "result",
+        "ok": True,
+        "state": {"ante": 4, "steps": 3, "state_hash": "h3"},
+        "replay": {"ante": 4},
+        "result": result,
+    }
+    _write_jsonl(run / "events.jsonl", [start, *game_events, finish])
+
+    assert verified_events(run) is not None
+
+    finish["result"] = dict(result, max_ante=4)
+    _write_jsonl(run / "events.jsonl", [start, *game_events, finish])
+
+    assert verified_events(run) is None
+
+
 def test_the_score_cli_discovers_labels_and_writes_its_output(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
     make_run(runs, "20261210-000080Z-alpha-model-AAAAAA", seed="AAAAAA", max_ante=3)

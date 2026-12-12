@@ -10,7 +10,10 @@ from typing import Any
 
 import pytest
 from mcp import Client
+from starlette.testclient import TestClient
 
+from balatro_bench import events as event_stream
+from balatro_bench.agent_exit import verify_run
 from balatro_bench.engine import FORBIDDEN_ENGINE_METHODS, Engine, build_action
 from balatro_bench.server import BenchServer, Config, load_wiki
 
@@ -270,6 +273,13 @@ def test_step_budget_ends_the_run_and_freezes_the_result(tmp_path: Path) -> None
     assert payload["blinds_seen"] == ["bl_small"]
     assert payload["state_hash"] == server.engine.state_hash()
     assert server.final_result == payload
+
+    events = event_stream.read_event_stream(tmp_path / "events.jsonl")
+    assert events is not None
+    assert events[0]["name"] == "start"
+    assert events[-1]["name"] == "result"
+    assert events[-1]["result"] == payload
+    assert event_stream.verified_events(tmp_path) is not None
 
 
 def test_game_over_writes_the_engine_summary(tmp_path: Path) -> None:
@@ -636,9 +646,14 @@ def test_event_log_records_every_call_with_authoritative_state(tmp_path: Path) -
         for line in (tmp_path / "events.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
-    assert events[0]["kind"] == "resource"
-    assert events[0]["name"] == "turn"
-    assert events[0]["ok"] is True
+    assert events[0]["kind"] == "lifecycle"
+    assert events[0]["name"] == "start"
+    assert events[0]["state"]["steps"] == 0
+    assert "replay" in events[0]
+    assert events[1]["kind"] == "resource"
+    assert events[1]["name"] == "turn"
+    assert events[1]["ok"] is True
+    assert "replay" not in events[1]
 
     played = [event for event in events if event["name"] == "balatro_play_hand"]
     assert len(played) == 2
@@ -665,7 +680,7 @@ def test_event_log_records_every_call_with_authoritative_state(tmp_path: Path) -
     }
     assert played[0]["replay"]["blind"]["key"] == "bl_small"
     assert "replay" in next(event for event in events if event["name"] == "balatro_select_blind")
-    assert "replay" not in events[0]
+    assert events[0]["replay"]["phase"] == "blind_select"
     assert played[1]["ok"] is False
     assert "replay" not in played[1]
     assert "999" in played[1]["error"]
@@ -673,6 +688,136 @@ def test_event_log_records_every_call_with_authoritative_state(tmp_path: Path) -
 
     # The log belongs to the house, not to the agent's directory.
     assert not (tmp_path / "run" / "events.jsonl").exists()
+
+
+def test_agent_exit_with_zero_moves_writes_a_verified_initial_state(
+    tmp_path: Path,
+) -> None:
+    server = make_server(tmp_path, run_token="RUNTOKEN")
+
+    result = server.finish_agent_exit()
+
+    assert result["ended"] == "agent_exit"
+    assert result["won"] is False
+    assert result["steps"] == 0
+    assert result["tool_calls"] == 0
+    assert result["max_ante"] == 1
+    payload = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+    assert payload == result
+
+    events = event_stream.read_event_stream(tmp_path / "events.jsonl")
+    assert events is not None
+    assert [event["name"] for event in events] == ["start", "result"]
+    assert events[0]["run"]["token"] == "RUNTOKEN"
+    assert events[0]["state"]["steps"] == 0
+    assert events[0]["state"]["state_hash"] == payload["state_hash"]
+    assert events[-1]["state"]["state_hash"] == payload["state_hash"]
+    assert events[-1]["result"] == payload
+    assert event_stream.verified_events(tmp_path) == events
+    assert verify_run(tmp_path, run_token="RUNTOKEN") == payload
+
+    with pytest.raises(RuntimeError, match="different run"):
+        verify_run(tmp_path, run_token="OTHER")
+
+    tampered = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+    tampered["steps"] = 1
+    (tmp_path / "result.json").write_text(json.dumps(tampered), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="does not match"):
+        verify_run(tmp_path, run_token="RUNTOKEN")
+
+
+def test_startup_clears_stale_results_and_truncates_stale_events(tmp_path: Path) -> None:
+    (tmp_path / "result.json").write_text('{"ended": "won"}\n', encoding="utf-8")
+    (tmp_path / "events.jsonl").write_text(
+        '{"seq": 1, "kind": "tool", "name": "stale"}\n', encoding="utf-8"
+    )
+
+    server = make_server(tmp_path, run_token="FRESH")
+
+    assert not (tmp_path / "result.json").exists()
+    events = event_stream.read_event_stream(tmp_path / "events.jsonl")
+    assert events is not None
+    assert len(events) == 1
+    assert events[0]["name"] == "start"
+    assert events[0]["run"]["token"] == "FRESH"
+    assert server.finish_agent_exit()["ended"] == "agent_exit"
+
+
+def test_finish_refuses_a_truncated_event_log(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+
+    async def scenario() -> None:
+        async with Client(server.mcp) as client:
+            await call(client, "balatro_select_blind")
+
+    asyncio.run(scenario())
+    with (tmp_path / "events.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write('{"seq": ')
+
+    with pytest.raises(RuntimeError, match="incomplete or truncated"):
+        server.finish_agent_exit()
+    assert not (tmp_path / "result.json").exists()
+
+
+def test_finish_keeps_a_terminal_result(tmp_path: Path) -> None:
+    server = make_server(tmp_path, max_steps=1)
+
+    async def scenario() -> None:
+        async with Client(server.mcp) as client:
+            await call(client, "balatro_select_blind")
+
+    asyncio.run(scenario())
+    assert server.ended
+
+    result = server.finish_agent_exit()
+
+    assert result["ended"] == "step_budget"
+    assert json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))["ended"] == "step_budget"
+
+
+def test_highest_ante_survives_a_rollback(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+    server._snapshot({"game": {"ante": 6}, "blind": {}, "run": {}})
+
+    result = server.finish_agent_exit()
+
+    assert result["max_ante"] == 6
+    assert result["state_hash"] == server.engine.state_hash()
+    assert event_stream.verified_events(tmp_path) is not None
+
+
+def test_control_route_requires_the_harness_token(tmp_path: Path) -> None:
+    server = make_server(tmp_path, control_token="secret")
+    app = server.mcp.streamable_http_app()
+
+    with TestClient(app) as client:
+        assert client.post("/control/agent-exit").status_code == 403
+        assert (
+            client.post(
+                "/control/agent-exit", headers={"Authorization": "Bearer wrong"}
+            ).status_code
+            == 403
+        )
+        response = client.post(
+            "/control/agent-exit", headers={"Authorization": "Bearer secret"}
+        )
+
+    assert response.status_code == 200
+    assert response.json()["ended"] == "agent_exit"
+    assert server.ended
+
+
+def test_control_route_is_disabled_without_a_token(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+    app = server.mcp.streamable_http_app()
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/control/agent-exit", headers={"Authorization": "Bearer anything"}
+        )
+
+    assert response.status_code == 404
+    assert not server.ended
 
 
 def test_auto_context_env_switch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

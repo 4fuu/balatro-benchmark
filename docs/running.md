@@ -78,6 +78,62 @@ Without a config directory, pi runs in convenience mode driven by
 `_THINKING`. `run-bench.sh` maps `MODEL`, `BASE_URL`, `API_KEY`, `PROVIDER`,
 `API`, and `THINKING` onto those variables.
 
+#### Unlisted model aliases
+
+A private `models.json` may define any provider and model id, including one that
+is not in the shipped catalog. Set `MODEL` to the catalog entry's exact `id` and
+`PROVIDER` to its provider key; `run-bench.sh` forwards both, plus `THINKING`, to
+pi as `--provider`, `--model`, and `--thinking`. This works with
+`CLIENT_CONFIG` and does not edit the tracked catalog. If `MODEL` is unset,
+the private catalog alone chooses the model as before.
+
+The catalog entry is the only source of model metadata. The harness does not
+infer a template, reasoning flag, or API shape from the alias. Keep the entry's
+`reasoning: true` and its `thinkingLevelMap` so pi still sends the requested
+thinking parameter; without `reasoning: true`, `--thinking` has no effect. Use
+the API shape and endpoint your provider documents.
+
+```bash
+mkdir -p ~/.config/balatro-bench/pi-lab
+cat > ~/.config/balatro-bench/pi-lab/models.json <<'JSON'
+{
+  "providers": {
+    "lab": {
+      "api": "openai-completions",
+      "baseUrl": "https://gateway.example/v1",
+      "apiKey": "$BALATRO_BENCH_PI_API_KEY",
+      "models": [
+        {
+          "id": "temporary-alias-01",
+          "name": "Temporary alias 01",
+          "api": "openai-completions",
+          "reasoning": true,
+          "thinkingLevelMap": {"low": "low", "high": "high", "max": "max"},
+          "input": ["text"],
+          "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        }
+      ]
+    }
+  }
+}
+JSON
+chmod 600 ~/.config/balatro-bench/pi-lab/models.json
+
+# The agent container receives the BALATRO_BENCH_PI_* variables; name the
+# catalog's apiKey variable accordingly and keep the value out of the file.
+export BALATRO_BENCH_PI_API_KEY="$BENCH_API_KEY"
+MODEL=temporary-alias-01 PROVIDER=lab THINKING=high \
+  CLIENT_CONFIG="$HOME/.config/balatro-bench/pi-lab" \
+  ./run-bench.sh --seed ALPHA
+```
+
+The container mounts the config read-only and copies it into pi's private agent
+directory untouched. A local `--local` run inherits the whole host environment,
+so a catalog that names another key variable works there without the export
+above.
+
 ### The table extension
 
 The pi image loads `docker/clients/pi/extension`, which registers one short-named
