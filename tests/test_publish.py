@@ -244,6 +244,69 @@ def test_published_run_records_stay_below_the_size_limit(tmp_path: Path) -> None
     assert len(json.loads(path.read_text(encoding="utf-8"))["timeline"]) < 20000
 
 
+def test_agent_exit_with_zero_moves_publishes_as_a_loss(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    run = make_run(runs, ALPHA_WIN, seed="AAAAAA", max_ante=1, enriched=False)
+    result = json.loads((run / "server-result.json").read_text(encoding="utf-8"))
+    result.update(
+        ended="agent_exit",
+        phase="blind_select",
+        won=False,
+        max_ante=1,
+        rounds_played=0,
+        hands_played=0,
+        best_hand=0,
+        best_hand_name=None,
+        dollars=4,
+        steps=0,
+        tool_calls=0,
+        invalid_tool_calls=0,
+        state_hash="initial-hash",
+    )
+    (run / "server-result.json").write_text(
+        json.dumps(result, indent=2) + "\n", encoding="utf-8"
+    )
+    events = [
+        {
+            "seq": 1,
+            "kind": "lifecycle",
+            "name": "start",
+            "ok": True,
+            "state": {"ante": 1, "steps": 0, "state_hash": "initial-hash"},
+            "replay": {"ante": 1, "phase": "blind_select", "dollars": 4},
+            "run": {"seed": "AAAAAA", "deck": "b_red", "stake": 1},
+        },
+        {
+            "seq": 2,
+            "kind": "lifecycle",
+            "name": "result",
+            "ok": True,
+            "state": {"ante": 1, "steps": 0, "state_hash": "initial-hash"},
+            "replay": {"ante": 1, "phase": "blind_select", "dollars": 4},
+            "result": result,
+        },
+    ]
+    (run / "events.jsonl").write_text(
+        "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+    )
+
+    out = tmp_path / "results" / "v1"
+    publish_results(
+        runs,
+        labels=["alpha-model"],
+        out=out,
+        batch_id="agent-exit",
+        source_commit="deadbeef",
+    )
+
+    record = json.loads((out / "runs" / f"{ALPHA_WIN}.json").read_text(encoding="utf-8"))
+    assert record["scored"] is True
+    assert record["outcome"]["ending"] == "agent_exit"
+    assert record["outcome"]["depth"] == 1
+    assert record["timeline"] == []
+    assert record["final_board"]["dollars"] == 4
+
+
 def test_enriched_timeline_carries_compact_frame_state(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
     run = make_run(runs, ALPHA_WIN, seed="AAAAAA", won=True, max_ante=3)

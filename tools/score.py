@@ -88,43 +88,27 @@ def _wall_time(records: Sequence[Mapping[str, Any]]) -> float:
 
 
 def _run_summaries(
-    scored: Sequence[Mapping[str, Any]],
-    skipped: Sequence[Mapping[str, Any]],
+    records: Sequence[Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
     summaries: list[dict[str, Any]] = []
-    for record in scored:
+    for record in records:
         outcome = record.get("outcome")
         if not isinstance(outcome, Mapping):
             continue
+        scored = _is_scored(record)
         summaries.append(
             {
                 "run_id": str(record.get("run_id") or ""),
                 "seed": str(record.get("seed") or ""),
-                "score": summarize([record])["score"],
+                "score": summarize([record])["score"] if scored else None,
                 "depth": _int(outcome.get("depth")),
                 "max_ante": _int(outcome.get("max_ante")),
                 "won": bool(outcome.get("won")),
-                "scored": True,
-                "replay_verified": True,
+                "scored": scored,
+                "replay_verified": scored,
             }
         )
-    for record in skipped:
-        outcome = record.get("outcome")
-        if not isinstance(outcome, Mapping):
-            continue
-        summaries.append(
-            {
-                "run_id": str(record.get("run_id") or ""),
-                "seed": str(record.get("seed") or ""),
-                "score": None,
-                "depth": _int(outcome.get("depth")),
-                "max_ante": _int(outcome.get("max_ante")),
-                "won": bool(outcome.get("won")),
-                "scored": False,
-                "replay_verified": False,
-            }
-        )
-    return sorted(summaries, key=lambda item: item["run_id"])
+    return summaries
 
 
 def _score_v1(refs: Sequence[Any]) -> dict[str, dict[str, Any]]:
@@ -222,6 +206,44 @@ def _local_groups(refs: Sequence[Any]) -> dict[str, list[dict[str, Any]]]:
     return groups
 
 
+def _v2_manifest_seeds(root: Path) -> list[str] | None:
+    path = root / "manifest.json"
+    if not path.is_file():
+        return None
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise ValueError(f"{path}: manifest must be a JSON object")
+    if str(manifest.get("standard") or "") != STANDARD_V2:
+        return None
+    seeds = manifest.get("seeds")
+    if (
+        not isinstance(seeds, list)
+        or not seeds
+        or not all(isinstance(seed, str) and seed for seed in seeds)
+    ):
+        raise ValueError(f"{path}: standard v2 manifest must list seeds")
+    return seeds
+
+
+def _published_model_meta(root: Path) -> dict[str, dict[str, str]]:
+    models_dir = root / "models"
+    if not models_dir.is_dir():
+        return {}
+    meta: dict[str, dict[str, str]] = {}
+    for path in sorted(models_dir.glob("*.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(record, dict):
+            raise ValueError(f"{path}: model record must be a JSON object")
+        key = str(record.get("key") or path.stem)
+        meta[key] = {
+            field: str(record[field])
+            for field in ("key", "name", "provider", "model_id")
+            if record.get(field)
+        }
+        meta[key]["key"] = key
+    return meta
+
+
 def _read_public_groups(
     results_dir: Path,
     *,
@@ -229,12 +251,14 @@ def _read_public_groups(
     since: str | None = None,
     pattern: str | None = None,
     seeds: Sequence[str] = (),
-) -> dict[str, list[dict[str, Any]]]:
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, str]]]:
     root = Path(results_dir)
     runs_dir = root / "runs" if (root / "runs").is_dir() else root
     if not runs_dir.is_dir():
         raise NotADirectoryError(f"results directory does not exist: {results_dir}")
 
+    seed_order = _v2_manifest_seeds(root)
+    model_meta = _published_model_meta(root) if seed_order is not None else {}
     wanted_labels = {label for label in labels if label}
     wanted_seeds = {seed for seed in seeds if seed}
     groups: dict[str, list[dict[str, Any]]] = {}
@@ -256,9 +280,24 @@ def _read_public_groups(
             continue
         groups.setdefault(label, []).append(record)
 
+    if seed_order is None:
+        for records in groups.values():
+            records.sort(key=lambda record: str(record.get("run_id") or ""))
+        return groups, model_meta
+
+    positions: dict[str, int] = {}
+    for position, seed in enumerate(seed_order):
+        positions.setdefault(seed, position)
     for records in groups.values():
-        records.sort(key=lambda record: str(record.get("run_id") or ""))
-    return groups
+        for record in records:
+            seed = str(record.get("seed") or "")
+            if seed not in positions:
+                run_id = str(record.get("run_id") or "")
+                raise ValueError(
+                    f"{run_id}: seed {seed!r} is not listed in manifest.seeds"
+                )
+        records.sort(key=lambda record: positions[str(record.get("seed") or "")])
+    return groups, model_meta
 
 
 def _common_seed_groups(
@@ -290,13 +329,14 @@ def _common_seed_groups(
 def _score_v2(
     groups: Mapping[str, list[dict[str, Any]]],
     sequence_length: int,
+    model_meta: Mapping[str, Mapping[str, str]] | None = None,
 ) -> dict[str, dict[str, Any]]:
     models: dict[str, dict[str, Any]] = {}
     for label in sorted(groups):
         records = groups[label]
         scored = [record for record in records if _is_scored(record)]
         skipped = [record for record in records if not _is_scored(record)]
-        meta = resolve_model_meta(label)
+        meta = resolve_model_meta(label, model_meta)
         entry: dict[str, Any] = {
             "key": meta["key"],
             "name": meta["name"],
@@ -309,7 +349,7 @@ def _score_v2(
             ),
             "usage": _usage_totals(records),
             "wall_time_seconds": _wall_time(records),
-            "runs": _run_summaries(scored, skipped),
+            "runs": _run_summaries(records),
         }
         if scored:
             summary = summarize(scored, sequence_length=sequence_length)
@@ -324,7 +364,12 @@ def _score_v2(
                     ),
                     "mean_ante": round(
                         sum(
-                            _int((record.get("outcome") or {}).get("max_ante"))
+                            min(
+                                _int(
+                                    (record.get("outcome") or {}).get("max_ante")
+                                ),
+                                8,
+                            )
                             for record in scored
                         )
                         / len(scored),
@@ -414,7 +459,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
         else:
             if args.results_dir is not None:
-                groups = _read_public_groups(
+                groups, model_meta = _read_public_groups(
                     args.results_dir,
                     labels=wanted_labels,
                     since=args.since,
@@ -436,6 +481,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     )
                     return 1
                 groups = _local_groups(refs)
+                model_meta = {}
 
             if not groups:
                 print("score: no run records matched the selection", file=sys.stderr)
@@ -456,7 +502,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     )
                     return 1
 
-            models = _score_v2(groups, args.sequence_length)
+            models = _score_v2(groups, args.sequence_length, model_meta)
             payload = {
                 "standard": STANDARD_V2,
                 "standard_name": STANDARD_NAME_V2,

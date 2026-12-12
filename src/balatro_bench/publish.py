@@ -19,18 +19,29 @@ import sqlite3
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
+from math import fsum
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
-from .events import verified_events
+from .events import read_event_stream, verified_events
+from .metrics import radar_metrics
 from .scoring import (
+    RADAR_KEYS,
     STANDARD,
     STANDARD_NAME,
     axis_definitions,
     evaluate_run,
     group_definitions,
+    radar_scores,
     read_result,
     score_model,
+)
+from .scoring_v2 import (
+    STANDARD as STANDARD_V2,
+    STANDARD_NAME as STANDARD_NAME_V2,
+    run_score as run_score_v2,
+    summarize as summarize_v2,
 )
 
 RESULTS_SCHEMA = "balatro-bench/results/v1"
@@ -39,6 +50,14 @@ MODEL_SCHEMA = "balatro-bench/model/v1"
 RUN_SCHEMA = "balatro-bench/run/v1"
 
 MAX_RUN_BYTES = 512 * 1024
+
+PANEL_SEQUENCES = 5
+PANEL_SEQUENCE_LENGTH = 20
+PANEL_RUNS_PER_MODEL = PANEL_SEQUENCES * PANEL_SEQUENCE_LENGTH
+PANEL_ENDINGS = frozenset({"won", "game_over", "step_budget", "agent_exit"})
+_SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_SEED = re.compile(r"^[A-Z0-9]{6}$")
+_TIMESTAMP = re.compile(r"^\d{8}-\d{6}$")
 
 FORBIDDEN_KEYS = frozenset({"raw_events", "notes", "compose_log"})
 FORBIDDEN_STRINGS = (
@@ -92,6 +111,110 @@ class RunRef:
     run_dir: Path
     label: str
     seed: str
+
+
+@dataclass(frozen=True)
+class Panel:
+    """A validated ``panel.json`` for one complete v2 batch."""
+
+    path: Path
+    batch_id: str
+    sequences: tuple[tuple[str, ...], ...]
+    models: tuple[str, ...]
+    pi_version: str
+    thinking: str
+    max_steps: None
+
+    @property
+    def seeds(self) -> list[str]:
+        return [seed for sequence in self.sequences for seed in sequence]
+
+
+def _panel_error(path: Path, message: str) -> ValueError:
+    return ValueError(f"invalid panel {path}: {message}")
+
+
+def _panel_name(value: Any, what: str, path: Path) -> str:
+    if (
+        not isinstance(value, str)
+        or not _SAFE_NAME.fullmatch(value)
+        or value in (".", "..")
+    ):
+        raise _panel_error(path, f"{what} must be a safe name")
+    return value
+
+
+def load_panel(path: Path) -> Panel:
+    """Read and validate a v2 ``panel.json`` before any run is inspected."""
+    panel_path = Path(path)
+    try:
+        data = json.loads(panel_path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise _panel_error(panel_path, "file does not exist") from exc
+    except (OSError, ValueError) as exc:
+        raise _panel_error(panel_path, f"cannot read JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise _panel_error(panel_path, "top-level value must be an object")
+
+    batch_id = _panel_name(data.get("batch_id"), "batch_id", panel_path)
+
+    sequences_value = data.get("sequences")
+    if (
+        not isinstance(sequences_value, list)
+        or len(sequences_value) != PANEL_SEQUENCES
+    ):
+        raise _panel_error(
+            panel_path, f"sequences must hold {PANEL_SEQUENCES} arrays"
+        )
+    sequences: list[tuple[str, ...]] = []
+    for sequence_index, sequence in enumerate(sequences_value):
+        if (
+            not isinstance(sequence, list)
+            or len(sequence) != PANEL_SEQUENCE_LENGTH
+        ):
+            raise _panel_error(
+                panel_path,
+                f"sequences[{sequence_index}] must hold "
+                f"{PANEL_SEQUENCE_LENGTH} seeds",
+            )
+        seeds: list[str] = []
+        for seed in sequence:
+            if not isinstance(seed, str) or not _SEED.fullmatch(seed):
+                raise _panel_error(
+                    panel_path,
+                    "seeds must be six uppercase letters or digits",
+                )
+            seeds.append(seed)
+        sequences.append(tuple(seeds))
+    flat = [seed for sequence in sequences for seed in sequence]
+    if len(set(flat)) != len(flat):
+        raise _panel_error(panel_path, "seeds must be distinct across the panel")
+
+    models_value = data.get("models")
+    if not isinstance(models_value, list) or not models_value:
+        raise _panel_error(panel_path, "models must be a non-empty array")
+    models: list[str] = []
+    for model in models_value:
+        models.append(_panel_name(model, "model key", panel_path))
+    if len(set(models)) != len(models):
+        raise _panel_error(panel_path, "model keys must be distinct")
+
+    if data.get("pi_version") != "1.10.0":
+        raise _panel_error(panel_path, "pi_version must be '1.10.0'")
+    if data.get("thinking") != "max":
+        raise _panel_error(panel_path, "thinking must be 'max'")
+    if "max_steps" not in data or data.get("max_steps") is not None:
+        raise _panel_error(panel_path, "max_steps must be null")
+
+    return Panel(
+        path=panel_path,
+        batch_id=batch_id,
+        sequences=tuple(sequences),
+        models=tuple(models),
+        pi_version="1.10.0",
+        thinking="max",
+        max_steps=None,
+    )
 
 
 def slug(value: str, limit: int = 60) -> str:
@@ -226,6 +349,42 @@ def resolve_model_meta(
         "name": entry.get("name") or canonical_key,
         "provider": entry.get("provider") or "",
         "model_id": entry.get("model_id") or canonical_key,
+    }
+
+
+def resolve_public_model_meta(
+    key: str, overrides: Mapping[str, Mapping[str, str]] | None = None
+) -> dict[str, str]:
+    """Public model metadata for a v2 panel key.
+
+    The catalog supplies defaults for its own keys. A key outside the catalog
+    must be named explicitly through ``--model-meta``; nothing about the
+    public provider or model id is ever inferred from a run.
+    """
+    catalog = MODEL_CATALOG.get(key) or {}
+    override = overrides.get(key) if overrides else None
+    if override is not None and not isinstance(override, Mapping):
+        raise ValueError(f"model {key!r} metadata must be an object")
+    if override is None and not catalog:
+        raise ValueError(
+            f"model {key!r} has no public metadata; add it to --model-meta "
+            "with name, provider, and model_id"
+        )
+    entry: dict[str, str] = {}
+    for field in ("name", "provider", "model_id"):
+        value = str(override.get(field) or "") if override else ""
+        entry[field] = value or str(catalog.get(field) or "")
+    missing = [field for field in ("name", "provider", "model_id") if not entry[field]]
+    if missing:
+        raise ValueError(
+            f"model {key!r} needs explicit public metadata: missing "
+            f"{', '.join(missing)}"
+        )
+    return {
+        "key": key,
+        "name": entry["name"],
+        "provider": entry["provider"],
+        "model_id": entry["model_id"],
     }
 
 
@@ -492,6 +651,123 @@ def extract_usage(run_dir: Path) -> dict[str, int]:
     usage = _usage_from_transcript(run_dir)
     usage["reasoning"] = reasoning_tokens(run_dir)
     return usage
+
+
+def _panel_run_path(
+    runs_dir: Path, batch_id: str, key: str, seed: str, basename: str
+) -> Path:
+    """The direct runs-dir child with the exact tagged timestamp basename."""
+    suffix = f"Z-{batch_id}-{key}-{seed}"
+    if not basename.endswith(suffix):
+        raise ValueError(f"run basename must end with {suffix!r}")
+    stamp = basename[: -len(suffix)]
+    if not _TIMESTAMP.fullmatch(stamp):
+        raise ValueError("run basename must start with YYYYMMDD-HHMMSS")
+    run_dir = runs_dir / basename
+    if not run_dir.is_dir():
+        raise ValueError(f"run directory does not exist below {runs_dir}: {basename}")
+    return run_dir
+
+
+def _verify_panel_result(run_dir: Path) -> dict[str, Any]:
+    """The lifecycle-verified result for one official v2 run."""
+    from .agent_exit import verify_run
+
+    try:
+        return verify_run(run_dir, require_live=True)
+    except RuntimeError as exc:
+        raise ValueError(f"run {run_dir.name}: {exc}") from exc
+
+
+def _live_events(run_dir: Path) -> list[dict[str, Any]]:
+    """The complete live event stream used for public projections."""
+    events = read_event_stream(run_dir / "events.jsonl")
+    if events is None:
+        raise ValueError(f"run {run_dir.name}: the live event stream is incomplete")
+    return events
+
+
+def _validate_panel_run(
+    panel: Panel,
+    key: str,
+    seed: str,
+    basename: str,
+    runs_dir: Path,
+) -> tuple[RunRef, dict[str, Any]]:
+    """Validate one accepted run before any output is written."""
+    prefix = f"run {basename}"
+    run_dir = _panel_run_path(runs_dir, panel.batch_id, key, seed, basename)
+    if (run_dir / "events.enriched.jsonl").is_file():
+        raise ValueError(f"{prefix}: legacy enriched events are not accepted for v2")
+    result = _verify_panel_result(run_dir)
+
+    if str(result.get("seed") or "") != seed:
+        raise ValueError(f"{prefix}: seed is {result.get('seed')!r}, expected {seed!r}")
+    if str(result.get("deck") or "") != "b_red":
+        raise ValueError(f"{prefix}: deck must be 'b_red'")
+    stake = result.get("stake")
+    if isinstance(stake, bool) or not isinstance(stake, int) or stake != 1:
+        raise ValueError(f"{prefix}: stake must be 1")
+    if result.get("ended") not in PANEL_ENDINGS:
+        raise ValueError(f"{prefix}: unexpected ending {result.get('ended')!r}")
+    transcript = _transcript(run_dir)
+    if transcript.get("client") != "pi":
+        raise ValueError(f"{prefix}: transcript client must be 'pi'")
+    if transcript.get("error"):
+        raise ValueError(f"{prefix}: transcript records an agent error")
+    return (
+        RunRef(
+            run_id=basename,
+            run_dir=run_dir,
+            label=f"{panel.batch_id}-{key}",
+            seed=seed,
+        ),
+        result,
+    )
+
+
+def resolve_panel_runs(
+    panel: Panel, runs_dir: Path
+) -> list[list[tuple[RunRef, dict[str, Any]]]]:
+    """Resolve and validate every sibling ``KEY.json`` in panel order."""
+    runs_dir = Path(runs_dir)
+    if not runs_dir.is_dir():
+        raise NotADirectoryError(f"runs directory does not exist: {runs_dir}")
+    seeds = panel.seeds
+    seen_runs: set[Path] = set()
+    grouped: list[list[tuple[RunRef, dict[str, Any]]]] = []
+
+    for key in panel.models:
+        key_path = panel.path.parent / f"{key}.json"
+        if not key_path.is_file():
+            raise ValueError(f"missing panel run list: {key_path}")
+        try:
+            values = json.loads(key_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"cannot read panel run list {key_path}: {exc}") from exc
+        if not isinstance(values, list) or len(values) != PANEL_RUNS_PER_MODEL:
+            raise ValueError(
+                f"{key_path}: expected {PANEL_RUNS_PER_MODEL} ordered run directories"
+            )
+
+        panel_runs: list[tuple[RunRef, dict[str, Any]]] = []
+        for index, value in enumerate(values):
+            if (
+                not isinstance(value, str)
+                or not _SAFE_NAME.fullmatch(value)
+                or value in (".", "..")
+            ):
+                raise ValueError(f"{key_path}[{index}]: unsafe run directory basename")
+            ref, result = _validate_panel_run(
+                panel, key, seeds[index], value, runs_dir
+            )
+            resolved = ref.run_dir.resolve()
+            if resolved in seen_runs:
+                raise ValueError(f"duplicate run directory in panel: {value}")
+            seen_runs.add(resolved)
+            panel_runs.append((ref, result))
+        grouped.append(panel_runs)
+    return grouped
 
 
 def _wall_time(run_dir: Path, events: Sequence[Mapping[str, Any]]) -> float:
@@ -850,9 +1126,15 @@ def build_run_record(
     key: str,
     evaluated: Mapping[str, Any] | None,
     scored_run: Mapping[str, Any] | None,
+    *,
+    standard: str = STANDARD,
+    result: Mapping[str, Any] | None = None,
+    events: Sequence[Mapping[str, Any]] | None = None,
+    verified: bool | None = None,
 ) -> dict[str, Any]:
-    result = read_result(ref.run_dir)
-    events = _events_for(ref.run_dir)
+    result = dict(result) if result is not None else read_result(ref.run_dir)
+    events = list(events) if events is not None else _events_for(ref.run_dir)
+    scored = evaluated is not None if verified is None else verified
     depth = (
         int(scored_run["depth"])
         if scored_run is not None
@@ -860,12 +1142,12 @@ def build_run_record(
     )
     record = {
         "schema_version": RUN_SCHEMA,
-        "standard": STANDARD,
+        "standard": standard,
         "run_id": ref.run_id,
         "model_key": key,
         "seed": str(result.get("seed") or ref.seed),
-        "scored": evaluated is not None,
-        "replay_verified": evaluated is not None,
+        "scored": scored,
+        "replay_verified": scored,
         "outcome": {
             "won": bool(result.get("won")),
             "ending": result.get("ended") or result.get("phase"),
@@ -910,6 +1192,23 @@ def _drop_timeline_fields(record: dict[str, Any], fields: Sequence[str]) -> bool
     return removed
 
 
+def _is_ante_eight_select(event: Any) -> bool:
+    """True for a select-blind frame scoring needs for final-boss detection."""
+    if not isinstance(event, Mapping) or event.get("name") != "balatro_select_blind":
+        return False
+    try:
+        return int(event.get("ante") or 0) == 8
+    except (TypeError, ValueError):
+        return False
+
+
+def _event_seq(event: Mapping[str, Any]) -> int:
+    try:
+        return int(event.get("seq") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _fit_run_record(record: dict[str, Any]) -> str:
     text = _serialize(record)
     for fields in (("shop",), ("hand",), ("jokers", "consumables")):
@@ -918,14 +1217,31 @@ def _fit_run_record(record: dict[str, Any]) -> str:
         if _drop_timeline_fields(record, fields):
             text = _serialize(record)
     while len(text.encode("utf-8")) > MAX_RUN_BYTES and record["timeline"]:
-        if len(record["timeline"]) <= 50:
-            record["timeline"] = []
+        timeline = record["timeline"]
+        protected = [event for event in timeline if _is_ante_eight_select(event)]
+        others = [event for event in timeline if not _is_ante_eight_select(event)]
+        if len(others) > 50:
+            others = others[-max(50, len(others) // 2):]
         else:
-            keep = max(50, len(record["timeline"]) // 2)
-            record["timeline"] = record["timeline"][-keep:]
+            others = []
+        trimmed = sorted(protected + others, key=_event_seq)
+        if len(trimmed) == len(timeline):
+            # Only protected frames remain. Keep the last final-boss selection
+            # when that is enough to stay under the cap.
+            keep = protected[-1:]
+            if keep and len(keep) < len(timeline):
+                record["timeline"] = keep
+                text = _serialize(record)
+                if len(text.encode("utf-8")) <= MAX_RUN_BYTES:
+                    break
+            record["timeline"] = []
+            text = _serialize(record)
+            break
+        record["timeline"] = trimmed
         text = _serialize(record)
     while len(text.encode("utf-8")) > MAX_RUN_BYTES and record["build_changes"]:
-        record["build_changes"] = record["build_changes"][len(record["build_changes"]) // 2:]
+        changes = record["build_changes"]
+        record["build_changes"] = changes[len(changes) // 2:] if len(changes) > 1 else []
         text = _serialize(record)
     if len(text.encode("utf-8")) > MAX_RUN_BYTES:
         raise ValueError(f"run record for {record['run_id']} exceeds {MAX_RUN_BYTES} bytes")
@@ -1002,6 +1318,58 @@ def learning_diagnostic(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
                 "won": bool(run.get("won")),
             }
             for run in scored
+        ],
+    }
+
+
+def _half_up(value: float, places: int = 1) -> float:
+    quantum = Decimal(1).scaleb(-places)
+    return float(Decimal(str(value)).quantize(quantum, rounding=ROUND_HALF_UP))
+
+
+def _v2_learning_diagnostic(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Panel-order learning signal from unrounded v2 run scores.
+
+    ``run_scores`` keep the published one-decimal scores. The half means and
+    their delta come from the unrounded ``run_score`` values so a one-decimal
+    display never shifts the learning signal.
+    """
+    scored = [record for record in records if record.get("score") is not None]
+    if not scored:
+        return {
+            "scored_count": 0,
+            "early_mean": 0.0,
+            "late_mean": 0.0,
+            "delta": 0.0,
+            "run_scores": [],
+        }
+    unrounded = [
+        run_score_v2(int(record["outcome"]["max_ante"]), bool(record["outcome"]["won"]))
+        for record in scored
+    ]
+    mid = len(unrounded) // 2
+    if mid == 0:
+        early_raw = late_raw = unrounded[0]
+    else:
+        early_raw = fsum(unrounded[:mid]) / mid
+        late_raw = fsum(unrounded[mid:]) / (len(unrounded) - mid)
+    delta = _half_up(late_raw - early_raw, 1)
+    if delta == 0:
+        delta = 0.0
+    return {
+        "scored_count": len(scored),
+        "early_mean": _half_up(early_raw, 1),
+        "late_mean": _half_up(late_raw, 1),
+        "delta": delta,
+        "run_scores": [
+            {
+                "run_id": str(record["run_id"]),
+                "seed": str(record.get("seed") or ""),
+                "score": _half_up(float(record["score"]), 1),
+                "max_ante": int(record["outcome"]["max_ante"]),
+                "won": bool(record["outcome"]["won"]),
+            }
+            for record in scored
         ],
     }
 
@@ -1125,7 +1493,261 @@ def _build_model(
     return model, run_records
 
 
-def _leaderboard_entry(model: Mapping[str, Any]) -> dict[str, Any]:
+def _build_v2_model(
+    key: str,
+    meta: Mapping[str, str],
+    batch_id: str,
+    items: Sequence[tuple[RunRef, Mapping[str, float], dict[str, Any]]],
+) -> dict[str, Any]:
+    """One v2 model record from panel-ordered, already-fitted run records."""
+    records = [record for _, _, record in items]
+    summary = summarize_v2(records, sequence_length=PANEL_SEQUENCE_LENGTH)
+    usage = {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cache_read": 0,
+        "cache_write": 0,
+        "total": 0,
+    }
+    wall_time = 0.0
+    for _, _, record in items:
+        for name, value in record["usage"].items():
+            usage[name] = usage.get(name, 0) + int(value)
+        wall_time += float(record["outcome"]["wall_time_seconds"])
+
+    runs: list[dict[str, Any]] = []
+    for ref, _, record in items:
+        outcome = record["outcome"]
+        runs.append(
+            {
+                "run_id": ref.run_id,
+                "seed": record["seed"],
+                "score": record["score"],
+                "depth": outcome["depth"],
+                "won": outcome["won"],
+                "scored": True,
+                "replay_verified": True,
+            }
+        )
+
+    wins = sum(1 for record in records if record["outcome"]["won"])
+    ante_values = [
+        8
+        if record["outcome"]["won"]
+        else min(8, int(record["outcome"]["max_ante"]))
+        for record in records
+    ]
+    tool_calls = sum(int(record["outcome"]["tool_calls"]) for _, _, record in items)
+    invalid_calls = sum(
+        int(record["outcome"]["invalid_tool_calls"]) for _, _, record in items
+    )
+    best_run = max(
+        (record for _, _, record in items),
+        key=lambda record: int(record["outcome"]["best_hand"]),
+    )
+    radar = {
+        name: round(
+            sum(float(values.get(name, 0.0)) for _, values, _ in items)
+            / len(items),
+            4,
+        )
+        for name in RADAR_KEYS
+    }
+    return {
+        "schema_version": MODEL_SCHEMA,
+        "standard": STANDARD_V2,
+        "key": key,
+        "name": meta["name"],
+        "provider": meta["provider"],
+        "model_id": meta["model_id"],
+        "score": summary["score"],
+        "diagnostics": summary["diagnostics"],
+        "group_scores": {},
+        "axes_mean": {},
+        "radar": radar,
+        "runs_total": len(items),
+        "runs_scored": len(items),
+        "wins": wins,
+        "win_rate": round(wins / len(items), 4),
+        "mean_ante": round(sum(ante_values) / len(ante_values), 3),
+        "max_ante": max(int(record["outcome"]["max_ante"]) for record in records),
+        "worst_depth": min(int(record["outcome"]["depth"]) for record in records),
+        "best_hand": int(best_run["outcome"]["best_hand"]),
+        "best_hand_type": best_run["outcome"]["best_hand_type"],
+        "invalid_rate": (
+            round(invalid_calls / tool_calls, 4) if tool_calls else 0.0
+        ),
+        "usage": usage,
+        "wall_time_seconds": round(wall_time, 3),
+        "skipped": [],
+        "runs": runs,
+        "learning": _v2_learning_diagnostic(records),
+        "batch_ids": [batch_id],
+    }
+
+
+def _check_v2_output(out: Path, batch_id: str) -> None:
+    """A v2 bundle may only start empty at results/v1/batches/<batch_id>."""
+    out = Path(out)
+    if out.parts[-4:] != ("results", "v1", "batches", batch_id):
+        raise ValueError(
+            f"v2 output must be results/v1/batches/{batch_id}, got {out}"
+        )
+    if out.exists():
+        if not out.is_dir():
+            raise ValueError(f"v2 output is not a directory: {out}")
+        if any(out.iterdir()):
+            raise ValueError(f"v2 output directory must be empty: {out}")
+
+
+def publish_v2_panel(
+    panel_path: Path,
+    *,
+    runs_dir: Path = Path("runs"),
+    out: Path | None = None,
+    source_commit: str | None = None,
+    model_meta: Mapping[str, Mapping[str, str]] | None = None,
+    generated_at: datetime | None = None,
+) -> dict[str, Any]:
+    """Publish one complete v2 panel as an independent, immutable bundle."""
+    panel = load_panel(Path(panel_path))
+    if not isinstance(source_commit, str) or not source_commit.strip():
+        raise ValueError("a v2 panel needs an explicit tested --source-commit")
+    commit = source_commit.strip()
+    destination = (
+        Path(out)
+        if out is not None
+        else Path("results/v1/batches") / panel.batch_id
+    )
+    _check_v2_output(destination, panel.batch_id)
+    metas = {
+        key: resolve_public_model_meta(key, model_meta) for key in panel.models
+    }
+    grouped = resolve_panel_runs(panel, Path(runs_dir))
+
+    now = generated_at or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    stamp = now.astimezone(timezone.utc).isoformat(timespec="seconds").replace(
+        "+00:00", "Z"
+    )
+
+    prepared: dict[str, list[tuple[RunRef, Mapping[str, float], dict[str, Any]]]] = {}
+    texts: dict[str, str] = {}
+    for key, panel_runs in zip(panel.models, grouped):
+        items: list[tuple[RunRef, Mapping[str, float], dict[str, Any]]] = []
+        for ref, verified_result in panel_runs:
+            events = _live_events(ref.run_dir)
+            record = build_run_record(
+                ref,
+                key,
+                None,
+                None,
+                standard=STANDARD_V2,
+                result=verified_result,
+                events=events,
+                verified=True,
+            )
+            if int(record["usage"].get("total") or 0) <= 0:
+                raise ValueError(f"run {ref.run_id}: token usage must be positive")
+            won = bool(verified_result["won"])
+            record["score"] = _half_up(
+                run_score_v2(int(verified_result["max_ante"]), won), 1
+            )
+            text = _fit_run_record(record)
+            assert_public(record, f"run {ref.run_id}")
+            if ref.run_id in texts:
+                raise ValueError(f"duplicate run id across models: {ref.run_id}")
+            texts[ref.run_id] = text
+            items.append(
+                (ref, radar_scores(radar_metrics(events, verified_result)), record)
+            )
+        prepared[key] = items
+
+    models: dict[str, dict[str, Any]] = {}
+    for key in panel.models:
+        models[key] = _build_v2_model(
+            key, metas[key], panel.batch_id, prepared[key]
+        )
+
+    batch_runs = [
+        ref.run_id for key in panel.models for ref, _, _ in prepared[key]
+    ]
+    ordered_models = sorted(
+        models.values(), key=lambda item: (-float(item["score"]), str(item["key"]))
+    )
+    leaderboard = {
+        "schema_version": LEADERBOARD_SCHEMA,
+        "standard": STANDARD_V2,
+        "generated_at": stamp,
+        "models": [
+            _leaderboard_entry(model, diagnostics=True) for model in ordered_models
+        ],
+    }
+    batch = {
+        "id": panel.batch_id,
+        "generated_at": stamp,
+        "source_commit": commit,
+        "models": list(panel.models),
+        "runs": batch_runs,
+        "runs_total": len(batch_runs),
+        "runs_scored": len(batch_runs),
+    }
+    manifest = {
+        "schema_version": RESULTS_SCHEMA,
+        "standard": STANDARD_V2,
+        "standard_name": STANDARD_NAME_V2,
+        "generated_at": stamp,
+        "source_commit": commit,
+        "seeds": panel.seeds,
+        "deck": "b_red",
+        "stake": 1,
+        "client": "pi",
+        "clients": ["pi"],
+        "groups": {},
+        "axes": {},
+        "sequences": [list(sequence) for sequence in panel.sequences],
+        "pi_version": panel.pi_version,
+        "thinking": panel.thinking,
+        "max_steps": panel.max_steps,
+        "history": True,
+        "batches": [batch],
+    }
+
+    for key, model in models.items():
+        assert_public(model, f"model {key}")
+    assert_public(leaderboard, "leaderboard")
+    assert_public(manifest, "manifest")
+    _check_v2_output(destination, panel.batch_id)
+    destination.mkdir(parents=True, exist_ok=True)
+    runs_out = destination / "runs"
+    models_out = destination / "models"
+    runs_out.mkdir(parents=True, exist_ok=True)
+    models_out.mkdir(parents=True, exist_ok=True)
+    for run_id in batch_runs:
+        (runs_out / f"{run_id}.json").write_text(texts[run_id], encoding="utf-8")
+    for key in panel.models:
+        _write_json(models_out / f"{key}.json", models[key], f"model {key}")
+    _write_json(destination / "leaderboard.json", leaderboard, "leaderboard")
+    _write_json(destination / "manifest.json", manifest, "manifest")
+
+    return {
+        "out": str(destination),
+        "batch_id": panel.batch_id,
+        "models": list(panel.models),
+        "published_models": list(panel.models),
+        "runs_total": len(batch_runs),
+        "runs_scored": len(batch_runs),
+        "skipped": [],
+        "merged": False,
+        "generated_at": stamp,
+    }
+
+
+def _leaderboard_entry(
+    model: Mapping[str, Any], *, diagnostics: bool = False
+) -> dict[str, Any]:
     fields = (
         "key",
         "name",
@@ -1146,7 +1768,10 @@ def _leaderboard_entry(model: Mapping[str, Any]) -> dict[str, Any]:
         "usage",
         "wall_time_seconds",
     )
-    return {field: model[field] for field in fields}
+    entry = {field: model[field] for field in fields}
+    if diagnostics:
+        entry["diagnostics"] = model["diagnostics"]
+    return entry
 
 
 def _load_bundle(out_dir: Path) -> tuple[dict[str, Any] | None, dict[str, dict[str, Any]], list[dict[str, Any]]]:
@@ -1204,11 +1829,12 @@ def publish_results(
     seeds: Iterable[str] | str | None = None,
     model_meta: Mapping[str, Mapping[str, str]] | None = None,
     batch_id: str | None = None,
-    out: Path = Path("results/v1"),
+    out: Path | None = None,
     merge: bool = False,
     source_commit: str | None = None,
     client: str | None = None,
     generated_at: datetime | None = None,
+    panel: Path | None = None,
 ) -> dict[str, Any]:
     """Write a public results/v1 bundle from the selected local runs.
 
@@ -1216,9 +1842,29 @@ def publish_results(
     selection includes them. A selected model is rebuilt from the runs chosen
     for this batch; that is how a later batch updates one model without
     rewriting the rest of the leaderboard.
+
+    With ``panel``, publish one complete v2 batch from a ``panel.json`` and its
+    sibling ``KEY.json`` run lists. The default output is
+    ``results/v1/batches/<batch_id>``; legacy selection and merge options are
+    rejected.
     """
+    if panel is not None:
+        if labels or since or pattern or seeds or batch_id or merge or client:
+            raise ValueError(
+                "a v2 panel cannot be combined with legacy selection, merge, "
+                "batch-id, or client options"
+            )
+        return publish_v2_panel(
+            Path(panel),
+            runs_dir=Path(runs_dir),
+            out=out,
+            source_commit=source_commit,
+            model_meta=model_meta,
+            generated_at=generated_at,
+        )
+
     runs_dir = Path(runs_dir)
-    out = Path(out)
+    out = Path(out) if out is not None else Path("results/v1")
     refs = discover_runs(
         runs_dir, labels=labels, since=since, pattern=pattern, seeds=seeds
     )
