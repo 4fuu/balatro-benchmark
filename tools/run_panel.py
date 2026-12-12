@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from balatro_bench.capture import GAME_TOOLS_SKIP  # noqa: E402
 from balatro_bench.events import verified_events  # noqa: E402
+from balatro_bench.pi_client import is_verified_wrap_up  # noqa: E402
 from balatro_bench.publish import extract_usage  # noqa: E402
 from balatro_bench.runner import ResultError, validate_server_result  # noqa: E402
 
@@ -639,7 +640,8 @@ def _verify_run(
     if client != "pi":
         raise PanelError("transcript is not from pi")
     if transcript.get("error"):
-        raise PanelError("transcript reports an error; inspect the raw archive")
+        if not is_verified_wrap_up(transcript, result, events):
+            raise PanelError("transcript reports an error; inspect the raw archive")
     usage = extract_usage(directory)
     if int(usage.get("total") or 0) <= 0:
         raise PanelError("transcript.json reports zero token usage")

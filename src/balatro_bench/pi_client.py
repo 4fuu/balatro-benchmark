@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -153,6 +154,243 @@ def classify_exit(
             break
 
     return PiExit(AGENT_EXIT, "the agent stopped on its own after a complete response")
+
+
+#: Terminal outcomes that can keep a result after a post-terminal wrap-up error.
+_WRAP_UP_ENDINGS = frozenset({"won", "game_over"})
+#: Phases the server can report once it stops accepting moves. A win may still
+#: be in ``round_eval``; Jackdaw 1.3.0 can also report ``game_over`` while an
+#: older premature win flag is being resolved.
+_WRAP_UP_PHASES = frozenset({"game_over", "round_eval", "won"})
+_LEGAL_NONE = "- none (the run is over)"
+_PHASE_LINE = re.compile(r"^Phase:\s*(\S+)\s*$")
+
+
+def _content_blocks(message: Mapping[str, Any], kind: str) -> list[Mapping[str, Any]]:
+    content = message.get("content")
+    if not isinstance(content, list):
+        return []
+    return [
+        block
+        for block in content
+        if isinstance(block, Mapping) and block.get("type") == kind
+    ]
+
+
+def _text_content(message: Mapping[str, Any]) -> str:
+    return "\n".join(
+        block["text"]
+        for block in _content_blocks(message, "text")
+        if isinstance(block.get("text"), str)
+    )
+
+
+def _terminal_view(text: str, *, phase: str, ended: str, won: bool) -> bool:
+    """True when a rendered move result proves the run is over.
+
+    ``move()`` prefixes the server's outcome line to both extension renderings.
+    The full view then has ``## Legal actions`` and ``## Run over``; the compact
+    view carries the no-actions marker as ``Legal: - none (the run is over)``.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    phases = [
+        match.group(1)
+        for line in lines
+        if (match := _PHASE_LINE.match(line)) is not None
+    ]
+    if phases != [phase]:
+        return False
+    if "# Turn" in lines:
+        try:
+            legal = lines.index("## Legal actions")
+            over = lines.index("## Run over")
+        except ValueError:
+            return False
+        if lines[legal + 1 : legal + 2] != [_LEGAL_NONE]:
+            return False
+        if legal + 2 >= len(lines) or not lines[legal + 2].startswith("## "):
+            return False
+        expected = f"Ended: {ended} · won: {'yes' if won else 'no'}"
+        return lines[over + 1 :] == [expected]
+    return (
+        f"Legal: {_LEGAL_NONE}" in lines
+        and any(line.startswith("## Hand (") for line in lines)
+        and not any(line.startswith("## Legal actions") for line in lines)
+    )
+
+
+def is_verified_wrap_up(
+    transcript: Mapping[str, Any],
+    result: Mapping[str, Any],
+    events: Sequence[Mapping[str, Any]],
+) -> bool:
+    """Whether a provider error is only a post-terminal wrap-up request.
+
+    Only the final outer table call needs a complete success chain. Earlier
+    rejected moves are allowed; the server already counts them as invalid tool
+    calls. Evidence is read in event order, never from timestamps.
+    """
+    if not isinstance(transcript, Mapping) or transcript.get("client") != "pi":
+        return False
+    error = transcript.get("error")
+    raw = transcript.get("raw_events")
+    if not isinstance(error, str) or not error or not isinstance(raw, list) or not raw:
+        return False
+    if not all(isinstance(event, Mapping) for event in raw):
+        return False
+    if not isinstance(result, Mapping):
+        return False
+    ended = result.get("ended")
+    won = result.get("won")
+    phase = result.get("phase")
+    if ended not in _WRAP_UP_ENDINGS or not isinstance(won, bool):
+        return False
+    if won is not (ended == "won") or phase not in _WRAP_UP_PHASES:
+        return False
+    if ended == "game_over" and phase != "game_over":
+        return False
+    if not isinstance(events, Sequence) or isinstance(events, (str, bytes)):
+        return False
+    if len(events) < 3 or not all(isinstance(event, Mapping) for event in events):
+        return False
+
+    ending = classify_exit(raw)
+    if ending.status != PROVIDER_ERROR or ending.reason != error:
+        return False
+    types = [str(event.get("type") or "") for event in raw]
+    if any("retry" in kind.lower() for kind in types):
+        return False
+    if types.count("agent_end") != 1:
+        return False
+    if types.count("turn_start") != types.count("turn_end"):
+        return False
+
+    messages = [
+        (index, event["message"])
+        for index, event in enumerate(raw)
+        if event.get("type") == "message_end"
+        and isinstance(event.get("message"), Mapping)
+    ]
+    assistant = [
+        (index, message)
+        for index, message in messages
+        if message.get("role") == "assistant"
+    ]
+    if not assistant:
+        return False
+    failure_index, failure = assistant[-1]
+    if failure.get("stopReason") != "error":
+        return False
+    if any(message.get("stopReason") != "toolUse" for _, message in assistant[:-1]):
+        return False
+    if failure_index + 4 != len(raw):
+        return False
+    turn_end, agent_end, settled = raw[failure_index + 1 :]
+    if turn_end.get("type") != "turn_end":
+        return False
+    turn_message = turn_end.get("message")
+    if (
+        not isinstance(turn_message, Mapping)
+        or turn_message.get("role") != "assistant"
+        or turn_message.get("stopReason") != "error"
+    ):
+        return False
+    if agent_end.get("type") != "agent_end" or agent_end.get("willRetry") is not False:
+        return False
+    if settled.get("type") != "agent_settled" or settled.get("aborted") is not False:
+        return False
+    if any(
+        block.get("name") in TABLE_TOOLS or block.get("name") in TABLE_READ_TOOLS
+        for block in _content_blocks(failure, "toolCall")
+    ):
+        return False
+
+    action = events[-2]
+    if action.get("kind") != "tool" or action.get("ok") is not True:
+        return False
+    action_name = action.get("name")
+    if not isinstance(action_name, str) or not action_name.startswith("balatro_"):
+        return False
+    tool_name = action_name[len("balatro_") :]
+    if tool_name not in TABLE_TOOLS:
+        return False
+    action_arguments = action.get("arguments")
+    action_state = action.get("state")
+    action_replay = action.get("replay")
+    if not isinstance(action_arguments, Mapping):
+        return False
+    if not isinstance(action_state, Mapping) or action_state.get("phase") != phase:
+        return False
+    if not isinstance(action_replay, Mapping) or action_replay.get("phase") != phase:
+        return False
+
+    calls = [
+        (index, block)
+        for index, message in assistant[:-1]
+        for block in _content_blocks(message, "toolCall")
+    ]
+    table_calls = [
+        (index, block)
+        for index, block in calls
+        if block.get("name") in TABLE_TOOLS or block.get("name") in TABLE_READ_TOOLS
+    ]
+    if not table_calls:
+        return False
+    if len({block.get("id") for _, block in table_calls}) != len(table_calls):
+        return False
+    call_index, call = table_calls[-1]
+    call_id = call.get("id")
+    if not isinstance(call_id, str) or not call_id:
+        return False
+    if call.get("name") != tool_name or call.get("arguments") != action_arguments:
+        return False
+
+    executions = [
+        (index, event)
+        for index, event in enumerate(raw)
+        if event.get("type") in {"tool_execution_start", "tool_execution_end"}
+    ]
+    starts = [
+        (index, event)
+        for index, event in executions
+        if event.get("type") == "tool_execution_start"
+        and event.get("toolCallId") == call_id
+        and event.get("toolName") == tool_name
+    ]
+    ends = [
+        (index, event)
+        for index, event in executions
+        if event.get("type") == "tool_execution_end"
+        and event.get("toolCallId") == call_id
+        and event.get("toolName") == tool_name
+    ]
+    results = [
+        (index, message)
+        for index, message in messages
+        if message.get("role") == "toolResult"
+        and message.get("toolCallId") == call_id
+        and message.get("toolName") == tool_name
+    ]
+    if len(starts) != 1 or len(ends) != 1 or len(results) != 1:
+        return False
+    start_index, _ = starts[0]
+    end_index, end = ends[0]
+    result_index, result_message = results[0]
+    if not (call_index < start_index < end_index < result_index < failure_index):
+        return False
+    if end.get("isError") is not False or result_message.get("isError") is not False:
+        return False
+    payload = end.get("result")
+    details = payload.get("details") if isinstance(payload, Mapping) else None
+    if not isinstance(details, Mapping):
+        return False
+    if details.get("ok") is not True or details.get("action") != tool_name:
+        return False
+    if any(index > result_index for index, _ in executions):
+        return False
+    return _terminal_view(
+        _text_content(result_message), phase=phase, ended=ended, won=won
+    )
 
 
 class PiConfigError(RuntimeError):

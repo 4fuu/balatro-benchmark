@@ -26,6 +26,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from .events import read_event_stream, verified_events
 from .metrics import radar_metrics
+from .pi_client import is_verified_wrap_up
 from .scoring import (
     RADAR_KEYS,
     STANDARD,
@@ -737,7 +738,8 @@ def _validate_panel_run(
     if transcript.get("client") != "pi":
         raise ValueError(f"{prefix}: transcript client must be 'pi'")
     if transcript.get("error"):
-        raise ValueError(f"{prefix}: transcript records an agent error")
+        if not is_verified_wrap_up(transcript, result, _live_events(run_dir)):
+            raise ValueError(f"{prefix}: transcript records an agent error")
     return (
         RunRef(
             run_id=basename,

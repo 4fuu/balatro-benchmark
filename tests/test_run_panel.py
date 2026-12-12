@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.wrap_up_fixtures import terminal_events, wrap_up_transcript
+
 ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location(
     "run_panel_tool", ROOT / "tools" / "run_panel.py"
@@ -587,6 +589,175 @@ def test_verify_does_not_print_transcript_error(tmp_path: Path) -> None:
             run_dir, slot, label="batch-1-deepseek-flash", runs_root=runs_root
         )
     assert sentinel not in str(info.value)
+
+
+def wrap_up_run(
+    factory: RunFactory,
+    slot: run_panel.Slot,
+    *,
+    rendering: str = "full",
+    **overrides: object,
+) -> Path:
+    payload = result(slot.seed, **overrides)
+    return factory.make(
+        slot.seed,
+        result_overrides=overrides,
+        events=[terminal_events(payload)[1]],
+        transcript_data=wrap_up_transcript(payload, rendering=rendering),
+    )
+
+
+@pytest.mark.parametrize("rendering", ["full", "compact"])
+def test_adopt_and_resume_keep_a_verified_wrap_up(
+    tmp_path: Path, rendering: str
+) -> None:
+    path = make_panel(tmp_path)
+    panel = run_panel.load_panel(path)
+    runs_root = path.parent.parent
+    first = FakeLauncher(runs_root, panel, "deepseek-flash")
+    assert run_panel.run_panel(path, "deepseek-flash", limit=1, launcher=first) == 0
+
+    slot = panel.slots[1]
+    orphan = wrap_up_run(
+        RunFactory(runs_root, panel, "deepseek-flash"),
+        slot,
+        rendering=rendering,
+        ended="game_over",
+        won=False,
+        phase="game_over",
+        max_ante=8,
+    )
+
+    facts = run_panel._verify_run(
+        orphan, slot, label="batch-1-deepseek-flash", runs_root=runs_root
+    )
+    assert facts["ended"] == "game_over"
+    assert facts["max_ante"] == 8
+    assert facts["tokens"] > 0
+
+    assert (
+        run_panel.run_panel(
+            path,
+            "deepseek-flash",
+            adopt_orphan=orphan.name,
+            launcher=no_launch,
+        )
+        == 0
+    )
+    state = json.loads(
+        (path.parent / "deepseek-flash.json").read_text(encoding="utf-8")
+    )
+    assert state == [first.calls[0].run_dir.name, orphan.name]
+
+    resume = FakeLauncher(runs_root, panel, "deepseek-flash")
+    assert run_panel.run_panel(path, "deepseek-flash", limit=1, launcher=resume) == 0
+    assert resume.calls[0].slot.position == 2
+
+
+def test_adoption_rejects_an_unverified_wrap_up(tmp_path: Path) -> None:
+    path = make_panel(tmp_path)
+    panel = run_panel.load_panel(path)
+    runs_root = path.parent.parent
+    first = FakeLauncher(runs_root, panel, "deepseek-flash")
+    assert run_panel.run_panel(path, "deepseek-flash", limit=1, launcher=first) == 0
+
+    slot = panel.slots[1]
+    payload = result(
+        slot.seed, ended="game_over", won=False, phase="game_over", max_ante=8
+    )
+    orphan = RunFactory(runs_root, panel, "deepseek-flash").make(
+        slot.seed,
+        result_overrides={
+            "ended": "game_over",
+            "won": False,
+            "phase": "game_over",
+            "max_ante": 8,
+        },
+        events=[terminal_events(payload)[1]],
+        transcript_data=wrap_up_transcript(
+            payload, legal=["balatro_play_hand(card_ids)"]
+        ),
+    )
+
+    with pytest.raises(run_panel.PanelError, match="transcript reports an error"):
+        run_panel.run_panel(
+            path,
+            "deepseek-flash",
+            adopt_orphan=orphan.name,
+            launcher=no_launch,
+        )
+    state = json.loads(
+        (path.parent / "deepseek-flash.json").read_text(encoding="utf-8")
+    )
+    assert state == [first.calls[0].run_dir.name]
+
+
+def test_resume_rejects_a_tampered_wrap_up(tmp_path: Path) -> None:
+    path = make_panel(tmp_path)
+    panel = run_panel.load_panel(path)
+    runs_root = path.parent.parent
+    first = FakeLauncher(runs_root, panel, "deepseek-flash")
+    assert run_panel.run_panel(path, "deepseek-flash", limit=1, launcher=first) == 0
+
+    slot = panel.slots[1]
+    orphan = wrap_up_run(
+        RunFactory(runs_root, panel, "deepseek-flash"),
+        slot,
+        ended="game_over",
+        won=False,
+        phase="game_over",
+        max_ante=8,
+    )
+    assert (
+        run_panel.run_panel(
+            path,
+            "deepseek-flash",
+            adopt_orphan=orphan.name,
+            launcher=no_launch,
+        )
+        == 0
+    )
+
+    transcript_path = orphan / "transcript.json"
+    transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
+    transcript["error"] = "a different provider failure"
+    transcript_path.write_text(json.dumps(transcript), encoding="utf-8")
+
+    with pytest.raises(run_panel.PanelError, match="transcript reports an error"):
+        run_panel.run_panel(path, "deepseek-flash", launcher=no_launch)
+
+
+def test_live_run_with_an_unverified_wrap_up_halts(tmp_path: Path) -> None:
+    path = make_panel(tmp_path)
+    panel = run_panel.load_panel(path)
+    runs_root = path.parent.parent
+    slot = panel.slots[0]
+    payload = result(
+        slot.seed, ended="game_over", won=False, phase="game_over", max_ante=8
+    )
+    launcher = FakeLauncher(
+        runs_root,
+        panel,
+        "deepseek-flash",
+        failures={
+            1: {
+                "result_overrides": {
+                    "ended": "game_over",
+                    "won": False,
+                    "phase": "game_over",
+                    "max_ante": 8,
+                },
+                "events": [terminal_events(payload)[1]],
+                "transcript_data": wrap_up_transcript(
+                    payload, legal=["balatro_play_hand(card_ids)"]
+                ),
+            }
+        },
+    )
+
+    with pytest.raises(run_panel.PanelError, match="transcript reports an error"):
+        run_panel.run_panel(path, "deepseek-flash", launcher=launcher)
+    assert not (path.parent / "deepseek-flash.json").exists()
 
 
 def test_agent_exit_verifier_failure_is_generic(

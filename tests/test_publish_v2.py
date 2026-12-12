@@ -20,6 +20,7 @@ from balatro_bench.publish import (
     resolve_public_model_meta,
 )
 from balatro_bench.scoring_v2 import run_score, summarize
+from tests.wrap_up_fixtures import install_run, wrap_up_case
 
 ROOT = Path(__file__).resolve().parents[1]
 BATCH_ID = "v2-2026-12-12"
@@ -425,6 +426,82 @@ def test_publish_v2_panel_roundtrips_live_lifecycle_runs(
     with pytest.raises(ValueError, match="must be empty"):
         _publish(batch, out)
     assert (out / "manifest.json").read_text(encoding="utf-8") == before
+
+
+def test_publish_v2_keeps_verified_wrap_up_win_and_loss(
+    batch: SimpleNamespace, tmp_path: Path
+) -> None:
+    cloned = _clone_batch(batch, tmp_path)
+    cases = (
+        (1, "won", True, 9, 100.0),
+        (2, "game_over", False, 8, 83.7),
+    )
+    for index, ended, won, max_ante, _ in cases:
+        result, transcript, events = wrap_up_case(
+            seed=SEEDS[index],
+            ended=ended,
+            won=won,
+            max_ante=max_ante,
+            state_hash=f"wrap-up-{index}",
+        )
+        install_run(cloned.runs / cloned.run_ids[index], result, transcript, events)
+
+    out = _out(tmp_path)
+    summary = _publish(cloned, out)
+    assert summary["runs_total"] == 100
+    records = {
+        run_id: _read_json(out / "runs" / f"{run_id}.json")
+        for run_id in cloned.run_ids
+    }
+    for index, ended, won, max_ante, score in cases:
+        record = records[cloned.run_ids[index]]
+        assert record["outcome"]["ending"] == ended
+        assert record["outcome"]["won"] is won
+        assert record["outcome"]["max_ante"] == max_ante
+        assert record["score"] == score
+
+
+@pytest.mark.parametrize("rendering", ["full", "compact"])
+def test_publish_v2_rejects_an_unverified_wrap_up(
+    batch: SimpleNamespace, tmp_path: Path, rendering: str
+) -> None:
+    cloned = _clone_batch(batch, tmp_path)
+    result, transcript, events = wrap_up_case(
+        rendering=rendering,
+        seed=SEEDS[2],
+        ended="game_over",
+        won=False,
+        max_ante=8,
+        legal=["balatro_play_hand(card_ids)"],
+    )
+    install_run(cloned.runs / cloned.run_ids[2], result, transcript, events)
+
+    with pytest.raises(ValueError, match="transcript records an agent error"):
+        _publish(cloned, _out(tmp_path))
+    assert not _out(tmp_path).exists()
+
+
+def test_publish_v2_settles_a_wrap_up_premature_win_as_a_loss(
+    batch: SimpleNamespace, tmp_path: Path
+) -> None:
+    cloned = _clone_batch(batch, tmp_path)
+    result, transcript, events = wrap_up_case(
+        seed=SEEDS[2],
+        ended="won",
+        won=True,
+        phase="game_over",
+        max_ante=8,
+        state_hash="premature-win",
+    )
+    install_run(cloned.runs / cloned.run_ids[2], result, transcript, events)
+
+    out = _out(tmp_path)
+    _publish(cloned, out)
+    record = _read_json(out / "runs" / f"{cloned.run_ids[2]}.json")
+    assert record["outcome"]["won"] is False
+    assert record["outcome"]["ending"] == "game_over"
+    assert record["outcome"]["max_ante"] == 8
+    assert record["score"] == 83.7
 
 
 def test_publish_v2_cli_defaults_to_the_exact_batch_output(
