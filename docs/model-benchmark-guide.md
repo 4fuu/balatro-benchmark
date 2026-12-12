@@ -39,6 +39,65 @@ If disk space is tight, `workspace/` (agent scratch files) and `compose.log` may
 - A live-captured run short-circuits with `source: live-capture` in `replay-report.json` and writes no `events.enriched.jsonl`. A legacy matching run produces `events.enriched.jsonl` and becomes `replay_verified: true, scored: true`.
 - If a legacy run diverges during replay (`mismatches` is non-empty), do not patch `events.enriched.jsonl` or force `scored: true`. Report the diverging `seq` and error from `replay-report.json`, and leave the run as `replay_verified: false, scored: false` (or fix the underlying replay bug and re-run `balatro_bench.replay`).
 
+### Official v2 panel campaign
+
+The official v2 campaign is four models, each playing five independent 20-game sequences, for 100 games per model and 400 in total. `tools/run_panel.py` locks the batch seeds, drives `run-bench.sh`, and records accepted runs per model. It does not call a model itself. Use a checkout whose pi image is pinned to `1.10.0` and whose runtime reports a confirmed voluntary exit as `ended: "agent_exit"`; the runtime owner maintains that path.
+
+Do not reuse the v1 manifest seeds for v2. Create a new batch panel once, before any model starts:
+
+```bash
+export BATCH_ID=YOUR-BATCH-ID
+export PANEL="runs/$BATCH_ID/panel.json"
+.venv/bin/python tools/run_panel.py init --batch-id "$BATCH_ID"
+```
+
+`init` writes `runs/$BATCH_ID/panel.json` with exactly `batch_id`, five arrays of 20 seeds, the four model keys, `pi_version: "1.10.0"`, `thinking: "max"`, and `max_steps: null`. It refuses to overwrite an existing panel. Seeds are six-character uppercase game seeds, distinct across all 100, and excluded from every seed already in `results/v1`, every other local `runs/*/panel.json`, and every local run result. The seed order is locked for the whole batch.
+
+Run one model's five sequences in order with the private `MODEL`, connection variables, and optional `CLIENT_CONFIG` already present in the environment. Start with one game as a live check:
+
+```bash
+.venv/bin/python tools/run_panel.py run --panel "$PANEL" --key deepseek-flash --limit 1
+```
+
+Inspect the accepted run before spending the rest of the budget:
+
+```bash
+RUN_ID=$(jq -r '.[0]' "runs/$BATCH_ID/deepseek-flash.json")
+jq '{seed, ended, max_ante, tool_calls, invalid_tool_calls}' "runs/$RUN_ID/server-result.json"
+jq -r '.usage | (.input + .output + .cacheRead + .cacheWrite)' "runs/$RUN_ID/transcript.json"
+.venv/bin/python -c 'from pathlib import Path; from balatro_bench.events import verified_events; import sys; print(bool(verified_events(Path(sys.argv[1]))))' "runs/$RUN_ID"
+```
+
+The result seed must equal the first seed of sequence 1 in `panel.json`, token usage must be greater than zero, and the verification check must print `True`. Then resume without `--limit`:
+
+```bash
+.venv/bin/python tools/run_panel.py run --panel "$PANEL" --key deepseek-flash
+```
+
+The state file `runs/$BATCH_ID/deepseek-flash.json` is a JSON array of accepted run directory basenames under `runs/`, in panel order. A plain resume skips every accepted game, so the one-game live check is continued without relaunching it. Run the other three keys as separate processes, each in its own terminal:
+
+```bash
+.venv/bin/python tools/run_panel.py run --panel "$PANEL" --key hy-flash
+.venv/bin/python tools/run_panel.py run --panel "$PANEL" --key muse-ember
+.venv/bin/python tools/run_panel.py run --panel "$PANEL" --key step-5
+```
+
+Each key has its own lock, state, project map, and Compose projects, so the four processes can run concurrently. Never start a second process for the same key.
+
+The runner passes `CLIENT=pi`, `HISTORY=1`, `THINKING=max`, `DECK=b_red`, `STAKE=1`, `WIKI=1`, `GUIDANCE=0`, `RESET_VOLUMES=0`, `LABEL=$BATCH_ID-$KEY`, and an empty step budget to `run-bench.sh`. It leaves `MODEL`, `BASE_URL`, `API_KEY`, `PROVIDER`, `API`, `CLIENT_CONFIG`, and the rest of the private environment untouched. Every sequence gets a distinct Compose project; all 20 games in one sequence reuse it so notes and sessions persist, and the next sequence starts with a fresh project. Volumes are never deleted.
+
+A run is accepted only when its `server-result.json` schema, seed, deck, and stake match the schedule; its ending is one of `won`, `game_over`, `agent_exit`, or `step_budget`; `events.jsonl` is a verified live capture whose successful table calls equal `tool_calls - invalid_tool_calls` and whose final state hash matches the result; and `transcript.json` reports non-zero usage under `input + output + cache_read + cache_write`. A loss, a confirmed voluntary exit, or an exhausted step budget is a valid outcome. Missing files, malformed JSON, a mismatched seed, an unknown ending, a missing replay snapshot, a truncated event log, zero usage, or an unaccepted attempt for the next seed are anomalies.
+
+On an anomaly the process exits non-zero, appends nothing to the state file, and does not retry. The raw run directory and the sequence's Compose project stay in place. A later plain resume also refuses to launch a seed that already has an unaccepted run directory, which prevents reusing a workspace that may have been contaminated. Recover explicitly by restarting only that sequence:
+
+```bash
+.venv/bin/python tools/run_panel.py run --panel "$PANEL" --key deepseek-flash --recover-sequence 2
+```
+
+Recovery removes sequence 2's accepted run IDs from the state file, records the old run directories in `runs/$BATCH_ID/deepseek-flash.recovery.json`, rotates sequence 2 to a fresh Compose project, and reruns only sequence 2's 20 seeds. It does not delete the old run directories and does not rerun sequences 1 or 3 through 5; accepted runs in those sequences stay in the state and are rewritten in panel order. Add `--limit 1` to the recovery command for another one-game live check, then resume without `--recover-sequence`. Pre-recovery attempts for that sequence are ignored by later resumes, while any new failed attempt after the recovery still halts. Because the old run directories remain in `runs/` with the same label and seed, select runs for publication from the accepted `KEY.json` list, or from a manifest built from it, rather than by label alone.
+
+`runs/$BATCH_ID/$KEY.projects.json`, `runs/$BATCH_ID/$KEY.recovery.json`, and `runs/$BATCH_ID/$KEY.lock` are private internal state. Do not edit them by hand. Never run `docker compose down -v` and never set `RESET_VOLUMES=1` for an official sequence. Recovery rotates projects instead of deleting volumes.
+
 ## 4. What goes into `results/v1/` vs. what stays private
 
 Only `tools/publish_results.py` writes public data under `results/v1/`:
