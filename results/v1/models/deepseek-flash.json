@@ -5,128 +5,217 @@
  "name": "DeepSeek V4.1 Flash 1017",
  "provider": "DeepSeek",
  "model_id": "deepseek/deepseek-v4.1-flash-1017",
- "score": 51.1,
+ "score": 58.1,
  "group_scores": {
-  "outcome": 21.8,
-  "strategy": 21.5,
-  "execution": 7.9
+  "outcome": 27.2,
+  "strategy": 23.1,
+  "execution": 7.8
  },
  "axes_mean": {
-  "depth": 0.5309,
-  "win": 0.1111,
-  "scaling": 0.4639,
-  "level_growth": 0.4171,
-  "boss_adapt": 0.7519,
-  "build_iq": 0.662,
-  "economy": 0.5143,
-  "clear_eff": 0.4888,
-  "validity": 0.9863
+  "depth": 0.6222,
+  "win": 0.3,
+  "scaling": 0.5055,
+  "level_growth": 0.3573,
+  "boss_adapt": 0.7904,
+  "build_iq": 0.7016,
+  "economy": 0.6252,
+  "clear_eff": 0.4837,
+  "validity": 0.9855
  },
  "radar": {
-  "discard_share": 0.4595,
-  "skip_rate": 0.0,
-  "shop_activity": 0.3076,
-  "wiki_lookup": 0.126,
-  "hand_focus": 0.3796,
-  "cards_per_play": 0.812
+  "discard_share": 0.292,
+  "skip_rate": 0.0125,
+  "shop_activity": 0.4175,
+  "wiki_lookup": 0.0882,
+  "hand_focus": 0.42,
+  "cards_per_play": 0.7223
  },
- "runs_total": 10,
- "runs_scored": 9,
- "wins": 1,
- "win_rate": 0.1111,
- "mean_ante": 4.778,
+ "runs_total": 20,
+ "runs_scored": 20,
+ "wins": 6,
+ "win_rate": 0.3,
+ "mean_ante": 5.55,
  "max_ante": 9,
  "worst_depth": 1,
- "best_hand": 159556,
+ "best_hand": 174139,
  "best_hand_type": "Straight",
- "invalid_rate": 0.0146,
+ "invalid_rate": 0.0133,
  "usage": {
-  "input": 1772071,
-  "output": 1148942,
-  "reasoning": 839841,
-  "cache_read": 157125376,
-  "total": 160046389
+  "input": 4039949,
+  "output": 2176807,
+  "reasoning": 1764771,
+  "cache_read": 442032512,
+  "cache_write": 0,
+  "total": 448249268
  },
- "wall_time_seconds": 17159.653,
- "skipped": [
-  "20261210-195829Z-deepseek-flash-2RZSP4"
- ],
+ "wall_time_seconds": 27725.884,
+ "skipped": [],
  "runs": [
   {
-   "run_id": "20261210-143458Z-deepseek-flash-EKXNNC",
+   "run_id": "20261211-182731Z-s5-deepseek-flash-EKXNNC",
    "seed": "EKXNNC",
-   "score": 14.7,
+   "score": 8.6,
    "depth": 1,
    "won": false,
    "scored": true,
    "replay_verified": true
   },
   {
-   "run_id": "20261210-150300Z-deepseek-flash-9XBDAS",
+   "run_id": "20261211-184944Z-s5-deepseek-flash-9XBDAS",
    "seed": "9XBDAS",
-   "score": 63.1,
-   "depth": 6,
+   "score": 52.5,
+   "depth": 4,
    "won": false,
    "scored": true,
    "replay_verified": true
   },
   {
-   "run_id": "20261210-154628Z-deepseek-flash-FNYHOU",
+   "run_id": "20261211-192405Z-s5-deepseek-flash-FNYHOU",
    "seed": "FNYHOU",
-   "score": 63.3,
+   "score": 86.9,
+   "depth": 9,
+   "won": true,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261211-201059Z-s5-deepseek-flash-793DXB",
+   "seed": "793DXB",
+   "score": 64.2,
    "depth": 7,
    "won": false,
    "scored": true,
    "replay_verified": true
   },
   {
-   "run_id": "20261210-162616Z-deepseek-flash-793DXB",
-   "seed": "793DXB",
-   "score": 51.5,
+   "run_id": "20261211-204408Z-s5-deepseek-flash-CTU2QS",
+   "seed": "CTU2QS",
+   "score": 65.0,
+   "depth": 7,
+   "won": false,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261211-212053Z-s5-deepseek-flash-N345QK",
+   "seed": "N345QK",
+   "score": 57.2,
    "depth": 5,
    "won": false,
    "scored": true,
    "replay_verified": true
   },
   {
-   "run_id": "20261210-183812Z-deepseek-flash-N345QK",
-   "seed": "N345QK",
-   "score": 62.8,
-   "depth": 6,
-   "won": false,
-   "scored": true,
-   "replay_verified": true
-  },
-  {
-   "run_id": "20261210-192057Z-deepseek-flash-ZFKSS6",
+   "run_id": "20261211-214512Z-s5-deepseek-flash-ZFKSS6",
    "seed": "ZFKSS6",
-   "score": 55.5,
-   "depth": 4,
-   "won": false,
+   "score": 82.3,
+   "depth": 9,
+   "won": true,
    "scored": true,
    "replay_verified": true
   },
   {
-   "run_id": "20261210-194602Z-deepseek-flash-CT4XG9",
+   "run_id": "20261211-221814Z-s5-deepseek-flash-CT4XG9",
    "seed": "CT4XG9",
-   "score": 55.8,
+   "score": 89.5,
+   "depth": 9,
+   "won": true,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261211-224603Z-s5-deepseek-flash-2RZSP4",
+   "seed": "2RZSP4",
+   "score": 86.5,
+   "depth": 9,
+   "won": true,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261211-230657Z-s5-deepseek-flash-LLN3GU",
+   "seed": "LLN3GU",
+   "score": 47.7,
+   "depth": 3,
+   "won": false,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261211-231838Z-s5-deepseek-flash-LXAJK7",
+   "seed": "LXAJK7",
+   "score": 50.9,
    "depth": 4,
    "won": false,
    "scored": true,
    "replay_verified": true
   },
   {
-   "run_id": "20261210-195829Z-deepseek-flash-2RZSP4",
-   "seed": "2RZSP4",
-   "score": null,
+   "run_id": "20261211-233606Z-s5-deepseek-flash-UBGSWJ",
+   "seed": "UBGSWJ",
+   "score": 55.2,
+   "depth": 5,
+   "won": false,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261211-235709Z-s5-deepseek-flash-ZDUAKE",
+   "seed": "ZDUAKE",
+   "score": 60.9,
+   "depth": 7,
+   "won": false,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261212-002118Z-s5-deepseek-flash-S6EV6Y",
+   "seed": "S6EV6Y",
+   "score": 38.6,
+   "depth": 3,
+   "won": false,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261212-004347Z-s5-deepseek-flash-UJSPVL",
+   "seed": "UJSPVL",
+   "score": 49.2,
+   "depth": 4,
+   "won": false,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261212-010451Z-s5-deepseek-flash-2WVW2J",
+   "seed": "2WVW2J",
+   "score": 35.1,
    "depth": 2,
    "won": false,
-   "scored": false,
-   "replay_verified": false
+   "scored": true,
+   "replay_verified": true
   },
   {
-   "run_id": "20261210-212313Z-deepseek-flash-CTU2QS",
-   "seed": "CTU2QS",
+   "run_id": "20261212-011606Z-s5-deepseek-flash-DHP8WS",
+   "seed": "DHP8WS",
+   "score": 81.3,
+   "depth": 9,
+   "won": true,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261212-014808Z-s5-deepseek-flash-CKCY6C",
+   "seed": "CKCY6C",
+   "score": 53.6,
+   "depth": 5,
+   "won": false,
+   "scored": true,
+   "replay_verified": true
+  },
+  {
+   "run_id": "20261212-020657Z-s5-deepseek-flash-5EQF4L",
+   "seed": "5EQF4L",
    "score": 86.6,
    "depth": 9,
    "won": true,
@@ -134,9 +223,9 @@
    "replay_verified": true
   },
   {
-   "run_id": "20261210-230421Z-deepseek-flash-LLN3GU",
-   "seed": "LLN3GU",
-   "score": 6.9,
+   "run_id": "20261212-023441Z-s5-deepseek-flash-ZF67NF",
+   "seed": "ZF67NF",
+   "score": 10.9,
    "depth": 1,
    "won": false,
    "scored": true,
@@ -144,77 +233,154 @@
   }
  ],
  "learning": {
-  "scored_count": 9,
-  "early_mean": 48.1,
-  "late_mean": 53.5,
-  "delta": 5.4,
+  "scored_count": 20,
+  "early_mean": 64.0,
+  "late_mean": 52.2,
+  "delta": -11.8,
   "run_scores": [
    {
-    "run_id": "20261210-143458Z-deepseek-flash-EKXNNC",
+    "run_id": "20261211-182731Z-s5-deepseek-flash-EKXNNC",
     "seed": "EKXNNC",
-    "score": 14.7,
+    "score": 8.6,
     "max_ante": 1,
     "won": false
    },
    {
-    "run_id": "20261210-150300Z-deepseek-flash-9XBDAS",
+    "run_id": "20261211-184944Z-s5-deepseek-flash-9XBDAS",
     "seed": "9XBDAS",
-    "score": 63.1,
-    "max_ante": 6,
+    "score": 52.5,
+    "max_ante": 4,
     "won": false
    },
    {
-    "run_id": "20261210-154628Z-deepseek-flash-FNYHOU",
+    "run_id": "20261211-192405Z-s5-deepseek-flash-FNYHOU",
     "seed": "FNYHOU",
-    "score": 63.3,
+    "score": 86.9,
+    "max_ante": 9,
+    "won": true
+   },
+   {
+    "run_id": "20261211-201059Z-s5-deepseek-flash-793DXB",
+    "seed": "793DXB",
+    "score": 64.2,
     "max_ante": 7,
     "won": false
    },
    {
-    "run_id": "20261210-162616Z-deepseek-flash-793DXB",
-    "seed": "793DXB",
-    "score": 51.5,
+    "run_id": "20261211-204408Z-s5-deepseek-flash-CTU2QS",
+    "seed": "CTU2QS",
+    "score": 65.0,
+    "max_ante": 7,
+    "won": false
+   },
+   {
+    "run_id": "20261211-212053Z-s5-deepseek-flash-N345QK",
+    "seed": "N345QK",
+    "score": 57.2,
     "max_ante": 5,
     "won": false
    },
    {
-    "run_id": "20261210-183812Z-deepseek-flash-N345QK",
-    "seed": "N345QK",
-    "score": 62.8,
-    "max_ante": 6,
-    "won": false
-   },
-   {
-    "run_id": "20261210-192057Z-deepseek-flash-ZFKSS6",
+    "run_id": "20261211-214512Z-s5-deepseek-flash-ZFKSS6",
     "seed": "ZFKSS6",
-    "score": 55.5,
-    "max_ante": 4,
-    "won": false
+    "score": 82.3,
+    "max_ante": 8,
+    "won": true
    },
    {
-    "run_id": "20261210-194602Z-deepseek-flash-CT4XG9",
+    "run_id": "20261211-221814Z-s5-deepseek-flash-CT4XG9",
     "seed": "CT4XG9",
-    "score": 55.8,
+    "score": 89.5,
+    "max_ante": 9,
+    "won": true
+   },
+   {
+    "run_id": "20261211-224603Z-s5-deepseek-flash-2RZSP4",
+    "seed": "2RZSP4",
+    "score": 86.5,
+    "max_ante": 9,
+    "won": true
+   },
+   {
+    "run_id": "20261211-230657Z-s5-deepseek-flash-LLN3GU",
+    "seed": "LLN3GU",
+    "score": 47.7,
+    "max_ante": 3,
+    "won": false
+   },
+   {
+    "run_id": "20261211-231838Z-s5-deepseek-flash-LXAJK7",
+    "seed": "LXAJK7",
+    "score": 50.9,
     "max_ante": 4,
     "won": false
    },
    {
-    "run_id": "20261210-212313Z-deepseek-flash-CTU2QS",
-    "seed": "CTU2QS",
+    "run_id": "20261211-233606Z-s5-deepseek-flash-UBGSWJ",
+    "seed": "UBGSWJ",
+    "score": 55.2,
+    "max_ante": 5,
+    "won": false
+   },
+   {
+    "run_id": "20261211-235709Z-s5-deepseek-flash-ZDUAKE",
+    "seed": "ZDUAKE",
+    "score": 60.9,
+    "max_ante": 7,
+    "won": false
+   },
+   {
+    "run_id": "20261212-002118Z-s5-deepseek-flash-S6EV6Y",
+    "seed": "S6EV6Y",
+    "score": 38.6,
+    "max_ante": 3,
+    "won": false
+   },
+   {
+    "run_id": "20261212-004347Z-s5-deepseek-flash-UJSPVL",
+    "seed": "UJSPVL",
+    "score": 49.2,
+    "max_ante": 4,
+    "won": false
+   },
+   {
+    "run_id": "20261212-010451Z-s5-deepseek-flash-2WVW2J",
+    "seed": "2WVW2J",
+    "score": 35.1,
+    "max_ante": 2,
+    "won": false
+   },
+   {
+    "run_id": "20261212-011606Z-s5-deepseek-flash-DHP8WS",
+    "seed": "DHP8WS",
+    "score": 81.3,
+    "max_ante": 9,
+    "won": true
+   },
+   {
+    "run_id": "20261212-014808Z-s5-deepseek-flash-CKCY6C",
+    "seed": "CKCY6C",
+    "score": 53.6,
+    "max_ante": 5,
+    "won": false
+   },
+   {
+    "run_id": "20261212-020657Z-s5-deepseek-flash-5EQF4L",
+    "seed": "5EQF4L",
     "score": 86.6,
     "max_ante": 9,
     "won": true
    },
    {
-    "run_id": "20261210-230421Z-deepseek-flash-LLN3GU",
-    "seed": "LLN3GU",
-    "score": 6.9,
+    "run_id": "20261212-023441Z-s5-deepseek-flash-ZF67NF",
+    "seed": "ZF67NF",
+    "score": 10.9,
     "max_ante": 1,
     "won": false
    }
   ]
  },
  "batch_ids": [
-  "2026-12-10-s1"
+  "2026-12-12-s5"
  ]
 }

@@ -1,97 +1,131 @@
 {
  "schema_version": "balatro-bench/leaderboard/v1",
  "standard": "v1",
- "generated_at": "2026-12-11T17:02:43Z",
+ "generated_at": "2026-12-12T04:03:01Z",
  "models": [
   {
    "key": "deepseek-flash",
    "name": "DeepSeek V4.1 Flash 1017",
    "provider": "DeepSeek",
    "model_id": "deepseek/deepseek-v4.1-flash-1017",
-   "score": 51.1,
+   "score": 58.1,
    "group_scores": {
-    "outcome": 21.8,
-    "strategy": 21.5,
-    "execution": 7.9
+    "outcome": 27.2,
+    "strategy": 23.1,
+    "execution": 7.8
    },
-   "runs_total": 10,
-   "runs_scored": 9,
-   "wins": 1,
-   "win_rate": 0.1111,
-   "mean_ante": 4.778,
+   "runs_total": 20,
+   "runs_scored": 20,
+   "wins": 6,
+   "win_rate": 0.3,
+   "mean_ante": 5.55,
    "max_ante": 9,
    "worst_depth": 1,
-   "best_hand": 159556,
+   "best_hand": 174139,
    "best_hand_type": "Straight",
-   "invalid_rate": 0.0146,
+   "invalid_rate": 0.0133,
    "usage": {
-    "input": 1772071,
-    "output": 1148942,
-    "reasoning": 839841,
-    "cache_read": 157125376,
-    "total": 160046389
+    "input": 4039949,
+    "output": 2176807,
+    "reasoning": 1764771,
+    "cache_read": 442032512,
+    "cache_write": 0,
+    "total": 448249268
    },
-   "wall_time_seconds": 17159.653
+   "wall_time_seconds": 27725.884
   },
   {
    "key": "hy-flash",
    "name": "Hy4 Flash",
    "provider": "Tencent",
    "model_id": "tencent/hy4-flash",
-   "score": 49.4,
+   "score": 47.5,
    "group_scores": {
-    "outcome": 19.1,
-    "strategy": 21.4,
-    "execution": 8.9
+    "outcome": 19.6,
+    "strategy": 19.8,
+    "execution": 8.1
    },
-   "runs_total": 10,
-   "runs_scored": 10,
-   "wins": 0,
-   "win_rate": 0.0,
-   "mean_ante": 4.2,
-   "max_ante": 7,
-   "worst_depth": 2,
-   "best_hand": 120736,
-   "best_hand_type": "Flush",
-   "invalid_rate": 0.0164,
+   "runs_total": 20,
+   "runs_scored": 20,
+   "wins": 2,
+   "win_rate": 0.1,
+   "mean_ante": 4.3,
+   "max_ante": 9,
+   "worst_depth": 1,
+   "best_hand": 1051947,
+   "best_hand_type": "Three of a Kind",
+   "invalid_rate": 0.0096,
    "usage": {
-    "input": 1179268,
-    "output": 380234,
-    "reasoning": 262261,
-    "cache_read": 80249024,
-    "total": 81808526
+    "input": 6171520,
+    "output": 634472,
+    "reasoning": 500000,
+    "cache_read": 232643072,
+    "cache_write": 0,
+    "total": 239449064
    },
-   "wall_time_seconds": 5307.37
+   "wall_time_seconds": 15018.316
+  },
+  {
+   "key": "muse-ember",
+   "name": "Muse Ember 1.1",
+   "provider": "Meta",
+   "model_id": "meta/muse-ember-1.1",
+   "score": 46.0,
+   "group_scores": {
+    "outcome": 20.1,
+    "strategy": 19.0,
+    "execution": 6.9
+   },
+   "runs_total": 20,
+   "runs_scored": 19,
+   "wins": 2,
+   "win_rate": 0.1053,
+   "mean_ante": 4.263,
+   "max_ante": 9,
+   "worst_depth": 1,
+   "best_hand": 184559,
+   "best_hand_type": "Two Pair",
+   "invalid_rate": 0.0192,
+   "usage": {
+    "input": 2996945,
+    "output": 945419,
+    "reasoning": 587758,
+    "cache_read": 298516140,
+    "cache_write": 0,
+    "total": 302458504
+   },
+   "wall_time_seconds": 11268.776
   },
   {
    "key": "step-5",
    "name": "Step 5",
    "provider": "StepFun",
    "model_id": "stepfun/step-5",
-   "score": 46.6,
+   "score": 43.4,
    "group_scores": {
-    "outcome": 18.8,
-    "strategy": 19.8,
-    "execution": 8.0
+    "outcome": 16.2,
+    "strategy": 19.7,
+    "execution": 7.5
    },
-   "runs_total": 10,
-   "runs_scored": 10,
+   "runs_total": 20,
+   "runs_scored": 20,
    "wins": 0,
    "win_rate": 0.0,
-   "mean_ante": 4.2,
+   "mean_ante": 3.65,
    "max_ante": 6,
    "worst_depth": 1,
-   "best_hand": 40320,
-   "best_hand_type": "Full House",
-   "invalid_rate": 0.0108,
+   "best_hand": 38646,
+   "best_hand_type": "Straight",
+   "invalid_rate": 0.0206,
    "usage": {
-    "input": 2782246,
-    "output": 446065,
-    "reasoning": 274999,
-    "cache_read": 180661760,
-    "total": 183890071
+    "input": 2741991,
+    "output": 547176,
+    "reasoning": 428292,
+    "cache_read": 162563072,
+    "cache_write": 0,
+    "total": 165852239
    },
-   "wall_time_seconds": 6960.504
+   "wall_time_seconds": 8282.992
   }
  ]
 }
