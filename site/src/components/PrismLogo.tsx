@@ -2,7 +2,7 @@ import type { Component } from 'solid-js';
 import { onSettled } from 'solid-js';
 import { gsap, reducedMotion } from '../lib/motion';
 
-const SRC = './assets/balatro-logo.png';
+const SRC = new URL('./assets/balatro-logo.png', document.baseURI).href;
 
 interface Props {
   alt: string;

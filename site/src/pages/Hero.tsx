@@ -31,20 +31,18 @@ export const Hero: Component = () => {
         .timeline({ defaults: { ease: 'power3.out' } })
         .to('[data-hero]', { opacity: 1, y: 0, duration: 0.85, stagger: 0.09 }, 0.15);
 
-      // Scroll runway: 50vh choreography lead, then the leaderboard sheet covers
-      // the pinned 3D stage over the next 100vh while cards stay brightly lit.
       ScrollTrigger.create({
         trigger: el,
         start: 'top top',
         end: 'bottom bottom',
-        scrub: 0.45,
         onUpdate: self => {
           const p = self.progress;
           if (copy) {
             copy.style.transform = `translate3d(0, ${(-p * 170).toFixed(1)}px, 0) scale(${(1 - p * 0.06).toFixed(4)})`;
-            copy.style.opacity = String(1 - ramp(p, 0.14, 0.44));
+            copy.style.opacity = String(1 - ramp(p, 0.03, 0.13));
+            copy.style.visibility = p >= 0.13 ? 'hidden' : 'visible';
           }
-          if (cue) cue.style.opacity = String(1 - ramp(p, 0.02, 0.16));
+          if (cue) cue.style.opacity = String(1 - ramp(p, 0.01, 0.06));
           setDim(ramp(p, 0.72, 1) * 0.65);
         },
       });
@@ -65,7 +63,6 @@ export const Hero: Component = () => {
           style={{ 'background-color': 'var(--scrim)', opacity: dim() }}
         />
         <div aria-hidden="true" class="hero-scrim pointer-events-none absolute inset-0" />
-        <div aria-hidden="true" class="hero-foot pointer-events-none absolute inset-x-0 bottom-0 h-[180px]" />
         <div aria-hidden="true" class="hero-head pointer-events-none absolute inset-x-0 top-0 h-[120px]" />
 
         <div class="shell relative flex h-full min-h-[560px] flex-col justify-end pt-[76px] pb-14 md:min-h-[460px]">
@@ -108,7 +105,7 @@ export const Hero: Component = () => {
           <div
             ref={el => (cue = el)}
             aria-hidden="true"
-            class="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center"
+            class="hero-cue pointer-events-none absolute inset-x-0 bottom-5 flex justify-center"
           >
             <span class="flex items-center gap-2 text-[10.5px] tracking-[0.24em] text-ink-3 uppercase">
               {t(COPY.hero.scroll)}

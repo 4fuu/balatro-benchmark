@@ -294,17 +294,11 @@ export const Home: Component<Props> = props => {
   };
 
   return (
-    <main ref={el => (root = el)} class="shell">
-      {/* The stacking context lives on this wrapper, not on <main>: a
-          positioned, z-indexed <main> hides the fixed 3D stage on narrow
-          viewports. z-20 lifts the leaderboard smoothly over the unpinning hero. */}
-      <div
-        class="relative z-20 pt-10"
-        style={{
-          background:
-            'linear-gradient(to bottom, rgba(6, 7, 10, 0) 0px, rgba(6, 7, 10, 0.78) 120px, rgba(6, 7, 10, 0.95) 220px, rgba(6, 7, 10, 0.96) 100%)',
-        }}
-      >
+    <div
+      class="relative z-20 pt-10"
+      style={{ background: 'linear-gradient(to bottom, transparent, var(--color-void) 56px)' }}
+    >
+      <main ref={el => (root = el)} class="shell">
         <section id="leaderboard" class="mx-auto max-w-[1140px] scroll-mt-[84px]">
           <div class="flex flex-wrap items-end justify-between gap-4">
             <h2 data-reveal class="display text-[24px] text-ink sm:text-[28px]">
@@ -706,7 +700,7 @@ export const Home: Component<Props> = props => {
             </For>
           </div>
         </section>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 };
