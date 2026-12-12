@@ -523,16 +523,25 @@ def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, A
 
     Usage is summed over every assistant message: each one carries the tokens of
     one model request, and the last message's usage alone is only the final turn.
+    A killed invocation has no final ``agent_end``, so a completed tool call is
+    also recovered from its ``message_end`` when a result or execution end proves
+    it ran. The call id deduplicates both paths.
     """
     final_text = ""
     tool_calls: list[dict[str, Any]] = []
     usage: dict[str, Any] = {field: 0 for field in USAGE_FIELDS}
     requests = 0
+    seen_calls: set[str] = set()
+    completed_calls: set[str] = set()
 
     for event in events:
         kind = event.get("type")
         if kind == "message_end":
             message = event.get("message") or {}
+            if message.get("role") == "toolResult":
+                identity = message.get("toolCallId")
+                if isinstance(identity, str):
+                    completed_calls.add(identity)
             if message.get("role") != "assistant":
                 continue
             for block in message.get("content") or []:
@@ -543,22 +552,61 @@ def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, A
                 requests += 1
                 for field in USAGE_FIELDS:
                     usage[field] += int(reported.get(field) or 0)
+        elif kind == "tool_execution_end":
+            identity = event.get("toolCallId")
+            if isinstance(identity, str):
+                completed_calls.add(identity)
         elif kind == "agent_end":
             for message in event.get("messages") or []:
                 if message.get("role") != "assistant":
                     continue
                 for block in message.get("content") or []:
-                    if block.get("type") == "toolCall":
-                        name = str(block.get("name", ""))
-                        arguments = block.get("arguments")
-                        if name in TABLE_TOOLS or name in TABLE_READ_TOOLS:
-                            tool_calls.append(
-                                {
-                                    "name": name,
-                                    "arguments": arguments if isinstance(arguments, dict) else {},
-                                    "ok": True,
-                                }
-                            )
+                    if block.get("type") != "toolCall":
+                        continue
+                    name = str(block.get("name", ""))
+                    arguments = block.get("arguments")
+                    if name not in TABLE_TOOLS and name not in TABLE_READ_TOOLS:
+                        continue
+                    identity = block.get("id")
+                    if isinstance(identity, str):
+                        if identity in seen_calls:
+                            continue
+                        seen_calls.add(identity)
+                    tool_calls.append(
+                        {
+                            "name": name,
+                            "arguments": arguments if isinstance(arguments, dict) else {},
+                            "ok": True,
+                        }
+                    )
+
+    for event in events:
+        if event.get("type") != "message_end":
+            continue
+        message = event.get("message") or {}
+        if message.get("role") != "assistant":
+            continue
+        for block in message.get("content") or []:
+            if block.get("type") != "toolCall":
+                continue
+            name = str(block.get("name", ""))
+            arguments = block.get("arguments")
+            identity = block.get("id")
+            if (
+                name not in TABLE_TOOLS and name not in TABLE_READ_TOOLS
+            ) or not isinstance(identity, str) or identity in seen_calls:
+                continue
+            if identity not in completed_calls:
+                continue
+            seen_calls.add(identity)
+            tool_calls.append(
+                {
+                    "name": name,
+                    "arguments": arguments if isinstance(arguments, dict) else {},
+                    "ok": True,
+                }
+            )
+
     usage["requests"] = requests
     return final_text, tool_calls, usage
 
