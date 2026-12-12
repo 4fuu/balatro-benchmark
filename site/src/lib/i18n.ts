@@ -116,19 +116,6 @@ export const COPY = {
     early: { zh: '早期失败', en: 'Early failure' },
     finalBoss: { zh: '终局 Boss', en: 'Final boss' },
     diagnostics: { zh: '对局表现', en: 'Run Performance' },
-    diagnosticsNote: {
-      zh: '表现下限是最低 20% 对局的平均分。后期转化率是到达 A7 后的通关比例。',
-      en: 'Floor averages the lowest 20% of scores. Late conversion is the win rate among runs that reached A7.',
-    },
-    diagnosticsProtocol: {
-      zh: '每个模型跑 5 组，每组 20 局，组间清空历史。按局次看均分时，1-5、6-10、11-15、16-20 四段各汇总 5 组的同段 5 局，共 25 局取平均；分数变化不能单独证明记忆有效。',
-      en: 'History resets before each of five 20-game sequences. The position view uses four blocks, 1-5, 6-10, 11-15, and 16-20; each block averages 25 games, five from each sequence. Changes alone do not prove a memory effect.',
-    },
-    scoreLadder: { zh: '单局得分', en: 'Run scores' },
-    scoreLadderNote: {
-      zh: '单局分 = 100 × (完成阶段数 / 8)^(4/3)，通关固定 100 分；模型分取全部对局均值。',
-      en: 'A run scores 100 × (stages / 8)^(4/3) and a win is 100; the model score is the mean over all runs.',
-    },
     sequences: { zh: '各组均分', en: 'Mean by sequence' },
     history: { zh: '按局次看均分', en: 'Mean by position' },
     providers: { zh: '厂商', en: 'Providers' },
@@ -148,6 +135,34 @@ export const COPY = {
     pagination: { zh: '总榜分页', en: 'Leaderboard pages' },
     previousPage: { zh: '上一页', en: 'Previous page' },
     nextPage: { zh: '下一页', en: 'Next page' },
+  },
+  performance: {
+    scope: {
+      zh: '默认取当前筛选总分前五',
+      en: 'Defaults to the top five by score in the filter',
+    },
+    edit: { zh: '调整模型', en: 'Edit models' },
+    reset: { zh: '恢复默认', en: 'Reset' },
+    search: { zh: '搜索模型或厂商', en: 'Search model or provider' },
+    fullHint: {
+      zh: '已选满 5 个，选择会替换最后一个',
+      en: 'Five selected; choosing another replaces the last',
+    },
+    empty: {
+      zh: '暂未选择模型。点击「调整模型」添加要查看的模型。',
+      en: 'No models selected. Choose “Edit models” to add one.',
+    },
+    detail: { zh: '模型详情', en: 'Model detail' },
+    compare: { zh: '详细对比', en: 'Detailed comparison' },
+    highlight: { zh: '突出显示', en: 'Highlight' },
+    reach: { zh: 'A1–A8 到达率', en: 'A1–A8 reach' },
+    history: { zh: '按组内局次看均分', en: 'Mean by position within sequence' },
+    historyPooled: {
+      zh: '5 组同区间共 25 局汇总',
+      en: '25 pooled games: same interval across 5 sequences',
+    },
+    floor: { zh: '表现下限 · 最低 20%', en: 'Floor · bottom 20%' },
+    win: { zh: '通关率', en: 'Win rate' },
   },
   compare: {
     title: { zh: '模型对比', en: 'Compare models' },
