@@ -372,6 +372,19 @@ def _is_text(value: Any) -> bool:
     return isinstance(value, str) and bool(value)
 
 
+def _last_valid_timeline_phase(timeline: Any) -> str | None:
+    """The phase of the last replay frame that records a state."""
+    if not isinstance(timeline, list):
+        return None
+    for event in reversed(timeline):
+        if not isinstance(event, Mapping):
+            continue
+        phase = event.get("phase")
+        if isinstance(phase, str) and phase:
+            return phase
+    return None
+
+
 def _check_timeline_optional(
     event: Mapping[str, Any], path: str, errors: list[str]
 ) -> None:
@@ -601,6 +614,12 @@ def _check_run(
                         best_type is None or _is_text(best_type),
                         f"{path}: a zero best hand needs a null or non-empty best_hand_type",
                     )
+            if outcome.get("won") is True:
+                _check(
+                    errors,
+                    _last_valid_timeline_phase(run.get("timeline")) != "game_over",
+                    f"{path}: a won run cannot end in a 'game_over' replay state",
+                )
         else:
             _check(errors, outcome.get("ending") is None or isinstance(outcome.get("ending"), str), f"{path}: outcome.ending")
         _check(

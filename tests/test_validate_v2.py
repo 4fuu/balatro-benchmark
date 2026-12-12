@@ -423,6 +423,7 @@ def test_model_run_learning_contract(results_root: Path, tmp_path: Path) -> None
         ("run score", run(0, lambda value: value.__setitem__("score", value["score"] + 0.1)), "v2 run score"),
         ("bad ending", run(0, lambda value: value["outcome"].__setitem__("ending", "crashed")), "ending must be one of"),
         ("won ending", run(0, lambda value: value["outcome"].__setitem__("ending", "game_over")), "won run must end with 'won'"),
+        ("won game_over state", run(0, lambda value: value["timeline"][-1].__setitem__("phase", "game_over")), "won run cannot end in a 'game_over' replay state"),
         ("depth", wrong_depth, "outcome.depth must be"),
         ("zero usage", run(0, lambda value: value["usage"].update({key: 0 for key in value["usage"]})), "total must be positive"),
         ("unscored", summary(0, lambda value: value.__setitem__("scored", False)), "is not scored"),
@@ -434,6 +435,31 @@ def test_model_run_learning_contract(results_root: Path, tmp_path: Path) -> None
         ("mean anteced", uncapped, "mean_ante"),
     ]
     _check_cases(tmp_path, source, cases)
+
+
+def test_won_run_rejects_game_over_behind_a_trailing_null_phase(results_root: Path, tmp_path: Path) -> None:
+    bundle = _stage(tmp_path, results_root / "batches" / "batch-a", "won-game-over-behind-null")
+
+    def mark(record: dict) -> None:
+        last = record["timeline"][-1]
+        last["phase"] = "game_over"
+        record["timeline"].append(dict(last, seq=last["seq"] + 1, phase=None))
+
+    _edit_run(bundle, 0, mark)
+    errors = _errors(bundle)
+    assert any("won run cannot end in a 'game_over' replay state" in error for error in errors), errors
+
+
+def test_v1_archive_keeps_legacy_won_runs_with_game_over_final_state() -> None:
+    root = ROOT / "results" / "v1"
+    assert VALIDATOR.validate(root, require_data=True) == []
+    for run_id in (
+        "20261211-191921Z-s5-hy-flash-793DXB",
+        "20261211-214512Z-s5-deepseek-flash-ZFKSS6",
+    ):
+        record = _read(root / "runs" / f"{run_id}.json")
+        assert record["outcome"]["won"] is True
+        assert record["timeline"][-1]["phase"] == "game_over"
 
 
 def test_scores_diagnostics_usage_and_counts(results_root: Path, tmp_path: Path) -> None:
