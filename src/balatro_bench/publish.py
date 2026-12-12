@@ -687,6 +687,29 @@ def _live_events(run_dir: Path) -> list[dict[str, Any]]:
     return events
 
 
+def _settle_verified_verdict(
+    run_id: str, result: dict[str, Any], events: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Resolve the premature Jackdaw 1.3.0 win flag only after raw verification."""
+    if not result["won"]:
+        return result
+    phase = result.get("phase")
+    if phase not in ("game_over", "round_eval", "won"):
+        raise ValueError(f"run {run_id}: unconfirmed winning phase {phase!r}")
+    for frame in events[-2:]:
+        state_phase = frame["state"].get("phase")
+        replay = frame.get("replay")
+        replay_phase = replay.get("phase") if isinstance(replay, Mapping) else None
+        if state_phase != phase or replay_phase not in (None, phase):
+            raise ValueError(
+                f"run {run_id}: contradictory terminal evidence "
+                f"(result {phase!r}, state {state_phase!r}, replay {replay_phase!r})"
+            )
+    if phase == "game_over":
+        return {**result, "won": False, "ended": "game_over"}
+    return result
+
+
 def _validate_panel_run(
     panel: Panel,
     key: str,
@@ -1637,8 +1660,9 @@ def publish_v2_panel(
     texts: dict[str, str] = {}
     for key, panel_runs in zip(panel.models, grouped):
         items: list[tuple[RunRef, Mapping[str, float], dict[str, Any]]] = []
-        for ref, verified_result in panel_runs:
+        for ref, raw_result in panel_runs:
             events = _live_events(ref.run_dir)
+            verified_result = _settle_verified_verdict(ref.run_id, raw_result, events)
             record = build_run_record(
                 ref,
                 key,

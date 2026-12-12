@@ -219,6 +219,10 @@ def _write_live_run(
         state_hash=state_hash,
     )
     final = events[-1]
+    if won or ended == "game_over":
+        result["phase"] = "round_eval" if won else "game_over"
+        final["state"].update(phase=result["phase"], won=won)
+        final["replay"]["phase"] = result["phase"]
     events.append(
         {
             "seq": len(events) + 1,
@@ -552,6 +556,101 @@ def _set_result(run: Path, mutate: Callable[[dict[str, Any]], None]) -> None:
     events = _read_events(run)
     events[-1]["result"] = result
     _write_events(run, events)
+
+
+def _claim_win(run: Path, phase: str) -> None:
+    _set_result(run, lambda result: result.update(won=True, ended="won", phase=phase))
+    events = _read_events(run)
+    for frame in events[-2:]:
+        frame["state"].update(won=True, phase=phase)
+        frame["replay"]["phase"] = phase
+    _write_events(run, events)
+
+
+def test_publish_v2_corrects_a_verified_final_boss_loss(
+    batch: SimpleNamespace, tmp_path: Path
+) -> None:
+    cloned = _clone_batch(batch, tmp_path)
+    run_id = cloned.run_ids[2]
+    run = cloned.runs / run_id
+    _claim_win(run, "game_over")
+    before = {
+        name: (run / name).read_bytes()
+        for name in ("server-result.json", "events.jsonl", "transcript.json")
+    }
+    assert _read_json(run / "server-result.json")["won"] is True
+
+    out = _out(tmp_path)
+    _publish(cloned, out)
+
+    for name, content in before.items():
+        assert (run / name).read_bytes() == content
+    record = _read_json(out / "runs" / f"{run_id}.json")
+    assert record["outcome"]["won"] is False
+    assert record["outcome"]["ending"] == "game_over"
+    assert record["outcome"]["max_ante"] == 8
+    assert record["outcome"]["depth"] == 8
+    assert record["timeline"][-1]["phase"] == "game_over"
+    assert record["score"] == 83.7
+
+    model = _read_json(out / "models" / f"{CUSTOM_KEY}.json")
+    assert model["wins"] == 1
+    assert model["win_rate"] == 0.01
+    control = _out(tmp_path / "original-loss")
+    _publish(batch, control)
+    assert model == _read_json(control / "models" / f"{CUSTOM_KEY}.json")
+
+
+def test_publish_v2_keeps_a_true_win_recorded_at_ante_eight(
+    batch: SimpleNamespace, tmp_path: Path
+) -> None:
+    cloned = _clone_batch(batch, tmp_path)
+    run_id = cloned.run_ids[2]
+    run = cloned.runs / run_id
+    _claim_win(run, "round_eval")
+
+    out = _out(tmp_path)
+    _publish(cloned, out)
+
+    record = _read_json(out / "runs" / f"{run_id}.json")
+    assert record["outcome"]["won"] is True
+    assert record["outcome"]["ending"] == "won"
+    assert record["outcome"]["max_ante"] == 8
+    assert record["outcome"]["depth"] == 9
+    assert record["score"] == 100.0
+    model = _read_json(out / "models" / f"{CUSTOM_KEY}.json")
+    assert model["wins"] == 2
+
+
+@pytest.mark.parametrize(
+    ("index", "field", "phase", "conflict"),
+    [
+        (-1, "state", "game_over", "round_eval"),
+        (-1, "state", "round_eval", "game_over"),
+        (-1, "state", "game_over", None),
+        (-1, "replay", "game_over", "round_eval"),
+        (-2, "state", "round_eval", "game_over"),
+        (-2, "replay", "game_over", "round_eval"),
+    ],
+)
+def test_publish_v2_rejects_conflicting_terminal_evidence(
+    batch: SimpleNamespace,
+    tmp_path: Path,
+    index: int,
+    field: str,
+    phase: str,
+    conflict: str | None,
+) -> None:
+    cloned = _clone_batch(batch, tmp_path)
+    run = cloned.runs / cloned.run_ids[2]
+    _claim_win(run, phase)
+    events = _read_events(run)
+    events[index][field]["phase"] = conflict
+    _write_events(run, events)
+
+    with pytest.raises(ValueError, match="contradictory terminal evidence"):
+        _publish(cloned, _out(tmp_path))
+    assert not _out(tmp_path).exists()
 
 
 @pytest.mark.parametrize(

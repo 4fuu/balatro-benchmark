@@ -177,9 +177,12 @@ The publisher validates before writing and fails on any of these conditions:
 - a run label or seed does not match its model and panel slot;
 - a run lacks a complete authoritative event stream, or `replay_verified` and `scored` are not both true;
 - token usage is missing or zero, the deck is not `b_red`, the stake is not `1`, or the client is not `pi`;
-- an ending is not `won`, `game_over`, `agent_exit`, or `step_budget`.
+- an ending is not `won`, `game_over`, `agent_exit`, or `step_budget`;
+- a claimed win lacks a consistent terminal phase across the result, last action, and final lifecycle frame.
 
-Every model must publish 100 of 100 runs. `agent_exit` and `step_budget` are accepted endings and score the verified progress reached; they are not skipped. Only an engine-confirmed win sets `outcome.won`. Seeds must be fresh: the runner excludes seeds from the v1 root and other local panels, and the validator rejects a seed that already appears in the root or another published batch. Raw attempts not named in a roster are preserved in `runs/` and ignored, not rejected.
+Every model must publish 100 of 100 runs. `agent_exit` and `step_budget` are accepted endings and score the verified progress reached; they are not skipped. Only an engine-confirmed win sets `outcome.won`. For older Jackdaw 1.3.0 runs, the [v2 publisher](data-format.md) resolves premature win flags from the recorded terminal phase. Do not edit or rerun those games.
+
+Seeds must be fresh: the runner excludes seeds from the v1 root and other local panels, and the validator rejects a seed that already appears in the root or another published batch. Raw attempts not named in a roster are preserved in `runs/` and ignored, not rejected.
 
 If a run is missing or unverified, or has a verified corrupted record, follow the recovery rules in §3. Only verified infrastructure failures and verified corrupted records may be rerun; never replace a completed game or choose the best attempt.
 
