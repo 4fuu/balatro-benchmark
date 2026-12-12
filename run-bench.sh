@@ -232,19 +232,29 @@ briefing_flags="--workspace /run/agent --seed $SEED --deck $DECK --stake $STAKE"
 
 echo
 echo "running: client=$CLIENT seed=$SEED deck=$DECK stake=$STAKE"
-run_base="$repo_root/runs/$(date -u +%Y%m%d-%H%M%S)Z-${LABEL:-$CLIENT}-$(printf '%s' "$SEED" | tr -c 'A-Za-z0-9._-' '-')"
+run_seed="$(printf '%s' "$SEED" | tr -c 'A-Za-z0-9._-' '-')"
 mkdir -p "$repo_root/runs"
 # mkdir is the lock: a run never reuses or clears a directory that another run
-# already owns. A same-second collision gets a numeric suffix instead.
-run_dir="$run_base"
-run_suffix=0
-while ! mkdir "$run_dir" 2>/dev/null; do
+# already owns. Keep the standard <timestamp>Z-<label>-<seed> id, which the panel
+# matches exactly, and take a new real timestamp on a same-second collision.
+run_attempt=0
+while :; do
+  run_stamp="$(date -u +%Y%m%d-%H%M%S)"
+  run_dir="$repo_root/runs/${run_stamp}Z-${LABEL:-$CLIENT}-$run_seed"
+  if mkdir "$run_dir" 2>/dev/null; then
+    break
+  fi
   if [ ! -e "$run_dir" ]; then
     echo "cannot create run directory: $run_dir" >&2
     exit 2
   fi
-  run_suffix=$((run_suffix + 1))
-  run_dir="$run_base-$run_suffix"
+  run_attempt=$((run_attempt + 1))
+  if [ "$run_attempt" -ge 5 ]; then
+    echo "cannot create a unique run directory for $run_seed" >&2
+    exit 2
+  fi
+  echo "run directory already exists: $run_dir; retrying with a new timestamp" >&2
+  sleep 1
 done
 mkdir "$run_dir/workspace"
 # The agent's exit code is the run's outcome, but the artifacts are worth
@@ -322,6 +332,22 @@ if [ "$recovery_enabled" = "1" ]; then
       break
     fi
     mv "$events_tmp" "$events_snapshot"
+    if [ -e "$run_dir/server-result.json" ]; then
+      echo "warning: the run directory already has a game result; not resuming" >&2
+      break
+    fi
+    live_result="$(docker exec "$game_id" sh -c 'if [ -e /run/result/server-result.json ]; then echo present; else echo absent; fi' 2>/dev/null)" || live_result=""
+    case "$live_result" in
+      absent) ;;
+      present)
+        echo "warning: the game already wrote its result; not resuming" >&2
+        break
+        ;;
+      *)
+        echo "warning: could not check the live game result; not resuming" >&2
+        break
+        ;;
+    esac
     session=""
     if ! session="$(.venv/bin/python -m balatro_bench.pi_recovery --run-dir "$run_dir" 2>>"$run_dir/pi-recovery.err")"; then
       echo "note: the host found no safe pi recovery; wrapping up" >&2

@@ -261,9 +261,11 @@ After every agent segment ends, `run-bench.sh` writes that segment's log and
 `.exit` file, then asks the host-side `balatro_bench.pi_recovery` module whether
 continuing is safe. Before each decision it copies the game's current
 `events.jsonl`; a failed or empty copy stops recovery, so an earlier snapshot is
-never reused. The module refuses unless the original game is still running, the
-game has not ended, no server result exists, and the exact session recorded by
-the failed segment still exists locally and is complete.
+never reused. It also checks the live game container for
+`/run/result/server-result.json`; a result that is present, or a check that
+cannot run, stops recovery. The module refuses unless the original game is still
+running, the game has not ended, no server result exists, and the exact session
+recorded by the failed segment still exists locally and is complete.
 
 When it returns a session UUID, the harness starts the `agent` service alone with
 `docker compose run -T --no-deps`. The original game container, its ID, state,

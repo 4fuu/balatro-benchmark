@@ -15,6 +15,9 @@ CLEAN_LOG = ROOT / "tests" / "fixtures" / "pi" / "clean_exit.jsonl"
 PROVIDER_ERROR = ROOT / "tests" / "fixtures" / "pi" / "provider_error.jsonl"
 RUN_STAMP = "20261212-120000"
 RUN_DIR_NAME = f"{RUN_STAMP}Z-pi-ALPHA"
+NEXT_RUN_STAMP = "20261212-120001"
+NEXT_RUN_DIR_NAME = f"{NEXT_RUN_STAMP}Z-pi-ALPHA"
+RECOVERY_SESSION = "01a26974-0000-7000-8000-000000000001"
 
 FAKE_DOCKER = """#!/usr/bin/env bash
 set -euo pipefail
@@ -75,6 +78,14 @@ if [ "$cmd" = "compose" ]; then
       ;;
     *) exit 0 ;;
   esac
+fi
+if [ "$cmd" = "exec" ]; then
+  case "${FAKE_LIVE_RESULT:-absent}" in
+    absent) echo absent ;;
+    present) echo present ;;
+    *) exit 1 ;;
+  esac
+  exit 0
 fi
 if [ "$cmd" = "logs" ]; then
   cat "$FAKE_AGENT_LOG"
@@ -179,7 +190,7 @@ if [ "${FAKE_RECOVERY_BAD:-0}" = "1" ]; then
   exit 0
 fi
 if [ "$count" -le "${FAKE_RECOVERY_CALLS:-0}" ]; then
-  printf '01a26974-0000-7000-8000-%012x\\n' "$count"
+  printf '%s\\n' "${FAKE_RECOVERY_SESSION:?}"
   exit 0
 fi
 echo "no safe recovery" >&2
@@ -205,6 +216,7 @@ def _run_bench(
     precreate_run: bool = False,
     events_bad_at: int = 0,
     events_bad_kind: str = "fail",
+    live_result: str = "absent",
 ) -> tuple[subprocess.CompletedProcess, dict]:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -266,7 +278,19 @@ def _run_bench(
     _executable(fake_bin / "docker", FAKE_DOCKER)
     _executable(
         fake_bin / "date",
-        '#!/usr/bin/env bash\nprintf \'%s\\n\' "${FAKE_DATE:?}"\n',
+        """#!/usr/bin/env bash
+set -eu
+count_file="${FAKE_DATE_COUNT_FILE:-/dev/null}"
+count=0
+[ -f "$count_file" ] && count="$(cat "$count_file")"
+count=$((count + 1))
+printf '%s\\n' "$count" > "$count_file"
+if [ "$count" -gt 1 ] && [ -n "${FAKE_DATE_NEXT:-}" ]; then
+  printf '%s\\n' "$FAKE_DATE_NEXT"
+else
+  printf '%s\\n' "${FAKE_DATE:?}"
+fi
+""",
     )
     _executable(tmp_path / "fake_server.py", FAKE_SERVER)
     workspace = tmp_path / "workspace"
@@ -299,7 +323,11 @@ def _run_bench(
         "FAKE_RECOVERY_DUMP": str(tmp_path / "recovery.log"),
         "FAKE_RECOVERY_CALLS": str(recovery_calls),
         "FAKE_RECOVERY_BAD": "1" if recovery_bad else "0",
+        "FAKE_RECOVERY_SESSION": RECOVERY_SESSION,
+        "FAKE_LIVE_RESULT": live_result,
         "FAKE_DATE": RUN_STAMP,
+        "FAKE_DATE_NEXT": NEXT_RUN_STAMP,
+        "FAKE_DATE_COUNT_FILE": str(tmp_path / "date-count"),
         "FAKE_EVENTS_COUNT_FILE": str(tmp_path / "events-count"),
         "FAKE_EVENTS_BAD_AT": str(events_bad_at),
         "FAKE_EVENTS_BAD_KIND": events_bad_kind,
@@ -431,8 +459,11 @@ def test_run_bench_keeps_an_existing_same_second_archive(tmp_path: Path) -> None
     assert (old / "agent.log.exit").read_text(encoding="utf-8") == "23\n"
     assert sorted(path.name for path in runs.iterdir()) == [
         RUN_DIR_NAME,
-        f"{RUN_DIR_NAME}-1",
+        NEXT_RUN_DIR_NAME,
     ]
+    # The new run keeps the standard <timestamp>Z-<label>-<seed> shape the panel
+    # matches exactly; there is no numeric suffix.
+    assert NEXT_RUN_DIR_NAME.endswith("-ALPHA")
 
 
 def test_run_bench_does_not_resume_without_history(tmp_path: Path) -> None:
@@ -504,10 +535,7 @@ def test_pi_history_restarts_once_with_the_same_session(tmp_path: Path) -> None:
     assert "--no-deps" in agent_runs[0]
     assert " -T " in f" {agent_runs[0]} "
     assert "--rm" in agent_runs[0]
-    assert (
-        "BALATRO_BENCH_PI_RESUME_SESSION=01a26974-0000-7000-8000-000000000001"
-        in agent_runs[0]
-    )
+    assert f"BALATRO_BENCH_PI_RESUME_SESSION={RECOVERY_SESSION}" in agent_runs[0]
     assert " game " not in f" {agent_runs[0]} "
 
     records = _recovery_records(tmp_path / "recovery.log")
@@ -558,6 +586,33 @@ def test_pi_history_stops_when_live_events_are_not_fresh(
     assert len(agent_runs) == 1
 
 
+@pytest.mark.parametrize(
+    ("live_result", "warning"),
+    [
+        ("present", "the game already wrote its result"),
+        ("fail", "could not check the live game result"),
+    ],
+)
+def test_pi_history_stops_when_the_live_result_is_not_absent(
+    tmp_path: Path, live_result: str, warning: str
+) -> None:
+    completed, _ = _run_bench(
+        tmp_path,
+        model=None,
+        agent_log=PROVIDER_ERROR,
+        history=True,
+        recovery_calls=1,
+        live_result=live_result,
+    )
+
+    assert completed.returncode != 0
+    assert warning in completed.stderr
+    run_dir = next((tmp_path / "repo" / "runs").iterdir())
+    assert (run_dir / "agent.log.exit").read_text(encoding="utf-8").strip() == "0"
+    assert not (tmp_path / "recovery.log").exists()
+    assert not [line for line in _docker_lines(tmp_path) if line.startswith("run agent ")]
+
+
 def test_pi_history_restarts_at_most_three_times(tmp_path: Path) -> None:
     completed, _ = _run_bench(
         tmp_path,
@@ -586,9 +641,9 @@ def test_pi_history_restarts_at_most_three_times(tmp_path: Path) -> None:
 
     agent_runs = [line for line in docker_lines if line.startswith("run agent ")]
     assert len(agent_runs) == 3
-    for attempt, line in enumerate(agent_runs, start=1):
-        session = f"01a26974-0000-7000-8000-{attempt:012x}"
-        assert f"BALATRO_BENCH_PI_RESUME_SESSION={session}" in line
+    # Every restart continues the one session certified for this run.
+    for line in agent_runs:
+        assert f"BALATRO_BENCH_PI_RESUME_SESSION={RECOVERY_SESSION}" in line
         assert "--no-deps" in line
         assert " -T " in f" {line} "
     assert " game " not in f" {agent_runs[0]} "
