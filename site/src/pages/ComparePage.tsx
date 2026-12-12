@@ -145,6 +145,18 @@ const lateDenominator = (model: ModelDetail): number => {
 const lateConversion = (model: ModelDetail): number | null =>
   lateDenominator(model) > 0 ? (model.diagnostics?.late_conversion ?? null) : null;
 
+const compactDisplay = (value: number): number => {
+  if (value >= 1e9) return Number((value / 1e9).toFixed(2));
+  if (value >= 1e6) return Number((value / 1e6).toFixed(1));
+  if (value >= 1e3) return Number((value / 1e3).toFixed(1));
+  return Math.round(value);
+};
+
+const durationDisplay = (seconds: number): number => {
+  const total = Math.round(seconds);
+  return total >= 3600 ? Math.floor(total / 60) * 60 : total;
+};
+
 const directionOf = (delta: number): { label: string; tone: string } =>
   Math.abs(delta) <= 0.1
     ? { label: t(V2_COPY.level), tone: 'text-ink-3' }
@@ -368,7 +380,7 @@ export const ComparePage: Component<Props> = props => {
   const axisKeys = createMemo(() => Object.keys(props.manifest.axes));
   const axisRows = createMemo(() =>
     axisKeys().map(key => {
-      const values = entries().map(e => (e.model.axes_mean[key] ?? 0) * 100);
+      const values = entries().map(e => Math.round((e.model.axes_mean[key] ?? 0) * 100));
       return {
         key,
         label: t(AXIS_LABEL[key] ?? { zh: key, en: key }),
@@ -394,7 +406,7 @@ export const ComparePage: Component<Props> = props => {
       },
       {
         label: t(COPY.model.meanAnte),
-        values: list.map(e => e.model.mean_ante),
+        values: list.map(e => Number(e.model.mean_ante.toFixed(2))),
         text: (e: Entry) => e.model.mean_ante.toFixed(2),
       },
       {
@@ -416,17 +428,17 @@ export const ComparePage: Component<Props> = props => {
       },
       {
         label: t(COPY.record.invalidRate),
-        values: list.map(e => -e.model.invalid_rate),
+        values: list.map(e => -Number((e.model.invalid_rate * 100).toFixed(2))),
         text: (e: Entry) => formatPercent(e.model.invalid_rate, 2),
       },
       {
         label: t(COPY.compare.tokensPerRun),
-        values: list.map(e => -totalTokens(e.model.usage) / scored(e)),
+        values: list.map(e => -compactDisplay(totalTokens(e.model.usage) / scored(e))),
         text: (e: Entry) => formatCompact(totalTokens(e.model.usage) / scored(e)),
       },
       {
         label: t(COPY.compare.secondsPerRun),
-        values: list.map(e => -e.model.wall_time_seconds / scored(e)),
+        values: list.map(e => -durationDisplay(e.model.wall_time_seconds / scored(e))),
         text: (e: Entry) => formatDuration(e.model.wall_time_seconds / scored(e)),
       },
     ];
@@ -650,15 +662,18 @@ export const ComparePage: Component<Props> = props => {
               </tr>
               <Show when={!isV2()}>
                 <For each={GROUP_ORDER}>
-                  {group =>
-                    metricRow(
+                  {group => {
+                    const values = entries().map(e =>
+                      Number(e.model.group_scores[group].toFixed(1)),
+                    );
+                    return metricRow(
                       `${t(GROUP_LABEL[group])}`,
-                      entries().map(e => e.model.group_scores[group]),
+                      values,
                       e => e.model.group_scores[group].toFixed(1),
-                      leader(entries().map(e => e.model.group_scores[group])),
+                      leader(values),
                       () => `/${groupMax(props.manifest, group)}`,
-                    )
-                  }
+                    );
+                  }}
                 </For>
               </Show>
               <For each={facts()}>
