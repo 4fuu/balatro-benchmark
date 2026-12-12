@@ -31,17 +31,13 @@ jobs:
           bash -n \
             run-bench.sh \
             docker/entrypoint-server.sh \
-            docker/clients/pi/entrypoint.sh \
-            docker/clients/dima/entrypoint.sh \
-            docker/clients/uat/entrypoint.sh
+            docker/clients/pi/entrypoint.sh
       - name: Compose config
         run: |
-          for client in pi dima uat; do
-            CLIENT="$client" docker compose \
-              -f docker-compose.yml \
-              -f "docker/clients/$client/compose.yaml" \
-              config --quiet
-          done
+          docker compose \
+            -f docker-compose.yml \
+            -f docker/clients/pi/compose.yaml \
+            config --quiet
       - name: Build pi image
         run: docker compose -f docker-compose.yml -f docker/clients/pi/compose.yaml build
 
