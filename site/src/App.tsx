@@ -7,6 +7,7 @@ import { COPY, t } from './lib/i18n';
 import { listParam } from './lib/query';
 import { route } from './lib/router';
 import { ComparePage } from './pages/ComparePage';
+import { DeckPreview } from './pages/DeckPreview';
 import { Hero } from './pages/Hero';
 import { Home } from './pages/Home';
 import { ModelPage } from './pages/ModelPage';
@@ -122,6 +123,10 @@ const Routes: Component = () => {
             <ComparePage keys={compareKeys()} leaderboard={leaderboard()} manifest={manifest()} />
           </Errored>
         </Loading>
+      </Match>
+
+      <Match when={current().name === 'deck-preview'}>
+        <DeckPreview />
       </Match>
 
       <Match when={current().name === 'model'}>

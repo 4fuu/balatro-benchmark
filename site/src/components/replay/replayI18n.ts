@@ -44,6 +44,11 @@ export const RC = {
     phase: { zh: '阶段', en: 'Phase' },
     noScore: { zh: '尚未出牌', en: 'No hand yet' },
   },
+  card: {
+    faceDown: { zh: '牌背朝下', en: 'Face-down card' },
+    unknown: { zh: '未知牌', en: 'Unknown card' },
+    debuffed: { zh: '已削弱', en: 'Debuffed' },
+  },
   table: {
     jokers: { zh: '小丑牌', en: 'Jokers' },
     consumables: { zh: '消耗牌', en: 'Consumables' },
