@@ -78,7 +78,7 @@ max_steps       null
 
 The protocol is fixed: `deck` is `b_red`, `stake` is `1`, `client` is `pi`, and `clients` is `["pi"]`. `source_commit` is the commit actually tested, not the later data-only commit. `groups` and `axes` are empty objects. `batches[]` contains exactly one entry with the same `id`, `generated_at`, `source_commit`, `models`, `runs`, `runs_total`, and `runs_scored` fields as v1. The directory name, panel `batch_id`, and this entry's `id` must match. See [Scoring Standard v2](scoring.md).
 
-Panel `models` entries are public leaderboard keys, the comma-separated `init --models` list. They are not the temporary live `MODEL`/`PROVIDER` settings, and they may be outside the built-in catalog. Publication requires `--model-meta` to supply `name`, `provider`, and `model_id` for every unknown key; catalog keys inherit defaults. Temporary invocation IDs and gateway configuration are private and never published.
+`panel.models` is a JSON array of public leaderboard keys; the run workflow's `init --models` takes those keys as one comma-separated argument. The keys are not the temporary live `MODEL`/`PROVIDER` settings, and they may be outside the built-in catalog. Publication requires `--model-meta` to supply `name`, `provider`, and `model_id` for every unknown key; catalog keys inherit defaults. Temporary invocation IDs and gateway configuration are private and never published.
 
 ## `leaderboard.json`
 

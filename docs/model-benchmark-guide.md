@@ -61,7 +61,7 @@ git checkout -B data/YYYY-MM-DD-batch origin/main
 
 ### 5.1 Official v2 batch
 
-Use the existing `runs/ID/panel.json` and its sibling accepted-run rosters from the run workflow. The panel's `models` list is the comma-separated public-key list passed to `init --models`; these are leaderboard keys, not the temporary live `MODEL`/`PROVIDER` settings used during play. Public keys may be outside the built-in catalog. Do not initialize a new panel or launch games during publication.
+Use the existing `runs/ID/panel.json` and its sibling accepted-run rosters from the run workflow. `panel.models` is a JSON array of public leaderboard keys; the run workflow's `init --models` takes those keys as one comma-separated argument. These are leaderboard keys, not the temporary live `MODEL`/`PROVIDER` settings used during play. Public keys may be outside the built-in catalog. Do not initialize a new panel or launch games during publication.
 
 Set `TESTED_SHA` to the commit that actually ran the games, then publish:
 
@@ -99,7 +99,7 @@ The publisher validates before writing and fails on any of these conditions:
 
 Every model must publish 100 of 100 runs. `agent_exit` and `step_budget` are accepted endings and score the verified progress reached; they are not skipped. Only an engine-confirmed win sets `outcome.won`. Seeds must be fresh: the runner excludes seeds from the v1 root and other local panels, and the validator rejects a seed that already appears in the root or another published batch. Raw attempts not named in a roster are preserved in `runs/` and ignored, not rejected.
 
-If a run is missing or unverified, follow the recovery rules in §3. Only a verified infrastructure failure may be rerun; never replace a completed game or choose the best attempt.
+If a run is missing or unverified, or has a verified corrupted record, follow the recovery rules in §3. Only verified infrastructure failures and verified corrupted records may be rerun; never replace a completed game or choose the best attempt.
 
 `tools/validate_results.py --require-data` checks the v1 root and every published batch by default. Validate everything, then review and commit only the new batch directory:
 
@@ -170,23 +170,23 @@ When `publish.py`, the scoring formula, or the public replay schema changes on `
 
 ### v2 batch
 
-The publisher never overwrites a published batch. Re-export into a fresh ignored staging directory, inspect the result, and replace the committed directory only if the change is intentional.
+The publisher never overwrites a published batch. Re-export into a fresh ignored staging path, inspect the result, and replace the committed directory only if the change is intentional.
 
 1. Pull the latest `main` on the host holding `runs/`, and confirm `runs/<batch-id>/panel.json` plus every sibling accepted-run roster still exist.
 2. Confirm every run directory still has `events.jsonl`, `server-result.json`, and `transcript.json`. Live-captured v2 runs need no replay.
-3. Set `TESTED_SHA` to the batch's original `source_commit` from `results/v1/batches/ID/manifest.json`. Do not use the re-export commit. Re-run the publisher with the same panel, no `--merge`, and an empty `runs/staging/ID` path:
+3. Set `TESTED_SHA` to the batch's original `source_commit` from `results/v1/batches/ID/manifest.json`. Do not use the re-export commit. Re-run the publisher with the same panel, no `--merge`, and an empty path ending in `results/v1/batches/ID`, for example `runs/staging/results/v1/batches/ID`:
 
 ```bash
 .venv/bin/python tools/publish_results.py \
   --panel runs/ID/panel.json \
   --source-commit "${TESTED_SHA:?}" \
-  --out runs/staging/ID
+  --out runs/staging/results/v1/batches/ID
 ```
 
 4. Validate the staged bundle on its own, then validate the complete root and all batches:
 
 ```bash
-.venv/bin/python tools/validate_results.py --results-dir runs/staging/ID --require-data
+.venv/bin/python tools/validate_results.py --results-dir runs/staging/results/v1/batches/ID --require-data
 .venv/bin/python tools/validate_results.py --require-data
 ```
 
