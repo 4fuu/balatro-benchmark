@@ -6,6 +6,7 @@ import { RecordCell } from '../components/RecordCell';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { formatCompact, formatInt, padRank, totalTokens } from '../lib/format';
 import { COPY, GROUP_LABEL, handName, t } from '../lib/i18n';
+import { attachHomeScroll } from '../lib/homeScroll';
 import { afterFlush, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
 import { flagParam, listParam, writeParam } from '../lib/query';
 import { navigate, route, setQuery } from '../lib/router';
@@ -90,7 +91,7 @@ export const Home: Component<Props> = props => {
   onSettled(() => {
     const el = root;
     if (!el) return;
-    const cleanups: Array<() => void> = [revealOnScroll(el)];
+    const cleanups: Array<() => void> = [revealOnScroll(el), attachHomeScroll()];
     if (tableWrap) cleanups.push(attachStickyHead(tableWrap, 76));
 
     if (!reducedMotion()) {

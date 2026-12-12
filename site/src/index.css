@@ -51,6 +51,35 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* The home page hides the page scrollbar but keeps its measured gutter, so
+   the layout does not jump when the bar disappears. Only the root bar is
+   affected; nested scrollers keep their own scrollbars. */
+html.home-scroll-hidden::-webkit-scrollbar {
+  width: var(--home-scrollbar-gutter, 15px);
+  height: var(--home-scrollbar-gutter, 15px);
+}
+
+html.home-scroll-hidden::-webkit-scrollbar-track,
+html.home-scroll-hidden::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+@supports (-moz-appearance: none) {
+  /* Firefox keeps the scrollbar's gutter when only its colours go
+     transparent; descendants inherit the colour, so reset them. */
+  html.home-scroll-hidden {
+    scrollbar-color: transparent transparent;
+  }
+
+  html.home-scroll-hidden * {
+    scrollbar-color: auto;
+  }
+
+  html.home-scroll-hidden .lb-scroll {
+    scrollbar-color: rgba(245, 242, 235, 0.14) transparent;
+  }
+}
+
 .num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
