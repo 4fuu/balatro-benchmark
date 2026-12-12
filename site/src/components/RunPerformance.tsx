@@ -27,6 +27,7 @@ interface Props {
 }
 
 interface ChartSeries {
+  key: string;
   name: string;
   color: string;
   values: Array<number | null>;
@@ -54,8 +55,10 @@ const LinePanel: Component<{
   scale: string;
   labels: string[];
   series: ChartSeries[];
+  activeKey: string | null;
   format: (value: number) => string;
   tick: (value: number) => string;
+  tooltipNote?: string;
   empty: string;
 }> = props => {
   let host: HTMLDivElement | undefined;
@@ -95,6 +98,15 @@ const LinePanel: Component<{
   const values = () =>
     props.series.flatMap(series => series.values.filter((value): value is number => value !== null));
   const hasData = () => values().length > 0;
+  const drawSeries = createMemo(() => {
+    if (!props.activeKey) return props.series;
+    return [
+      ...props.series.filter(series => series.key !== props.activeKey),
+      ...props.series.filter(series => series.key === props.activeKey),
+    ];
+  });
+  const isActive = (series: ChartSeries) => props.activeKey === series.key;
+  const isDimmed = (series: ChartSeries) => props.activeKey !== null && !isActive(series);
 
   const move = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -192,20 +204,22 @@ const LinePanel: Component<{
               />
             </Show>
 
-            <For each={props.series}>
+            <For each={drawSeries()}>
               {series => (
                 <path
+                  data-series-key={series.key}
                   d={path(series.values)}
                   fill="none"
                   stroke={series.color}
-                  stroke-width="1.5"
+                  stroke-width={isActive(series) ? 2.2 : isDimmed(series) ? 1.15 : 1.5}
+                  stroke-opacity={isDimmed(series) ? 0.22 : 1}
                   stroke-linejoin="round"
                   stroke-linecap="round"
                 />
               )}
             </For>
 
-            <For each={props.series}>
+            <For each={drawSeries()}>
               {series => (
                 <For each={series.values}>
                   {(value, index) => (
@@ -213,9 +227,25 @@ const LinePanel: Component<{
                       <circle
                         cx={xAt(index())}
                         cy={yAt(value!)}
-                        r={hover() === index() ? 3 : 1.7}
+                        r={
+                          hover() === index()
+                            ? isActive(series)
+                              ? 3.5
+                              : 3
+                            : isActive(series)
+                              ? 2.1
+                              : 1.7
+                        }
                         fill={series.color}
-                        fill-opacity={hover() === index() ? 1 : 0.72}
+                        fill-opacity={
+                          isActive(series)
+                            ? 1
+                            : isDimmed(series)
+                              ? 0.18
+                              : hover() === index()
+                                ? 1
+                                : 0.72
+                        }
                       />
                     </Show>
                   )}
@@ -246,15 +276,25 @@ const LinePanel: Component<{
               <div class="num mb-1 text-[9.5px] tracking-[0.06em] text-ink-3">
                 {props.labels[hover()!]}
               </div>
+              <Show when={props.tooltipNote}>
+                <div class="mb-1.5 border-b border-[rgba(245,242,235,0.08)] pb-1.5 text-[9px] leading-[1.4] text-ink-3">
+                  {props.tooltipNote}
+                </div>
+              </Show>
               <For each={props.series}>
                 {series => (
-                  <div class="flex items-baseline justify-between gap-2 text-[10.5px] leading-[1.55]">
+                  <div
+                    class="flex items-baseline justify-between gap-2 text-[10.5px] leading-[1.55]"
+                    style={{ opacity: isDimmed(series) ? 0.45 : 1 }}
+                  >
                     <span class="flex min-w-0 items-center gap-1.5">
                       <span
                         class="block h-[6px] w-[6px] shrink-0 rounded-full"
                         style={{ 'background-color': series.color }}
                       />
-                      <span class="truncate text-ink-2">{series.name}</span>
+                      <span class={['truncate', isActive(series) ? 'text-ink' : 'text-ink-2'].join(' ')}>
+                        {series.name}
+                      </span>
                     </span>
                     <span class="num shrink-0" style={{ color: toneOf(series.color) }}>
                       {series.values[hover()!] === null ? '—' : props.format(series.values[hover()!]!)}
@@ -349,12 +389,14 @@ const BarPanel: Component<{
   title: string;
   scale: string;
   items: BarValue[];
+  activeKey: string | null;
   format: (value: number) => string;
   empty: string;
 }> = props => {
   const [hover, setHover] = createSignal<string | null>(null);
   const rowHeight = () => (props.items.length <= 1 ? 46 : props.items.length === 2 ? 40 : 30);
   const gap = () => (props.items.length <= 2 ? 10 : 6);
+  const highlighted = () => props.activeKey ?? hover();
 
   return (
     <article data-reveal class="rounded-[14px] bg-elevated p-4 sm:p-5">
@@ -385,7 +427,7 @@ const BarPanel: Component<{
                   <DitherBar
                     value={item.value}
                     color={item.color}
-                    dimmed={hover() !== null && hover() !== item.key}
+                    dimmed={highlighted() !== null && highlighted() !== item.key}
                   />
                 </span>
                 <span class="num w-[46px] shrink-0 text-right text-[11.5px] text-ink">
@@ -414,8 +456,15 @@ export const RunPerformance: Component<Props> = props => {
   );
   const [editorOpen, setEditorOpen] = createSignal(false);
   const [search, setSearch] = createSignal('');
+  const [hoveredKey, setHoveredKey] = createSignal<string | null>(null);
+  const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
+  const [pinnedKey, setPinnedKey] = createSignal<string | null>(null);
 
   const customKeys = () => (custom()?.models === props.models ? custom()!.keys : null);
+  const activeKey = () => {
+    const key = hoveredKey() ?? focusedKey() ?? pinnedKey();
+    return key && keys().includes(key) ? key : null;
+  };
 
   const modelMap = createMemo(
     () => new Map(props.models.map(model => [model.key, model] as const)),
@@ -448,13 +497,25 @@ export const RunPerformance: Component<Props> = props => {
   const isCustom = () => customKeys() !== null;
   const full = () => keys().length >= MAX_MODELS;
 
+  const clearHighlight = (key: string) => {
+    if (hoveredKey() === key) setHoveredKey(null);
+    if (focusedKey() === key) setFocusedKey(null);
+    if (pinnedKey() === key) setPinnedKey(null);
+  };
+
+  const togglePinned = (key: string) => {
+    setPinnedKey(current => (current === key ? null : key));
+  };
+
   const removeModel = (key: string) => {
+    clearHighlight(key);
     setCustom({ models: props.models, keys: keys().filter(item => item !== key) });
   };
 
   const addModel = (key: string) => {
     if (keys().includes(key)) return;
     const current = keys();
+    if (current.length >= MAX_MODELS) clearHighlight(current[MAX_MODELS - 1]);
     setCustom({
       models: props.models,
       keys:
@@ -466,6 +527,9 @@ export const RunPerformance: Component<Props> = props => {
   };
 
   const restoreDefault = () => {
+    setHoveredKey(null);
+    setFocusedKey(null);
+    setPinnedKey(null);
     setCustom(null);
     setSearch('');
   };
@@ -490,6 +554,7 @@ export const RunPerformance: Component<Props> = props => {
 
   const series = (values: (model: LeaderboardModel) => Array<number | null>): ChartSeries[] =>
     selected().map((model, index) => ({
+      key: model.key,
       name: model.name,
       color: compareColor(index),
       values: values(model),
@@ -602,9 +667,43 @@ export const RunPerformance: Component<Props> = props => {
                   class="block h-[7px] w-[7px] shrink-0 rounded-full"
                   style={{ 'background-color': compareColor(index()) }}
                 />
-                <span class="max-w-[180px] truncate text-[12px] text-ink-2" title={model.name}>
+                <button
+                  type="button"
+                  data-model-key={model.key}
+                  class={[
+                    'min-w-0 max-w-[180px] truncate rounded-[2px] border-0 bg-transparent p-0 text-left text-[12px] outline-none transition-colors focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-cobalt/60',
+                    activeKey() === model.key
+                      ? 'text-ink underline decoration-[rgba(245,242,235,0.38)] underline-offset-4'
+                      : 'text-ink-2 hover:text-ink',
+                    pinnedKey() === model.key ? 'font-medium' : '',
+                  ].join(' ')}
+                  title={model.name}
+                  aria-label={`${t(COPY.performance.highlight)} ${model.name}`}
+                  aria-pressed={pinnedKey() === model.key ? 'true' : 'false'}
+                  onPointerEnter={() => setHoveredKey(model.key)}
+                  onPointerLeave={() => setHoveredKey(null)}
+                  onFocus={() => setFocusedKey(model.key)}
+                  onBlur={() => setFocusedKey(null)}
+                  onClick={event => {
+                    const pointerType = (event as MouseEvent & { pointerType?: string }).pointerType;
+                    if (pointerType === 'touch') {
+                      setHoveredKey(model.key);
+                      setFocusedKey(model.key);
+                      togglePinned(model.key);
+                    } else if (event.detail === 0) {
+                      togglePinned(model.key);
+                    }
+                  }}
+                  onKeyDown={event => {
+                    if (event.key !== 'Escape') return;
+                    setPinnedKey(null);
+                    setHoveredKey(null);
+                    setFocusedKey(null);
+                    event.currentTarget.blur();
+                  }}
+                >
                   {model.name}
-                </span>
+                </button>
                 <button
                   type="button"
                   class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[12px] leading-none text-ink-3 transition-colors hover:bg-[rgba(245,242,235,0.08)] hover:text-ink"
@@ -683,6 +782,7 @@ export const RunPerformance: Component<Props> = props => {
             scale="0–100%"
             labels={['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8']}
             series={reachSeries()}
+            activeKey={activeKey()}
             format={formatPercent}
             tick={value => `${value}%`}
             empty="—"
@@ -692,7 +792,9 @@ export const RunPerformance: Component<Props> = props => {
             scale="0–100"
             labels={['1–5', '6–10', '11–15', '16–20']}
             series={historySeries()}
+            activeKey={activeKey()}
             format={formatScore}
+            tooltipNote={t(COPY.performance.historyPooled)}
             tick={value => String(value)}
             empty="—"
           />
@@ -700,6 +802,7 @@ export const RunPerformance: Component<Props> = props => {
             title={t(COPY.performance.floor)}
             scale="0–100"
             items={floorItems()}
+            activeKey={activeKey()}
             format={formatScore}
             empty="—"
           />
@@ -707,6 +810,7 @@ export const RunPerformance: Component<Props> = props => {
             title={t(COPY.performance.win)}
             scale="0–100%"
             items={winItems()}
+            activeKey={activeKey()}
             format={formatPercent}
             empty="—"
           />
