@@ -93,6 +93,7 @@ export function resolveBatchSelection(
 
 const bundleCache = new Map<string, Promise<BundleData>>();
 const siteCache = new Map<string, SiteData>();
+const [activeBase, setActiveBase] = createSignal(RESULTS_ROOT);
 const [resolvedBatchId, setResolvedBatchId] = createSignal<string | null>(null);
 const [resolvedStandard, setResolvedStandard] = createSignal<string | null>(null);
 export { resolvedBatchId, resolvedStandard };
@@ -102,15 +103,8 @@ export { resolvedBatchId, resolvedStandard };
  * never from the memo that loads the data: a synchronous cache hit would
  * otherwise write reactive state inside an owned computation.
  */
-let activeBundleBase = RESULTS_ROOT;
 export function activateSite(site: SiteData): void {
-  if (activeBundleBase !== site.bundle.base) {
-    activeBundleBase = site.bundle.base;
-    // Progress belongs to the bundle currently being loaded, never the previous
-    // one. Resolved run-index caches stay keyed by base and remain reusable.
-    setRunsLoad(null);
-    setRunsOrigin(null);
-  }
+  setActiveBase(site.bundle.base);
   setResolvedBatchId(site.selection.id);
   setResolvedStandard(site.bundle.manifest.standard);
 }
@@ -226,9 +220,45 @@ export interface RunsOrigin {
   bytes: number;
 }
 
-const [runsLoad, setRunsLoad] = createSignal<RunsLoad | null>(null);
-const [runsOrigin, setRunsOrigin] = createSignal<RunsOrigin | null>(null);
-export { runsLoad, runsOrigin };
+interface RunIndexState {
+  resolved?: RunIndexEntry[];
+  pending?: Promise<RunIndexEntry[]>;
+  origin?: RunsOrigin;
+  load?: RunsLoad | null;
+}
+
+const runIndexes = new Map<string, RunIndexState>();
+const [runsStateVersion, setRunsStateVersion] = createSignal(0);
+
+function runIndexState(base: string): RunIndexState {
+  let state = runIndexes.get(base);
+  if (!state) {
+    state = {};
+    runIndexes.set(base, state);
+  }
+  return state;
+}
+
+function bumpRunsState(): void {
+  setRunsStateVersion(version => version + 1);
+}
+
+function setRunsLoad(base: string, load: RunsLoad | null): void {
+  runIndexState(base).load = load;
+  bumpRunsState();
+}
+
+/** Progress for the bundle currently rendered, never another bundle's. */
+export const runsLoad = (): RunsLoad | null => {
+  runsStateVersion();
+  return runIndexes.get(activeBase())?.load ?? null;
+};
+
+/** Where the rendered bundle's rows came from, including a cached index. */
+export const runsOrigin = (): RunsOrigin | null => {
+  runsStateVersion();
+  return runIndexes.get(activeBase())?.origin ?? null;
+};
 
 const isGzip = (bytes: Uint8Array): boolean => bytes[0] === 0x1f && bytes[1] === 0x8b;
 
@@ -258,7 +288,7 @@ async function fetchRunsBundle(base: string): Promise<BundleResult | null> {
   if (!res.ok || !res.body) return null;
 
   const total = Number(res.headers.get('content-length') ?? 0);
-  setRunsLoad({ source: 'bundle', loaded: 0, total });
+  setRunsLoad(base, { source: 'bundle', loaded: 0, total });
 
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -268,7 +298,7 @@ async function fetchRunsBundle(base: string): Promise<BundleResult | null> {
     if (done) break;
     chunks.push(value);
     loaded += value.byteLength;
-    setRunsLoad({ source: 'bundle', loaded, total });
+    setRunsLoad(base, { source: 'bundle', loaded, total });
   }
 
   try {
@@ -293,7 +323,7 @@ function concat(chunks: Uint8Array[], length: number): Uint8Array<ArrayBuffer> {
 }
 
 async function fetchFiles(base: string, ids: string[], into: Map<string, RunDetail>): Promise<void> {
-  setRunsLoad({ source: 'files', loaded: 0, total: ids.length });
+  setRunsLoad(base, { source: 'files', loaded: 0, total: ids.length });
   let next = 0;
   let loaded = 0;
   const worker = async () => {
@@ -301,24 +331,22 @@ async function fetchFiles(base: string, ids: string[], into: Map<string, RunDeta
       const id = ids[next++];
       into.set(id, await fetchRun(id, base));
       loaded += 1;
-      setRunsLoad({ source: 'files', loaded, total: ids.length });
+      setRunsLoad(base, { source: 'files', loaded, total: ids.length });
     }
   };
   await Promise.all(Array.from({ length: Math.min(FILE_CONCURRENCY, ids.length) }, worker));
 }
 
-interface RunIndexState {
-  resolved?: RunIndexEntry[];
-  pending?: Promise<RunIndexEntry[]>;
-}
-
-const runIndexes = new Map<string, RunIndexState>();
-
 function manifestRunIds(manifest: Manifest): string[] {
   return (manifest.batches ?? []).flatMap(batch => (Array.isArray(batch.runs) ? batch.runs : []));
 }
 
-async function loadRunIndex(manifest: Manifest, base: string): Promise<RunIndexEntry[]> {
+interface RunIndexResult {
+  rows: RunIndexEntry[];
+  origin: RunsOrigin;
+}
+
+async function loadRunIndex(manifest: Manifest, base: string): Promise<RunIndexResult> {
   const records = new Map<string, RunDetail>();
   const bundled = await fetchRunsBundle(base);
 
@@ -339,17 +367,20 @@ async function loadRunIndex(manifest: Manifest, base: string): Promise<RunIndexE
 
   const missing = ids.filter(id => !records.has(id));
   if (missing.length > 0) await fetchFiles(base, missing, records);
-  setRunsLoad(null);
-  setRunsOrigin({
-    source: fromBundle === 0 ? 'files' : missing.length === 0 ? 'bundle' : 'mixed',
-    bytes: bundled?.bytes ?? 0,
-  });
 
-  return ids
+  const rows = ids
     .map(id => records.get(id))
     .filter((run): run is RunDetail => run !== undefined)
     .map(toRunIndex)
     .sort((a, b) => (a.run_id < b.run_id ? 1 : a.run_id > b.run_id ? -1 : 0));
+
+  return {
+    rows,
+    origin: {
+      source: fromBundle === 0 ? 'files' : missing.length === 0 ? 'bundle' : 'mixed',
+      bytes: bundled?.bytes ?? 0,
+    },
+  };
 }
 
 /**
@@ -361,15 +392,14 @@ export function fetchRunIndex(
   manifest: Manifest,
   base: string,
 ): RunIndexEntry[] | Promise<RunIndexEntry[]> {
-  let state = runIndexes.get(base);
-  if (!state) {
-    state = {};
-    runIndexes.set(base, state);
-  }
+  const state = runIndexState(base);
   if (state.resolved) return state.resolved;
-  state.pending ??= loadRunIndex(manifest, base).then(rows => {
-    state.resolved = rows;
-    return rows;
+  state.pending ??= loadRunIndex(manifest, base).then(result => {
+    state.resolved = result.rows;
+    state.origin = result.origin;
+    state.load = null;
+    bumpRunsState();
+    return result.rows;
   });
   return state.pending;
 }
