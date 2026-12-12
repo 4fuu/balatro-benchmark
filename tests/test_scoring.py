@@ -451,6 +451,30 @@ def test_validity_is_pure_invalid_rate(tmp_path: Path) -> None:
     assert no_discards["axes"]["validity"] == pytest.approx(1.0)
 
 
+def test_economy_clamps_negative_bankroll_at_zero(tmp_path: Path) -> None:
+    mixed = make_run(
+        tmp_path / "runs",
+        "20261210-000079Z-debt-model-DEBT01",
+        seed="DEBT01",
+        max_ante=2,
+        dollars={1: -20, 2: 10},
+    )
+    mixed_scored = evaluate_run(mixed)
+    assert mixed_scored is not None
+    assert mixed_scored["axes"]["economy"] == pytest.approx(0.28)
+
+    all_debt = make_run(
+        tmp_path / "runs",
+        "20261210-000079Z-debt-model-DEBT02",
+        seed="DEBT02",
+        max_ante=2,
+        dollars={1: -20, 2: -5},
+    )
+    debt_scored = evaluate_run(all_debt)
+    assert debt_scored is not None
+    assert debt_scored["axes"]["economy"] == pytest.approx(0.0)
+
+
 def test_the_score_cli_discovers_labels_and_writes_its_output(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
     make_run(runs, "20261210-000080Z-alpha-model-AAAAAA", seed="AAAAAA", max_ante=3)

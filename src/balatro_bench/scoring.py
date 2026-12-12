@@ -369,8 +369,8 @@ def _economy(
     dollars = [_dollars(event) for event in cash_outs]
     interest = 0.0
     if dollars:
-        interest = 0.6 * _mean(min(amount / 25, 1.0) for amount in dollars) + 0.4 * min(
-            max(dollars) / 25, 1.0
+        interest = 0.6 * _mean(clamp(amount / 25) for amount in dollars) + 0.4 * clamp(
+            max(dollars) / 25
         )
 
     rerolls = [
