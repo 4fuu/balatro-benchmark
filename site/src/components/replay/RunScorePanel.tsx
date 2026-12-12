@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
 import { createMemo, For, Show } from 'solid-js';
 import { formatScore } from '../../lib/format';
+import { DotBar } from '../DotBar';
 import { t } from '../../lib/i18n';
 import { scoringHref } from '../../lib/router';
 import { roundScore, v2ScoreLadder, v2Stages } from '../../lib/scoring';
@@ -142,15 +143,17 @@ export const RunScorePanel: Component<Props> = props => {
                         </span>
                       </Show>
                     </th>
-                    <td>
-                      <div class="flex items-center gap-2 sm:gap-4">
-                        <div aria-hidden="true" class="h-2 flex-1 rounded-sm bg-ink/5 sm:h-2.5">
-                          <div
-                            class={`h-full rounded-sm ${current() ? 'bg-gold' : 'bg-[#57647b]'}`}
-                            style={{ width: `${score}%` }}
-                          />
-                        </div>
-                        <span class={`w-[5ch] ${current() ? 'text-gold' : 'text-ink'}`}>{formatScore(score)}</span>
+                    <td class="min-w-0">
+                      <div class="flex min-w-0 items-center gap-2 sm:gap-4">
+                        <DotBar
+                          value={score / 100}
+                          dots={24}
+                          tone={current() ? 'gold' : 'muted'}
+                          label={`${formatScore(score)} / 100`}
+                        />
+                        <span class={`num w-[5ch] shrink-0 ${current() ? 'text-gold' : 'text-ink'}`}>
+                          {formatScore(score)}
+                        </span>
                       </div>
                     </td>
                     <td>{stage() ? `+${formatScore(score - ladder[stage() - 1])}` : '—'}</td>

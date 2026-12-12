@@ -162,7 +162,7 @@ export const ModelPage: Component<Props> = props => {
                         </span>
                       </div>
                     </div>
-                    <div class="flex-1">
+                    <div class="w-0 min-w-0 flex-1">
                       <DotBar
                         value={props.model.group_scores[group] / groupMax(props.manifest, group)}
                         dots={24}

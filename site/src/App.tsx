@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, Errored, Loading, Match, Show, Switch } from 'solid-js';
+import { DotBar } from './components/DotBar';
 import { Footer } from './components/Footer';
 import { TopNav } from './components/TopNav';
 import {
@@ -36,12 +37,19 @@ const LoadError: Component<{ message: string }> = props => (
   <p class="shell relative z-10 py-16 text-[13px] text-ink-2">{props.message}</p>
 );
 
-const formatBytes = (n: number): string =>
-  n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+const formatBytes = (n: number): string => {
+  if (n >= 1048576) return `${(n / 1048576).toFixed(1)} MB`;
+  if (n >= 1024) return `${Math.round(n / 1024)} KB`;
+  return `${n} B`;
+};
 
 /** Shown while the runs page downloads its records, with real progress. */
 const RunsLoading: Component = () => {
   const load = () => runsLoad();
+  const knownTotal = () => {
+    const state = load();
+    return !!state && state.total > 0;
+  };
   const percent = () => {
     const state = load();
     if (!state || state.total <= 0) return 0;
@@ -51,11 +59,14 @@ const RunsLoading: Component = () => {
     const state = load();
     if (!state) return '';
     if (state.source === 'bundle') {
-      return state.total > 0
-        ? `${formatBytes(state.loaded)} / ${formatBytes(state.total)}`
-        : formatBytes(state.loaded);
+      const amount =
+        state.total > 0
+          ? `${formatBytes(state.loaded)} / ${formatBytes(state.total)}`
+          : formatBytes(state.loaded);
+      return state.total > 0 ? `${amount} · ${percent()}%` : amount;
     }
-    return `${state.loaded} / ${state.total} ${t(COPY.runs.count)}`;
+    const amount = `${state.loaded} / ${state.total} ${t(COPY.runs.count)}`;
+    return state.total > 0 ? `${amount} · ${percent()}%` : amount;
   };
 
   return (
@@ -66,10 +77,13 @@ const RunsLoading: Component = () => {
           <span>{t(COPY.runs.loading)}</span>
           <span class="num text-ink-3">{count()}</span>
         </div>
-        <div class="mt-2.5 h-[2px] w-full overflow-hidden bg-[rgba(245,242,235,0.08)]">
-          <div
-            class="h-[2px] bg-cobalt transition-[width] duration-150"
-            style={{ width: `${percent()}%` }}
+        <div class="mt-3 w-full">
+          <DotBar
+            value={knownTotal() ? percent() / 100 : 0}
+            dots={52}
+            loading
+            indeterminate={!knownTotal()}
+            label={count() ? `${t(COPY.runs.loading)} · ${count()}` : t(COPY.runs.loading)}
           />
         </div>
         <p class="mt-3 text-[12px] leading-[1.6] text-ink-3">{t(COPY.runs.loadingHint)}</p>

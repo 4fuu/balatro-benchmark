@@ -1,52 +1,59 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onSettled } from 'solid-js';
 import { gsap, reducedMotion } from '../lib/motion';
+import './DotBar.css';
 
 interface DotBarProps {
   /** 0..1 */
   value: number;
   dots?: number;
-  tone?: 'cobalt' | 'gold';
+  tone?: 'cobalt' | 'gold' | 'muted';
   label?: string;
+  loading?: boolean;
+  indeterminate?: boolean;
 }
+
+const clamp = (value: number): number => Math.max(0, Math.min(1, value));
+const densities = [16, 14, 12, 10, 8, 6, 4, 2] as const;
 
 export const DotBar: Component<DotBarProps> = props => {
   const dots = () => props.dots ?? 16;
-  const [lit, setLit] = createSignal(0);
+  const [shown, setShown] = createSignal(0);
   let host: HTMLSpanElement | undefined;
   let played = false;
+  let tween: gsap.core.Tween | undefined;
 
-  const target = createMemo(() =>
-    Math.max(0, Math.min(dots(), Math.round(props.value * dots()))),
-  );
+  const target = createMemo(() => clamp(props.value));
+  const progress = () => (props.loading || props.indeterminate ? target() : shown());
 
   const run = () => {
-    const to = target();
+    if (played) return;
     played = true;
-    if (reducedMotion()) {
-      setLit(to);
+    const to = target();
+    if (props.loading || props.indeterminate || reducedMotion()) {
+      setShown(to);
       return;
     }
     const state = { v: 0 };
-    gsap.to(state, {
+    tween = gsap.to(state, {
       v: to,
       duration: 0.35,
       ease: 'power2.out',
-      onUpdate: () => setLit(Math.round(state.v)),
-      onComplete: () => setLit(to),
+      onUpdate: () => setShown(state.v),
+      onComplete: () => setShown(to),
     });
   };
 
   createEffect(
     () => target(),
     to => {
-      if (played) setLit(to);
+      if (played && !props.loading && !props.indeterminate) setShown(to);
     },
   );
 
   onSettled(() => {
     const el = host;
-    if (!el) return;
+    if (!el || props.loading || props.indeterminate) return;
     const io = new IntersectionObserver(
       entries => {
         if (entries.some(e => e.isIntersecting)) {
@@ -57,33 +64,41 @@ export const DotBar: Component<DotBarProps> = props => {
       { threshold: 0.4 },
     );
     io.observe(el);
-    return () => io.disconnect();
+    return () => {
+      io.disconnect();
+      tween?.kill();
+    };
   });
-
-  const indices = () => Array.from({ length: dots() }, (_, i) => i);
 
   return (
     <span
       ref={el => (host = el)}
-      class="inline-flex items-center gap-[3px]"
-      role="img"
-      aria-label={props.label ?? `${Math.round(props.value * 100)}%`}
+      class="dither-meter"
+      data-tone={props.tone ?? 'cobalt'}
+      data-loading={props.loading ? 'true' : 'false'}
+      data-indeterminate={props.indeterminate ? 'true' : 'false'}
+      style={{
+        '--dot-bar-dots': dots(),
+        '--dot-bar-progress': `${progress() * 100}%`,
+      }}
+      role="progressbar"
+      aria-label={props.label ?? `${Math.round(target() * 100)}%`}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={props.indeterminate ? undefined : Math.round(target() * 100)}
     >
-      <For each={indices()}>
-        {i => (
-          <span
-            class="block h-[5px] w-[5px] rounded-full transition-colors duration-150"
-            style={{
-              'background-color':
-                i < lit()
-                  ? props.tone === 'gold'
-                    ? 'var(--color-gold)'
-                    : 'var(--color-cobalt)'
-                  : 'rgba(245, 242, 235, 0.12)',
-            }}
-          />
-        )}
-      </For>
+      <span class="dither-meter__fill" aria-hidden="true">
+        <For each={densities}>
+          {(density, index) => (
+            <span
+              class="dither-meter__band"
+              data-density={density}
+              style={{ left: `${index() * 12.5}%` }}
+            />
+          )}
+        </For>
+      </span>
+      <span class="dither-meter__endpoint" aria-hidden="true" />
     </span>
   );
 };
