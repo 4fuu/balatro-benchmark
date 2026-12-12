@@ -100,11 +100,11 @@ export const BalatroTableStage: Component<Props> = props => {
   const scoreValue = () => (f().scoreTotal === null ? null : f().scoreTotal);
 
   return (
-    <div class="overflow-hidden rounded-[16px] bg-[#0A0C12] shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)]">
-      <div class="grid gap-0 lg:grid-cols-[252px_1fr]">
+    <div class="h-[1284px] w-full max-w-full overflow-hidden rounded-[16px] bg-[#0A0C12] shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)] sm:h-[1130px] lg:h-[610px]">
+      <div class="grid h-full min-h-0 min-w-0 grid-rows-[520px_minmax(0,1fr)] gap-0 lg:grid-cols-[252px_minmax(0,1fr)] lg:grid-rows-1">
         {/* ---------------- Left in-game HUD ---------------- */}
-        <aside class="flex flex-col gap-3 bg-[#080A0F] p-4 lg:border-r lg:border-[rgba(245,242,235,0.08)]">
-          <div class="rounded-[10px] bg-[#0B0D14] p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)]">
+        <aside class="replay-scroll flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto bg-[#080A0F] p-4 lg:border-r lg:border-[rgba(245,242,235,0.08)]">
+          <div class="replay-scroll h-[153px] shrink-0 overflow-y-auto rounded-[10px] bg-[#0B0D14] p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)]">
             <div class="flex items-center justify-between gap-2">
               <span
                 class={[
@@ -155,7 +155,7 @@ export const BalatroTableStage: Component<Props> = props => {
           {/* Hand + chips x mult */}
           <div
             class={[
-              'rounded-[10px] p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)] transition-colors duration-300',
+              'replay-scroll h-[185px] shrink-0 overflow-y-auto rounded-[10px] p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)] transition-colors duration-300',
               f().isBest ? 'bg-[#17130A] shadow-[inset_0_0_0_1px_rgba(230,194,122,0.45)]' : 'bg-[#0B0D14]',
             ]}
           >
@@ -209,7 +209,7 @@ export const BalatroTableStage: Component<Props> = props => {
             </Show>
           </div>
 
-          <div class="rounded-[10px] bg-[#0B0D14] p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)]">
+          <div class="replay-scroll h-[121px] shrink-0 overflow-y-auto rounded-[10px] bg-[#0B0D14] p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)]">
             <div class="flex items-baseline justify-between">
               <span class="text-[10.5px] tracking-[0.08em] text-ink-3">{t(RC.hud.bankroll)}</span>
               <span class="num text-[19px] leading-none text-gold">${f().dollars}</span>
@@ -234,14 +234,14 @@ export const BalatroTableStage: Component<Props> = props => {
 
         {/* ---------------- Felt playfield ---------------- */}
         <div
-          class="flex min-h-[430px] flex-col gap-3 p-4"
+          class="flex min-h-0 min-w-0 flex-col gap-3 p-4"
           style={{
             background:
               'radial-gradient(120% 90% at 50% 0%, #0F2A22 0%, #0B1D18 46%, #090B10 100%)',
           }}
         >
           {/* Tier 1: joker shelf */}
-          <div class="rounded-[12px] bg-[#0B0D14]/80 p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)]">
+          <div class="replay-scroll h-[246px] shrink-0 overflow-y-auto rounded-[12px] bg-[#0B0D14]/80 p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)] sm:h-[168px] xl:h-[140px]">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-[10.5px] tracking-[0.08em] text-ink-3">{t(RC.table.jokers)}</span>
               <div class="flex flex-wrap items-center gap-2">
@@ -305,16 +305,49 @@ export const BalatroTableStage: Component<Props> = props => {
           </div>
 
           {/* Tier 2: action stage */}
-          <div class="flex min-h-[156px] flex-1 flex-col justify-center rounded-[12px] bg-[#080A0F]/55 p-4 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.06)]">
-            <Show when={!f().ok}>
-              <div class="mb-3 self-start rounded-full bg-crimson/16 px-2.5 py-1 text-[11px] leading-none text-crimson">
-                {t(RC.table.invalid)}
-              </div>
-            </Show>
+          <div class="replay-scroll flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[12px] bg-[#080A0F]/55 p-4 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.06)]">
+            <div class="my-auto w-full">
+              <Show when={!f().ok}>
+                <div class="mb-3 self-start rounded-full bg-crimson/16 px-2.5 py-1 text-[11px] leading-none text-crimson">
+                  {t(RC.table.invalid)}
+                </div>
+              </Show>
 
-            <Show when={showPlayed()}>
-              <div class="flex flex-col items-center gap-3">
-                <div class="flex items-center gap-2">
+              <Show when={showPlayed()}>
+                <div class="flex flex-col items-center gap-3">
+                  <div class="flex items-center gap-2">
+                    <span
+                      class={[
+                        'rounded-full px-2.5 py-1 text-[11px] leading-none tracking-[0.06em]',
+                        f().isDiscard
+                          ? 'bg-[rgba(245,242,235,0.08)] text-ink-2'
+                          : f().isBest
+                            ? 'bg-gold/16 text-gold'
+                            : 'bg-cobalt/18 text-[#A9C6FF]',
+                      ]}
+                    >
+                      {f().isDiscard ? t(RC.table.discarded) : t(RC.table.played)}
+                    </span>
+                    <span class="display text-[17px] text-ink">{handName(f().handType)}</span>
+                  </div>
+                  <CardRow cards={playedCards()} size="lg" raised highlight={f().isBest} />
+                  <div class="flex items-baseline gap-3">
+                    <span class={['num text-[24px] leading-none', f().isBest ? 'text-gold' : 'text-ink']}>
+                      {scoreValue() === null ? '—' : `+${formatInt(scoreValue() as number)}`}
+                    </span>
+                    <Show when={f().prevHandScore !== null}>
+                      <span class="num text-[11.5px] text-ink-3">
+                        {t(RC.table.delta)}{' '}
+                        {(f().scoreTotal ?? 0) >= (f().prevHandScore ?? 0) ? '+' : '−'}
+                        {formatInt(Math.abs((f().scoreTotal ?? 0) - (f().prevHandScore ?? 0)))}
+                      </span>
+                    </Show>
+                  </div>
+                </div>
+              </Show>
+
+              <Show when={(f().isPlay || f().isDiscard) && !showPlayed()}>
+                <div class="flex flex-col items-center gap-2.5">
                   <span
                     class={[
                       'rounded-full px-2.5 py-1 text-[11px] leading-none tracking-[0.06em]',
@@ -327,92 +360,61 @@ export const BalatroTableStage: Component<Props> = props => {
                   >
                     {f().isDiscard ? t(RC.table.discarded) : t(RC.table.played)}
                   </span>
-                  <span class="display text-[17px] text-ink">{handName(f().handType)}</span>
+                  <div class="display text-[22px] leading-tight text-ink">{handName(f().handType)}</div>
+                  <div class={['num text-[34px] leading-none', f().isBest ? 'text-gold' : 'text-ink']}>
+                    {scoreValue() === null ? '—' : formatInt(scoreValue() as number)}
+                  </div>
+                  <div class="text-[11.5px] text-ink-3">
+                    {t(RC.table.noCards)} · {blindLabel(f().blindType)} · {t(RC.hud.round)} {f().round}
+                  </div>
                 </div>
-                <CardRow cards={playedCards()} size="lg" raised highlight={f().isBest} />
-                <div class="flex items-baseline gap-3">
-                  <span class={['num text-[24px] leading-none', f().isBest ? 'text-gold' : 'text-ink']}>
-                    {scoreValue() === null ? '—' : `+${formatInt(scoreValue() as number)}`}
+              </Show>
+
+              <Show when={isShop()}>
+                <div class="flex flex-col gap-3">
+                  <div class="text-[11px] tracking-[0.08em] text-ink-3">{t(RC.table.shopTitle)}</div>
+                  <div class="grid gap-3 sm:grid-cols-3">
+                    <ShopRow title={t(RC.table.shopCards)} items={f().shop?.cards ?? []} />
+                    <ShopRow title={t(RC.table.shopBoosters)} items={f().shop?.boosters ?? []} />
+                    <ShopRow title={t(RC.table.shopVouchers)} items={f().shop?.vouchers ?? []} />
+                  </div>
+                </div>
+              </Show>
+
+              <Show when={!showPlayed() && !isShop() && !(f().isPlay || f().isDiscard)}>
+                <div class="flex flex-col items-center gap-2.5">
+                  <span class="rounded-full bg-[rgba(245,242,235,0.07)] px-2.5 py-1 text-[11px] leading-none tracking-[0.06em] text-ink-2">
+                    {toolLabel(f().name)}
                   </span>
-                  <Show when={f().prevHandScore !== null}>
-                    <span class="num text-[11.5px] text-ink-3">
-                      {t(RC.table.delta)}{' '}
-                      {(f().scoreTotal ?? 0) >= (f().prevHandScore ?? 0) ? '+' : '−'}
-                      {formatInt(Math.abs((f().scoreTotal ?? 0) - (f().prevHandScore ?? 0)))}
-                    </span>
+                  <div class="display text-[22px] leading-tight text-ink">
+                    {isBlindSelect() ? t(RC.table.blindSelect) : f().phase === 'round_eval' ? t(RC.table.roundEval) : blind()}
+                  </div>
+                  <Show when={f().blindTarget !== null}>
+                    <div class="num text-[13px] text-ink-2">
+                      {t(RC.hud.target)} {formatInt(f().blindTarget ?? 0)}
+                    </div>
                   </Show>
-                </div>
-              </div>
-            </Show>
-
-            <Show when={(f().isPlay || f().isDiscard) && !showPlayed()}>
-              <div class="flex flex-col items-center gap-2.5">
-                <span
-                  class={[
-                    'rounded-full px-2.5 py-1 text-[11px] leading-none tracking-[0.06em]',
-                    f().isDiscard
-                      ? 'bg-[rgba(245,242,235,0.08)] text-ink-2'
-                      : f().isBest
-                        ? 'bg-gold/16 text-gold'
-                        : 'bg-cobalt/18 text-[#A9C6FF]',
-                  ]}
-                >
-                  {f().isDiscard ? t(RC.table.discarded) : t(RC.table.played)}
-                </span>
-                <div class="display text-[22px] leading-tight text-ink">{handName(f().handType)}</div>
-                <div class={['num text-[34px] leading-none', f().isBest ? 'text-gold' : 'text-ink']}>
-                  {scoreValue() === null ? '—' : formatInt(scoreValue() as number)}
-                </div>
-                <div class="text-[11.5px] text-ink-3">
-                  {t(RC.table.noCards)} · {blindLabel(f().blindType)} · {t(RC.hud.round)} {f().round}
-                </div>
-              </div>
-            </Show>
-
-            <Show when={isShop()}>
-              <div class="flex flex-col gap-3">
-                <div class="text-[11px] tracking-[0.08em] text-ink-3">{t(RC.table.shopTitle)}</div>
-                <div class="grid gap-3 sm:grid-cols-3">
-                  <ShopRow title={t(RC.table.shopCards)} items={f().shop?.cards ?? []} />
-                  <ShopRow title={t(RC.table.shopBoosters)} items={f().shop?.boosters ?? []} />
-                  <ShopRow title={t(RC.table.shopVouchers)} items={f().shop?.vouchers ?? []} />
-                </div>
-              </div>
-            </Show>
-
-            <Show when={!showPlayed() && !isShop() && !(f().isPlay || f().isDiscard)}>
-              <div class="flex flex-col items-center gap-2.5">
-                <span class="rounded-full bg-[rgba(245,242,235,0.07)] px-2.5 py-1 text-[11px] leading-none tracking-[0.06em] text-ink-2">
-                  {toolLabel(f().name)}
-                </span>
-                <div class="display text-[22px] leading-tight text-ink">
-                  {isBlindSelect() ? t(RC.table.blindSelect) : f().phase === 'round_eval' ? t(RC.table.roundEval) : blind()}
-                </div>
-                <Show when={f().blindTarget !== null}>
-                  <div class="num text-[13px] text-ink-2">
-                    {t(RC.hud.target)} {formatInt(f().blindTarget ?? 0)}
+                  <Show when={(f().tags?.length ?? 0) > 0}>
+                    <div class="flex flex-wrap items-center justify-center gap-2">
+                      <span class="text-[10.5px] tracking-[0.08em] text-ink-3">{t(RC.table.tags)}</span>
+                      <For each={f().tags ?? []}>
+                        {tag => (
+                          <span class="rounded-full bg-[rgba(245,242,235,0.06)] px-2 py-[3px] text-[11px] leading-none text-ink-2">
+                            {itemName(tag)}
+                          </span>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                  <div class="text-[11.5px] text-ink-3">
+                    {blindLabel(f().blindType)} · {t(RC.hud.round)} {f().round} · {phaseText(f().phase)}
                   </div>
-                </Show>
-                <Show when={(f().tags?.length ?? 0) > 0}>
-                  <div class="flex flex-wrap items-center justify-center gap-2">
-                    <span class="text-[10.5px] tracking-[0.08em] text-ink-3">{t(RC.table.tags)}</span>
-                    <For each={f().tags ?? []}>
-                      {tag => (
-                        <span class="rounded-full bg-[rgba(245,242,235,0.06)] px-2 py-[3px] text-[11px] leading-none text-ink-2">
-                          {itemName(tag)}
-                        </span>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-                <div class="text-[11.5px] text-ink-3">
-                  {blindLabel(f().blindType)} · {t(RC.hud.round)} {f().round} · {phaseText(f().phase)}
                 </div>
-              </div>
-            </Show>
+              </Show>
+            </div>
           </div>
 
-          <div class="flex items-stretch gap-2">
+          <div class="flex shrink-0 items-stretch gap-2">
             <Show when={props.prev} fallback={<div class="min-w-0 flex-1" />}>
               {p => <FeedItem frame={p()} />}
             </Show>
@@ -423,7 +425,7 @@ export const BalatroTableStage: Component<Props> = props => {
           </div>
 
           {/* Tier 3: hand tray */}
-          <div class="rounded-[12px] bg-[#0B0D14]/80 p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)]">
+          <div class="replay-scroll h-[136px] shrink-0 overflow-y-auto rounded-[12px] bg-[#0B0D14]/80 p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)] sm:h-[120px]">
             <Show
               when={handCards().length > 0}
               fallback={
@@ -436,12 +438,12 @@ export const BalatroTableStage: Component<Props> = props => {
                     when={f().handLevels.length > 0}
                     fallback={<div class="mt-2 text-[12px] text-ink-3">{t(RC.build.allBase)}</div>}
                   >
-                    <div class="mt-2 flex flex-wrap gap-2">
+                    <div class="mt-1.5 flex flex-wrap gap-1.5">
                       <For each={f().handLevels}>
                         {([name, level]) => (
                           <span
                             class={[
-                              'rounded-full px-2.5 py-1 text-[11.5px] leading-none',
+                              'rounded-full px-2 py-[2px] text-[11px] leading-none',
                               f().leveledUpHands.some(([n]) => n === name)
                                 ? 'bg-gold/16 text-gold'
                                 : 'bg-[rgba(245,242,235,0.06)] text-ink-2',
