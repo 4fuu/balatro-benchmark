@@ -1,6 +1,6 @@
 # Public data format
 
-`results/v1/` is the public, committed view of the benchmark. It holds the archived v1 bundle at its root and each official v2 batch in a complete, self-contained bundle under `results/v1/batches/<batch-id>/`. Both use the same filenames and schema-version strings; the `standard` field says which scoring standard applies.
+`results/v1/` is the public, committed view of the benchmark. The root is the archived v1 bundle; each official v2 batch is a complete, self-contained bundle under `results/v1/batches/<batch-id>/`. Both use the same filenames and schema-version strings, and `standard` selects the scoring standard.
 
 Raw material stays in `runs/`, which is local and gitignored.
 
@@ -8,7 +8,7 @@ Raw material stays in `runs/`, which is local and gitignored.
 
 | Path | Visibility | Contents |
 |---|---|---|
-| `runs/` | Private, gitignored | Raw engine result and event logs, `compose.log`, `agent-sessions.sqlite`, the agent's `workspace/`, exported `raw_events.jsonl`, panel files, and failed or withdrawn attempts. |
+| `runs/` | Private, gitignored | Raw engine results and events, panels and accepted-run rosters, `compose.log`, `agent-sessions.sqlite`, the agent's `workspace/`, exports, and failed or withdrawn attempts. |
 | `results/v1/` (root) | Public, committed | The archived v1 manifest, leaderboard, per-model records, and per-run records. |
 | `results/v1/batches/<batch-id>/` | Public, committed | One complete v2 batch with its own manifest, leaderboard, per-model records, and per-run records. |
 
@@ -29,7 +29,7 @@ results/v1/
     runs/<run-id>.json
 ```
 
-A v2 batch never inherits models or runs from the root or from another batch. The root is never merged into a v2 batch, and publishing a v2 batch never rewrites the root.
+A v2 batch never inherits models or runs from the root or another batch. Publishing a v2 batch never rewrites the root.
 
 ## `manifest.json`
 
@@ -61,7 +61,7 @@ strategy  0.32   boss_adapt 0.13, build_iq 0.13, economy 0.06
 execution 0.12   clear_eff 0.08, validity 0.04
 ```
 
-`batches[]` grows as model batches are merged. Each entry carries `id`, `generated_at`, `source_commit`, `models`, `runs`, `runs_total`, and `runs_scored`. See [Scoring Standard v1](scoring-v1.md).
+`batches[]` grows as v1 model batches are merged. Each entry carries `id`, `generated_at`, `source_commit`, `models`, `runs`, `runs_total`, and `runs_scored`. See [Scoring Standard v1](scoring-v1.md).
 
 ### v2 batch manifest
 
@@ -76,7 +76,9 @@ thinking        "max"
 max_steps       null
 ```
 
-The protocol is fixed: `deck` is `b_red`, `stake` is `1`, `client` is `pi`, and `clients` is `["pi"]`. `source_commit` is the commit actually tested, not the later data-only commit. `groups` and `axes` are empty objects. `batches[]` contains exactly one entry, with the same `id`, `generated_at`, `source_commit`, `models`, `runs`, `runs_total`, and `runs_scored` fields as v1. The directory name, panel `batch_id`, and this entry's `id` must match. See [Scoring Standard v2](scoring.md).
+The protocol is fixed: `deck` is `b_red`, `stake` is `1`, `client` is `pi`, and `clients` is `["pi"]`. `source_commit` is the commit actually tested, not the later data-only commit. `groups` and `axes` are empty objects. `batches[]` contains exactly one entry with the same `id`, `generated_at`, `source_commit`, `models`, `runs`, `runs_total`, and `runs_scored` fields as v1. The directory name, panel `batch_id`, and this entry's `id` must match. See [Scoring Standard v2](scoring.md).
+
+Panel `models` entries are public leaderboard keys, the comma-separated `init --models` list. They are not the temporary live `MODEL`/`PROVIDER` settings, and they may be outside the built-in catalog. Publication requires `--model-meta` to supply `name`, `provider`, and `model_id` for every unknown key; catalog keys inherit defaults. Temporary invocation IDs and gateway configuration are private and never published.
 
 ## `leaderboard.json`
 
@@ -89,13 +91,16 @@ diagnostics        # v2 only
 runs_total, runs_scored, wins, win_rate
 mean_ante, max_ante, worst_depth
 best_hand, best_hand_type, invalid_rate
-usage.input, usage.output, usage.reasoning, usage.cache_read, usage.total
+usage.input, usage.output, usage.reasoning
+usage.cache_read, usage.cache_write, usage.total
 wall_time_seconds
 ```
 
 A v1 leaderboard declares `standard: "v1"` at the top level and fills each entry's `group_scores` with the 3 group contributions.
 
-A v2 leaderboard declares `standard: "v2"`, sets each entry's `group_scores` to `{}`, and adds the `diagnostics` object described below. Each entry's `score` and diagnostics are the same values as the matching model record. An official v2 entry has `runs_total` and `runs_scored` equal to 100.
+A v2 leaderboard declares `standard: "v2"`, sets each entry's `group_scores` to `{}`, and adds the `diagnostics` object described below. Each entry's `score` and diagnostics match the model record. An official v2 entry has `runs_total` and `runs_scored` equal to 100.
+
+`usage.total` is `input + output + cache_read + cache_write`; `input` excludes cached tokens and `reasoning` is already inside `output`.
 
 ## `models/<key>.json`
 
@@ -112,11 +117,11 @@ radar              # all 6 radar values
 runs_total, runs_scored, wins, win_rate
 mean_ante, max_ante, worst_depth
 best_hand, best_hand_type, invalid_rate
-usage
+usage              # input, output, reasoning, cache_read, cache_write, total
 wall_time_seconds
 skipped[]          # replay_verified: false, scored: false
 runs[]             # per-run summaries
-learning           # cross-run diagnostic
+learning           # ordering diagnostic; see below
 batch_ids[]
 ```
 
@@ -128,19 +133,19 @@ For v2, `mean_ante` averages `min(max_ante, 8)` and `win_rate` is `wins / 100`; 
 
 ## `learning`
 
-`learning` describes how a model performed as its sequential series progressed:
+`learning` summarizes the order of a model's scored runs. It is descriptive; do not read `delta` as a learning effect.
 
 ```text
 scored_count   number of scored runs
 early_mean     mean of the early half, rounded to 1 decimal
 late_mean      mean of the late half, rounded to 1 decimal
 delta          late_mean - early_mean, rounded to 1 decimal
-run_scores[]   {run_id, seed, score, max_ante, won} in panel order for v2
+run_scores[]   {run_id, seed, score, max_ante, won}
 ```
 
-A v1 record uses scored runs sorted by `run_id` and `scored_count` may be less than the panel size. With one scored run, both means equal that score and `delta` is `0.0`; with none, all three values are `0.0` and `run_scores` is empty.
+A v1 record uses scored runs sorted by `run_id`, and `scored_count` may be less than the panel size. With one scored run, both means equal that score and `delta` is `0.0`; with none, all three values are `0.0` and `run_scores` is empty.
 
-A complete v2 record has `scored_count: 100`. The early half is the first 50 runs and the late half is the last 50 in panel order. The means and `delta` come from unrounded run scores; `run_scores[].score` is the one-decimal display value. `model.runs` and `learning.run_scores` therefore preserve the same order in which the panel was played. A positive `delta` means later runs scored higher after notes accumulated; a negative `delta` means they scored lower.
+A complete v2 record has `scored_count: 100`, with the first 50 runs in panel order on the early side and the last 50 on the late side. The means and `delta` come from unrounded run scores; `run_scores[].score` is the one-decimal display value. A v2 panel resets workspace and sessions every 20 games, so a later-half difference mixes sequence boundaries and is not evidence of learning. Use `diagnostics.history_scores` for the pooled five-game position curve across sequences.
 
 ## `runs/<run-id>.json`
 
@@ -156,7 +161,8 @@ outcome.rounds_played, outcome.best_hand, outcome.best_hand_type
 outcome.dollars, outcome.tool_calls, outcome.invalid_tool_calls
 outcome.wall_time_seconds
 
-usage.input, usage.output, usage.reasoning, usage.cache_read, usage.total
+usage.input, usage.output, usage.reasoning
+usage.cache_read, usage.cache_write, usage.total
 
 score              # null when not scored
 axes               # null in v2; all 9 axes in v1 when scored
@@ -172,7 +178,7 @@ timeline[].ante, timeline[].round, timeline[].phase
 timeline[].dollars, timeline[].score_total, timeline[].hand_type
 ```
 
-In a v2 batch, every run is `replay_verified: true` and `scored: true`, and `axes` is `null`. `score` is `100 * (B / 8) ** (4 / 3)`, rounded half-up to one decimal, where `B = 8` for an engine-confirmed win and otherwise `B = min(7, max(0, max_ante - 1))`. `outcome.won` is true only for an engine-confirmed win. Accepted endings are `won`, `game_over`, `agent_exit`, and `step_budget`; a verified voluntary exit or exhausted budget scores the progress reached rather than being discarded. A missing or incomplete authoritative event stream is a verification failure, not a zero.
+In a v2 batch, every run is `replay_verified: true` and `scored: true`, and `axes` is `null`. `score` is `100 * (B / 8) ** (4 / 3)`, rounded half-up to one decimal, where `B = 8` for an engine-confirmed win and otherwise `B = min(7, max(0, max_ante - 1))`. `outcome.won` is true only for an engine-confirmed win. Accepted endings are `won`, `game_over`, `agent_exit`, and `step_budget`; a verified voluntary exit or exhausted budget scores the progress reached. A missing or incomplete authoritative event stream is a verification failure, not a zero.
 
 `timeline` is a compact ordered view of tool calls, not the raw event stream. Live-captured runs, and legacy runs enriched by replay, may add these optional fields to any timeline event:
 
@@ -205,7 +211,7 @@ history_scores[]     pooled means by 5-game block position across sequences
 
 A run counts toward `reach_counts[N - 1]` when it won or its `max_ante` is at least `N`; a win reaches all 8 entries. `final_boss_count` counts distinct runs with a successful Ante 8 Boss Blind selection and excludes small and big blinds. `late_conversion` uses `reach_counts[6]` as its denominator and is `null` when that count is zero; report the win count and denominator alongside it. `floor_score` sums the lowest `floor(0.2 * N)` scores plus the fractional part of the next score, then divides by `0.2 * N`.
 
-`score`, `floor_score`, `sequence_scores`, and `history_scores` are rounded half-up to one decimal. `early_failure_rate` and `late_conversion` keep four decimal places. All diagnostics are computed from unrounded run scores and are reported next to the score, never folded into it.
+`score`, `floor_score`, `sequence_scores`, and `history_scores` are rounded half-up to one decimal. `early_failure_rate` and `late_conversion` keep four decimal places. All diagnostics are computed from unrounded run scores and are reported next to the score, never folded into it. `history_scores` is the within-sequence change measure; do not infer learning from a later-half difference in `learning`.
 
 ## What must never be published
 
@@ -214,101 +220,23 @@ The publisher takes only whitelisted fields from a run. It excludes:
 - raw events, agent notes, `compose.log`, and workspace contents;
 - final agent text and reasoning;
 - SQLite databases, their paths, and their blobs;
-- API keys, gateway URLs, and other private infrastructure;
-- panel files, accepted-run rosters, and failed, partial, or withdrawn attempts.
+- API keys, gateway URLs, temporary live `MODEL`/`PROVIDER` invocation IDs, and other private infrastructure;
+- panels, accepted-run rosters, and failed or withdrawn attempts.
 
-`tools/validate_results.py` rejects forbidden keys such as `raw_events`, `notes`, and `compose_log`, private gateway hostnames, API-key-looking strings, and any run record larger than `512 KB`. It also requires consistent scores, diagnostics, panel order, and a consistent `learning` block on every model record. Publication is data minimization, not a copy of the run directory.
+`tools/validate_results.py` rejects forbidden keys such as `raw_events`, `notes`, and `compose_log`, private gateway hostnames, API-key-looking strings, and any run record larger than `512 KB`. It also requires consistent scores, diagnostics, panel order, and a consistent `learning` block on every model record.
 
-## Publishing a new batch
+## Publishing overview
 
-Only `tools/publish_results.py` writes public data. It makes no model calls.
+Only `tools/publish_results.py` writes public data, and it makes no model calls. A v2 `--panel` run writes one complete batch under `results/v1/batches/<batch-id>/` from the panel and its sibling accepted-run rosters. It never merges into the root or overwrites an existing batch. Raw attempts not listed in the rosters are preserved under `runs/` but ignored, not rejected.
 
-### Official v2 batch
+`tools/validate_results.py --require-data` checks the v1 root and every v2 batch by default. See the [Model benchmark & data guide](model-benchmark-guide.md) for panel operations, publication, validation, and re-export.
 
-The panel runner writes the private panel and one accepted-run roster per model:
+## Reproducing v2 scores
 
-```text
-runs/<batch-id>/panel.json
-runs/<batch-id>/<model-key>.json
-```
-
-Create the panel and run one model's sequences with:
+Score a published batch offline from its sanitized run records:
 
 ```bash
-tools/run_panel.py init --batch-id ID
-tools/run_panel.py run --panel runs/ID/panel.json --key KEY
+.venv/bin/python tools/score.py --results-dir results/v1/batches/ID
 ```
 
-`panel.json` has exactly this shape:
-
-```json
-{
-  "batch_id": "ID",
-  "sequences": [
-    ["20 distinct 6-character uppercase seeds"],
-    ["20 distinct 6-character uppercase seeds"],
-    ["20 distinct 6-character uppercase seeds"],
-    ["20 distinct 6-character uppercase seeds"],
-    ["20 distinct 6-character uppercase seeds"]
-  ],
-  "models": ["KEY", "..."],
-  "pi_version": "1.10.0",
-  "thinking": "max",
-  "max_steps": null
-}
-```
-
-Each sibling `<KEY>.json` is an ordered JSON array of the 100 accepted run-directory basenames under `runs/`, in panel order. The publisher reads those rosters and never globs arbitrary local runs.
-
-```bash
-.venv/bin/python tools/publish_results.py \
-  --panel runs/ID/panel.json \
-  --source-commit "$(git rev-parse <actual-tested-commit>)" \
-  --out results/v1/batches/ID
-```
-
-`--panel` selects the v2 publisher. `--runs-dir` defaults to `runs`, and `--out` defaults to `results/v1/batches/ID`. The output directory must be empty or absent. There is no merge mode for a panel, and an existing v2 batch or the v1 root is never overwritten.
-
-Before writing, the publisher fails unless every model has exactly 100 accepted runs in panel order, each run's label and seed match its slot, the authoritative event stream verifies every successful game action, token usage is positive, the deck, stake, and client match the v2 protocol, and every ending is `won`, `game_over`, `agent_exit`, or `step_budget`. It also rejects duplicate seeds, duplicate run IDs, and runs not named in the rosters.
-
-Then validate the root and every batch, review the diff, and commit the batch directory:
-
-```bash
-.venv/bin/python tools/validate_results.py --require-data
-git status --short
-git diff --stat results/v1/
-```
-
-`tools/validate_results.py --require-data` checks the v1 root and every `results/v1/batches/<batch-id>/` bundle by default. Pass `--results-dir` to check one staging directory.
-
-### Legacy v1 root
-
-The root keeps the v1 merge workflow:
-
-```bash
-# 1. Backfill legacy runs only. Live-captured runs are already scoreable.
-.venv/bin/python -m balatro_bench.replay --runs-dir runs --labels YOUR_MODEL --since YYYYMMDD
-
-# 2. Publish a sanitized v1 batch. --merge keeps previously published models.
-.venv/bin/python tools/publish_results.py --runs-dir runs --labels YOUR_MODEL \
-  --model-meta path/to/model-meta.json --batch-id YYYY-MM \
-  --out results/v1 --merge
-
-# 3. Validate schema, references, scores, and the privacy boundary.
-.venv/bin/python tools/validate_results.py --require-data
-```
-
-1. Finish every seed in the v1 panel before publishing. Do not publish partial series or attempts you intend to withdraw.
-2. New runs are verified during play. For legacy runs, replay the selected labels; a run with neither a complete live snapshot set nor `events.enriched.jsonl` is recorded as `replay_verified: false` and `scored: false`. Investigate a divergence and withdraw the run rather than publishing it.
-3. Provide model metadata with `--model-meta`: a JSON mapping from run label to optional `key` (to alias a series-prefixed label onto a canonical model key) plus `name`, `provider`, and `model_id`.
-4. Use `--merge` for every v1 batch after the first. It adds or updates one model without dropping other models.
-5. Run the validator. `--require-data` makes missing data an error; without it, a missing root manifest passes with a message.
-6. Review `git diff results/v1/` and commit the changed JSON files. Never edit a public record by hand; rerun the publisher instead.
-
-CI runs the validator when `tools/validate_results.py` is present, so a broken bundle or a privacy leak fails the branch before merge.
-
-## Reproducing a score
-
-For a v2 batch, check out `source_commit` from the batch manifest, replay the 5 ordered sequences of 20 seeds with the recorded history policy and the fixed deck, stake, client, and thinking level, then publish with the same panel and rosters. Scores are comparable only within one batch; use a fixed reference model to compare across batches.
-
-For a v1 root record, check out `source_commit` from the root manifest and replay its seed panel with the recorded deck, stake, client, and prompt. See [Scoring Standard v1](scoring-v1.md).
+The scorer reads `runs/*.json`, applies the v2 formula, and reports each model's score and diagnostics. It makes no model or engine calls. `--standard v2` is the default; `--out path.json` saves the summary. For the archived v1 standard, see [Scoring Standard v1](scoring-v1.md).
