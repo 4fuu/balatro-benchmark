@@ -239,14 +239,14 @@ def _check_usage(
             _is_int(item) and item >= 0,
             f"{path}.{key}: token count must be a non-negative integer",
         )
-    if (USAGE_KEYS | OPTIONAL_USAGE_KEYS) >= keys >= USAGE_KEYS:
-        amounts = [value.get(key) for key in USAGE_KEYS | OPTIONAL_USAGE_KEYS]
-        if all(_is_int(amount) for amount in amounts):
+    if all(_is_int(value.get(key)) for key in USAGE_KEYS):
+        cache_write = value.get("cache_write", 0)
+        if _is_int(cache_write):
             expected = (
                 value["input"]
                 + value["output"]
                 + value["cache_read"]
-                + value.get("cache_write", 0)
+                + cache_write
             )
             if require_total:
                 _check(
@@ -585,11 +585,22 @@ def _check_run(
                     outcome.get("depth") == expected_depth,
                     f"{path}: outcome.depth must be {expected_depth} for this outcome",
                 )
-            _check(
-                errors,
-                _is_text(outcome.get("best_hand_type")),
-                f"{path}: outcome.best_hand_type must be a non-empty string",
-            )
+            best_hand = outcome.get("best_hand")
+            best_type = outcome.get("best_hand_type")
+            if _is_int(best_hand):
+                _check(errors, best_hand >= 0, f"{path}: outcome.best_hand must be non-negative")
+                if best_hand > 0:
+                    _check(
+                        errors,
+                        _is_text(best_type),
+                        f"{path}: a positive best hand needs a non-empty best_hand_type",
+                    )
+                else:
+                    _check(
+                        errors,
+                        best_type is None or _is_text(best_type),
+                        f"{path}: a zero best hand needs a null or non-empty best_hand_type",
+                    )
         else:
             _check(errors, outcome.get("ending") is None or isinstance(outcome.get("ending"), str), f"{path}: outcome.ending")
         _check(
@@ -1390,7 +1401,15 @@ def _check_model_v2(
     )
     best_hand = expected_counts["best_hand"]
     best_types = sorted({outcome.get("best_hand_type") for outcome in outcomes if outcome["best_hand"] == best_hand and isinstance(outcome.get("best_hand_type"), str)})
-    _check(errors, model.get("best_hand_type") in best_types, f"{path}: best_hand_type does not match the best run")
+    aggregate_type = model.get("best_hand_type")
+    if best_hand > 0:
+        _check(errors, _is_text(aggregate_type) and aggregate_type in best_types, f"{path}: best_hand_type does not match the best run")
+    else:
+        _check(
+            errors,
+            aggregate_type is None or (_is_text(aggregate_type) and aggregate_type in best_types),
+            f"{path}: best_hand_type must be null or match a zero-score run",
+        )
 
     try:
         aggregate = v2_summarize([record for record in records if isinstance(record, dict)], sequence_length=V2_SEQUENCE_LENGTH)
@@ -1441,9 +1460,9 @@ def _check_manifest_v2(
     )
     panel: list[str] | None = None
     if shaped:
-        panel = [seed for sequence in sequences for seed in sequence]
+        candidate = [seed for sequence in sequences for seed in sequence]
         valid_seeds = all(
-            isinstance(seed, str) and bool(V2_SEED_RE.fullmatch(seed)) for seed in panel
+            isinstance(seed, str) and bool(V2_SEED_RE.fullmatch(seed)) for seed in candidate
         )
         _check(
             errors,
@@ -1451,6 +1470,7 @@ def _check_manifest_v2(
             "manifest.sequences: seeds must be six uppercase alphanumeric characters",
         )
         if valid_seeds:
+            panel = candidate
             _check(
                 errors,
                 len(set(panel)) == V2_PANEL_SIZE,
@@ -1605,17 +1625,12 @@ def _check_leaderboard(
 
 def _validate_v2_bundle(
     bundle: Path,
+    manifest: Mapping[str, Any],
     *,
     allow_empty: bool = False,
     expected_batch_id: str | None = None,
-    manifest: Mapping[str, Any] | None = None,
 ) -> tuple[list[str], list[str] | None]:
     errors: list[str] = []
-    if manifest is None:
-        loaded = _load_json(bundle / "manifest.json", errors)
-        if loaded is None:
-            return errors, None
-        manifest = loaded
     panel = _check_manifest_v2(manifest, errors, allow_empty)
     _scan_privacy(manifest, "manifest", errors)
 
@@ -1689,21 +1704,17 @@ def _check_published_batches(
         if not child.is_dir():
             errors.append(f"{child}: unexpected file in batches/")
             continue
-        manifest: Mapping[str, Any] | None = None
-        try:
-            loaded = json.loads((child / "manifest.json").read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                manifest = loaded
-        except (OSError, ValueError):
-            pass
-        if manifest is not None and manifest.get("standard") != STANDARD_V2:
+        manifest = _load_json(child / "manifest.json", errors)
+        if manifest is None:
+            continue
+        if manifest.get("standard") != STANDARD_V2:
             errors.append(f"{child}: a published batch must declare standard 'v2'")
             continue
         batch_errors, seeds = _validate_v2_bundle(
             child,
+            manifest,
             allow_empty=allow_empty,
             expected_batch_id=child.name,
-            manifest=manifest,
         )
         errors.extend(batch_errors)
         if seeds is None:
@@ -1734,24 +1745,13 @@ def _check_published_batches(
 
 def _validate_v1(
     bundle: Path,
+    manifest: Mapping[str, Any],
     *,
-    manifest: Mapping[str, Any] | None = None,
     allow_empty: bool = False,
-    require_data: bool = False,
 ) -> list[str]:
-    """Return validation errors; an empty list means the bundle is valid."""
+    """Return validation errors; an empty list means the v1 bundle is valid."""
     bundle = Path(bundle)
     errors: list[str] = []
-    if manifest is None:
-        manifest_path = bundle / "manifest.json"
-        if not manifest_path.is_file():
-            if require_data:
-                errors.append(f"{manifest_path}: missing")
-            return errors
-        loaded = _load_json(manifest_path, errors)
-        if loaded is None:
-            return errors
-        manifest = loaded
     _check_manifest(manifest, errors, allow_empty)
     _scan_privacy(manifest, "manifest", errors)
 
@@ -1832,16 +1832,15 @@ def validate(
     if manifest.get("standard") == STANDARD_V2:
         v2_errors, _ = _validate_v2_bundle(
             bundle,
+            manifest,
             allow_empty=allow_empty,
             expected_batch_id=_expected_batch_id(bundle),
-            manifest=manifest,
         )
         return v2_errors
     return _validate_v1(
         bundle,
-        manifest=manifest,
+        manifest,
         allow_empty=allow_empty,
-        require_data=require_data,
     )
 
 

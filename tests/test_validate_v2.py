@@ -283,6 +283,48 @@ def _check_cases(tmp_path: Path, source: Path, cases: list[tuple[str, object, st
         assert any(expected in error for error in errors), (name, errors)
 
 
+def _zero_run(bundle: Path, key: str, index: int) -> None:
+    def zero(record: dict) -> None:
+        record["outcome"].update({"best_hand": 0, "best_hand_type": None, "ending": "agent_exit"})
+        record["timeline"] = []
+    _edit_run(bundle, index, zero, key)
+
+
+def _zero_model(bundle: Path, key: str) -> None:
+    model = _read(bundle / "models" / f"{key}.json")
+    for index in range(len(model["runs"])):
+        _zero_run(bundle, key, index)
+    _edit_model(bundle, lambda value: value.update(best_hand=0, best_hand_type=None), key)
+    _edit_entry(bundle, lambda value: value.update(best_hand=0, best_hand_type=None), key)
+
+
+def test_zero_move_run_and_all_zero_model_are_valid(results_root: Path, tmp_path: Path) -> None:
+    source = results_root / "batches" / "batch-a"
+
+    single = _stage(tmp_path, source, "zero-run")
+    _zero_run(single, "beta-model", 0)
+    assert _errors(single) == []
+
+    all_zero = _stage(tmp_path, source, "zero-model")
+    _zero_model(all_zero, "beta-model")
+    assert _errors(all_zero) == []
+
+
+def test_malformed_published_seed_returns_no_panel(results_root: Path, tmp_path: Path) -> None:
+    root = tmp_path / "v1"
+    _v1_root(root, ["LEG000"])
+    (root / "batches").mkdir()
+    shutil.copytree(results_root / "batches" / "batch-a", root / "batches" / "batch-a")
+    _edit(
+        root / "batches" / "batch-a" / "manifest.json",
+        lambda manifest: manifest["sequences"][0].__setitem__(0, {}),
+    )
+
+    errors = VALIDATOR.validate(root, allow_empty=True, require_data=True)
+
+    assert any("six uppercase alphanumeric" in error for error in errors), errors
+
+
 def test_valid_published_batches_and_staging_directories(results_root: Path, tmp_path: Path) -> None:
     assert VALIDATOR.validate(results_root, allow_empty=True, require_data=True) == []
     published = results_root / "batches" / "batch-a"
@@ -375,6 +417,8 @@ def test_model_run_learning_contract(results_root: Path, tmp_path: Path) -> None
         ("summary seed", summary(0, lambda value: value.__setitem__("seed", "ZZZZZZ")), "out of panel order"),
         ("axes", run(0, lambda value: value.__setitem__("axes", {})), "axes key set to null"),
         ("missing axes", run(0, lambda value: value.pop("axes")), "axes key set to null"),
+        ("positive hand type", run(0, lambda value: value["outcome"].__setitem__("best_hand_type", None)), "positive best hand needs"),
+        ("model best hand type", model(lambda value: value.__setitem__("best_hand_type", None)), "best_hand_type"),
         ("run score", run(0, lambda value: value.__setitem__("score", value["score"] + 0.1)), "v2 run score"),
         ("bad ending", run(0, lambda value: value["outcome"].__setitem__("ending", "crashed")), "ending must be one of"),
         ("won ending", run(0, lambda value: value["outcome"].__setitem__("ending", "game_over")), "won run must end with 'won'"),
@@ -415,10 +459,14 @@ def test_scores_diagnostics_usage_and_counts(results_root: Path, tmp_path: Path)
         _edit_model(bundle, lambda model: change(model["diagnostics"]))
         _edit_entry(bundle, lambda entry: change(entry["diagnostics"]))
 
+    def bad_usage(value: dict) -> None:
+        value["usage"] = {"input": 14, "output": 3, "cache_read": 10, "reasoning": 2, "total": 0}
+
     cases = [
         ("rounded aggregate", rounded_score, "scoring_v2.summarize"),
         ("diagnostics", tamper_diagnostics, "diagnostics do not match scoring_v2.summarize"),
         ("run total", edit("run", lambda value: value["usage"].__setitem__("total", value["usage"]["total"] + 1)), "total must be input + output"),
+        ("usage without cache_write", edit("run", bad_usage), "total must be input + output"),
         ("model usage", edit("model", lambda value: value["usage"].__setitem__("input", value["usage"]["input"] + 1)), "usage.input does not match"),
         ("entry usage", edit("entry", lambda value: value["usage"].__setitem__("total", value["usage"]["total"] + 1)), "total must be input + output"),
         ("runs_total", edit("model", lambda value: value.__setitem__("runs_total", 99)), "runs_total must be 100"),
