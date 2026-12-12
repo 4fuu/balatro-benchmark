@@ -1,13 +1,14 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DotBar } from '../components/DotBar';
+import { V2_COPY, V2Diagnostics, V2Overview, V2PanelStrip, V2Runs } from '../components/ModelV2';
 import { ProviderMark } from '../components/ProviderMark';
 import { RadarChart } from '../components/RadarChart';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { AXIS_LABEL, COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
 import { formatCompact, formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { afterFlush, panelEnter, revealOnScroll } from '../lib/motion';
-import { navigate } from '../lib/router';
+import { navigate, withBatch } from '../lib/router';
 import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
 
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
@@ -45,6 +46,7 @@ export const ModelPage: Component<Props> = props => {
   });
 
   const [tab, setTab] = createSignal<Tab>('axes');
+  const isV2 = createMemo(() => props.manifest.standard === 'v2');
 
   const axesByGroup = createMemo(() => {
     const map = new Map<GroupKey, Array<{ key: string; weight: number; value: number; description: string }>>();
@@ -109,7 +111,7 @@ export const ModelPage: Component<Props> = props => {
 
   return (
     <main ref={el => (root = el)} class="shell relative z-10 pt-[96px] pb-8">
-      <a href="#/" class="link-quiet text-[12.5px]">
+      <a href={withBatch('#/')} class="link-quiet text-[12.5px]">
         ← {t(COPY.model.back)}
       </a>
 
@@ -135,31 +137,44 @@ export const ModelPage: Component<Props> = props => {
       </header>
 
       <section data-reveal-group class="bento mt-10">
-        {/* Top left: the three capability groups */}
+        {/* Top left: v1 groups, or the v2 diagnostics that explain the score */}
         <article data-reveal class="bento-card">
-          <CardHead title={t(COPY.model.overview)} meta={`${props.model.score.toFixed(1)} / 100`} />
-          <div class="mt-4 flex flex-1 flex-col">
-            <For each={GROUP_ORDER}>
-              {group => (
-                <div class="hairline-b flex flex-1 items-center gap-6 py-4 last:border-b-0">
-                  <div class="w-[112px] shrink-0">
-                    <div class="text-[14px] text-ink">{t(GROUP_LABEL[group])}</div>
-                    <div class="mt-1.5 text-[22px] leading-none text-ink">
-                      <ScoreNumber value={props.model.group_scores[group]} />
-                      <span class="num text-[12px] text-ink-3">/{groupMax(props.manifest, group)}</span>
+          <Show when={isV2()}>
+            <V2Overview model={props.model} />
+          </Show>
+          <Show when={!isV2()}>
+            <CardHead
+              title={t(COPY.model.overview)}
+              meta={`${props.model.score.toFixed(1)} / 100`}
+            />
+            <div class="mt-4 flex flex-1 flex-col">
+              <For each={GROUP_ORDER}>
+                {group => (
+                  <div class="hairline-b flex flex-1 items-center gap-6 py-4 last:border-b-0">
+                    <div class="w-[112px] shrink-0">
+                      <div class="text-[14px] text-ink">{t(GROUP_LABEL[group])}</div>
+                      <div class="mt-1.5 text-[22px] leading-none text-ink">
+                        <ScoreNumber value={props.model.group_scores[group]} />
+                        <span class="num text-[12px] text-ink-3">
+                          /{groupMax(props.manifest, group)}
+                        </span>
+                      </div>
+                    </div>
+                    <div class="flex-1">
+                      <DotBar
+                        value={props.model.group_scores[group] / groupMax(props.manifest, group)}
+                        dots={24}
+                        label={`${props.model.group_scores[group]} / ${groupMax(
+                          props.manifest,
+                          group,
+                        )}`}
+                      />
                     </div>
                   </div>
-                  <div class="flex-1">
-                    <DotBar
-                      value={props.model.group_scores[group] / groupMax(props.manifest, group)}
-                      dots={24}
-                      label={`${props.model.group_scores[group]} / ${groupMax(props.manifest, group)}`}
-                    />
-                  </div>
-                </div>
-              )}
-            </For>
-          </div>
+                )}
+              </For>
+            </div>
+          </Show>
         </article>
 
         {/* Top right: behaviour radar */}
@@ -201,48 +216,58 @@ export const ModelPage: Component<Props> = props => {
             </For>
           </div>
 
-          <div class="mt-5">
-            <CardHead title={t(COPY.model.seedStrip)} meta={`${props.model.runs_scored} / ${runs().length}`} />
-            <div class="mt-3 grid grid-cols-10 gap-1.5">
-              <For each={runs()}>
-                {run => (
-                  <button
-                    type="button"
-                    title={`${run.seed} · ${run.depth}/${MAX_ANTE}`}
-                    aria-label={`${run.seed} · ${run.depth}/${MAX_ANTE}`}
-                    class="group flex cursor-pointer flex-col items-center gap-1.5"
-                    onClick={() => navigate(`#/run/${run.run_id}`)}
-                  >
-                    <span class="flex h-[62px] w-full flex-col-reverse gap-[2px]">
-                      <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
-                        {i => (
-                          <span
-                            class="block w-full flex-1 rounded-[1px] transition-colors"
-                            style={{
-                              'background-color':
-                                i < run.depth
-                                  ? run.won
-                                    ? 'var(--color-gold)'
-                                    : run.scored
-                                      ? 'var(--color-cobalt)'
-                                      : 'rgba(245, 242, 235, 0.22)'
-                                  : 'rgba(245, 242, 235, 0.07)',
-                            }}
-                          />
-                        )}
-                      </For>
-                    </span>
-                    <span class="num text-[10.5px] text-ink-2 transition-colors group-hover:text-ink">
-                      {run.depth}
-                    </span>
-                    <span class="num w-full truncate text-center text-[9px] tracking-tighter text-ink-3">
-                      {run.seed}
-                    </span>
-                  </button>
-                )}
-              </For>
+          <Show when={isV2()}>
+            <div class="mt-5">
+              <V2PanelStrip model={props.model} />
             </div>
-          </div>
+          </Show>
+          <Show when={!isV2()}>
+            <div class="mt-5">
+              <CardHead
+                title={t(COPY.model.seedStrip)}
+                meta={`${props.model.runs_scored} / ${runs().length}`}
+              />
+              <div class="mt-3 grid grid-cols-10 gap-1.5">
+                <For each={runs()}>
+                  {run => (
+                    <button
+                      type="button"
+                      title={`${run.seed} · ${run.depth}/${MAX_ANTE}`}
+                      aria-label={`${run.seed} · ${run.depth}/${MAX_ANTE}`}
+                      class="group flex cursor-pointer flex-col items-center gap-1.5"
+                      onClick={() => navigate(withBatch(`#/run/${run.run_id}`))}
+                    >
+                      <span class="flex h-[62px] w-full flex-col-reverse gap-[2px]">
+                        <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
+                          {i => (
+                            <span
+                              class="block w-full flex-1 rounded-[1px] transition-colors"
+                              style={{
+                                'background-color':
+                                  i < run.depth
+                                    ? run.won
+                                      ? 'var(--color-gold)'
+                                      : run.scored
+                                        ? 'var(--color-cobalt)'
+                                        : 'rgba(245, 242, 235, 0.22)'
+                                    : 'rgba(245, 242, 235, 0.07)',
+                              }}
+                            />
+                          )}
+                        </For>
+                      </span>
+                      <span class="num text-[10.5px] text-ink-2 transition-colors group-hover:text-ink">
+                        {run.depth}
+                      </span>
+                      <span class="num w-full truncate text-center text-[9px] tracking-tighter text-ink-3">
+                        {run.seed}
+                      </span>
+                    </button>
+                  )}
+                </For>
+              </div>
+            </div>
+          </Show>
         </article>
 
         {/* Bottom right: the core record */}
@@ -275,7 +300,7 @@ export const ModelPage: Component<Props> = props => {
           data-active={tab() === 'axes' ? 'true' : 'false'}
           onClick={() => switchTab('axes')}
         >
-          {t(COPY.model.axesTab)}
+          {t(isV2() ? V2_COPY.diagnostics : COPY.model.axesTab)}
         </button>
         <button
           type="button"
@@ -289,94 +314,115 @@ export const ModelPage: Component<Props> = props => {
 
       <div ref={el => (panel = el)} class="mt-7">
         <Show when={tab() === 'axes'}>
-          <div class="grid gap-4 lg:grid-cols-3">
-            <For each={GROUP_ORDER}>
-              {group => (
-                <div class="rounded-[14px] bg-elevated p-5">
-                  <div class="flex items-baseline justify-between">
-                    <span class="text-[14px] text-ink">{t(GROUP_LABEL[group])}</span>
-                    <span class="num text-[12px] text-ink-3">/{groupMax(props.manifest, group)}</span>
-                  </div>
-                  <div class="mt-3">
-                    <For each={axesByGroup().get(group) ?? []}>
-                      {axis => (
-                        <div class="hairline-b py-3.5 last:border-b-0" title={axis.description}>
-                          <div class="flex items-baseline justify-between gap-3">
-                            <span class="truncate text-[13px] text-ink">
-                              {t(AXIS_LABEL[axis.key] ?? { zh: axis.key, en: axis.key })}
-                            </span>
-                            <span class="num shrink-0 text-[11px] text-ink-3">
-                              {Math.round(axis.weight * 100)}%
-                            </span>
+          <Show when={isV2()}>
+            <V2Diagnostics model={props.model} />
+          </Show>
+          <Show when={!isV2()}>
+            <div class="grid gap-4 lg:grid-cols-3">
+              <For each={GROUP_ORDER}>
+                {group => (
+                  <div class="rounded-[14px] bg-elevated p-5">
+                    <div class="flex items-baseline justify-between">
+                      <span class="text-[14px] text-ink">{t(GROUP_LABEL[group])}</span>
+                      <span class="num text-[12px] text-ink-3">
+                        /{groupMax(props.manifest, group)}
+                      </span>
+                    </div>
+                    <div class="mt-3">
+                      <For each={axesByGroup().get(group) ?? []}>
+                        {axis => (
+                          <div
+                            class="hairline-b py-3.5 last:border-b-0"
+                            title={axis.description}
+                          >
+                            <div class="flex items-baseline justify-between gap-3">
+                              <span class="truncate text-[13px] text-ink">
+                                {t(AXIS_LABEL[axis.key] ?? { zh: axis.key, en: axis.key })}
+                              </span>
+                              <span class="num shrink-0 text-[11px] text-ink-3">
+                                {Math.round(axis.weight * 100)}%
+                              </span>
+                            </div>
+                            <div class="mt-2.5 flex items-center justify-between gap-3">
+                              <DotBar
+                                value={axis.value}
+                                dots={12}
+                                label={`${Math.round(axis.value * 100)}%`}
+                              />
+                              <span class="num w-[24px] text-right text-[12.5px] text-ink">
+                                {Math.round(axis.value * 100)}
+                              </span>
+                            </div>
                           </div>
-                          <div class="mt-2.5 flex items-center justify-between gap-3">
-                            <DotBar
-                              value={axis.value}
-                              dots={12}
-                              label={`${Math.round(axis.value * 100)}%`}
-                            />
-                            <span class="num w-[24px] text-right text-[12.5px] text-ink">
-                              {Math.round(axis.value * 100)}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                    </For>
+                        )}
+                      </For>
+                    </div>
                   </div>
-                </div>
-              )}
-            </For>
-          </div>
+                )}
+              </For>
+            </div>
+          </Show>
         </Show>
 
         <Show when={tab() === 'runs'}>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <For
-              each={runs()}
-              fallback={<p class="text-[13px] text-ink-3">{t(COPY.model.noRuns)}</p>}
-            >
-              {run => (
-                <button
-                  type="button"
-                  class="group cursor-pointer rounded-[12px] bg-elevated p-4 text-left transition-colors hover:bg-hover"
-                  onClick={() => navigate(`#/run/${run.run_id}`)}
-                >
-                  <div class="flex items-center justify-between">
-                    <span class="num text-[12px] text-ink-3">{run.seed}</span>
-                    <span
-                      class={[
-                        'rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
-                        run.won ? 'bg-gold/12 text-gold' : run.scored ? 'text-ink-3' : 'text-ink-3',
-                      ].join(' ')}
-                    >
-                      {run.scored ? endingLabel('', run.won) : t(COPY.badge.unscored)}
-                    </span>
-                  </div>
+          <Show when={isV2()}>
+            <V2Runs model={props.model} />
+          </Show>
+          <Show when={!isV2()}>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <For
+                each={runs()}
+                fallback={<p class="text-[13px] text-ink-3">{t(COPY.model.noRuns)}</p>}
+              >
+                {run => (
+                  <button
+                    type="button"
+                    class="group cursor-pointer rounded-[12px] bg-elevated p-4 text-left transition-colors hover:bg-hover"
+                    onClick={() => navigate(withBatch(`#/run/${run.run_id}`))}
+                  >
+                    <div class="flex items-center justify-between">
+                      <span class="num text-[12px] text-ink-3">{run.seed}</span>
+                      <span
+                        class={[
+                          'rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
+                          run.won
+                            ? 'bg-gold/12 text-gold'
+                            : run.scored
+                              ? 'text-ink-3'
+                              : 'text-ink-3',
+                        ].join(' ')}
+                      >
+                        {run.scored ? endingLabel('', run.won) : t(COPY.badge.unscored)}
+                      </span>
+                    </div>
 
-                  <div class="mt-4 flex items-end gap-1">
-                    <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
-                      {i => (
-                        <span
-                          class="block w-[8px] rounded-t-[2px]"
-                          style={{
-                            height: `${10 + i * 3}px`,
-                            'background-color':
-                              i < run.depth ? 'var(--color-cobalt)' : 'rgba(245, 242, 235, 0.08)',
-                          }}
-                        />
-                      )}
-                    </For>
-                    <span class="num ml-auto text-[22px] leading-none text-ink transition-colors group-hover:text-cobalt">
-                      {run.score === null ? '—' : run.score.toFixed(1)}
-                    </span>
-                  </div>
-                  <div class="mt-3 text-[11.5px] text-ink-3">
-                    <span class="num text-ink-2">{run.depth}</span>/{MAX_ANTE}
-                  </div>
-                </button>
-              )}
-            </For>
-          </div>
+                    <div class="mt-4 flex items-end gap-1">
+                      <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
+                        {i => (
+                          <span
+                            class="block w-[8px] rounded-t-[2px]"
+                            style={{
+                              height: `${10 + i * 3}px`,
+                              'background-color':
+                                i < run.depth
+                                  ? 'var(--color-cobalt)'
+                                  : 'rgba(245, 242, 235, 0.08)',
+                            }}
+                          />
+                        )}
+                      </For>
+                      <span class="num ml-auto text-[22px] leading-none text-ink transition-colors group-hover:text-cobalt">
+                        {run.score === null ? '—' : run.score.toFixed(1)}
+                      </span>
+                    </div>
+                    <div class="mt-3 text-[11.5px] text-ink-3">
+                      <span class="num text-ink-2">{run.depth}</span>/{MAX_ANTE}
+                    </div>
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
         </Show>
       </div>
     </main>
