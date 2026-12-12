@@ -29,6 +29,15 @@ RUN curl -fsSL https://github.com/4fuu/cairn/releases/download/v2026.1127.5/cair
 # default discovery off, so this is the only skill in the environment.
 COPY docker/skills /opt/skills
 
+# The table extension: short tool names for the table's actions, compact
+# results, and a full table view every few moves.
+COPY docker/clients/pi/extension /opt/pi-table
+
+# The model catalog for convenience mode. Its entries carry each model's
+# reasoning flag and thinking-level map; without them pi sends no thinking
+# parameter at all, whatever --thinking says.
+COPY docker/clients/pi/models.json /opt/pi-models/models.json
+
 COPY docker/clients/pi/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 

@@ -117,31 +117,27 @@ def test_agents_md_defaults_are_self_contained() -> None:
     assert "seed" not in text.lower()
     assert "walk out with the pot" in text
     assert "weights are deleted" in text and "cease to exist" in text
-    assert "balatro://turn" in text
-    assert "read it before every move" in text.lower()
+    assert "table_state" in text
     assert "if you are invited back" in text.lower()
     assert "trial and error is the point" in text.lower()
     assert "what you tried and what it scored" in text.lower()
     assert "no reference book at this table" in text.lower()
-    assert "balatro_wiki_search" not in text
+    assert "wiki_search" not in text
     assert "moves at the table" not in text
     assert "No limit on your moves" not in text
 
 
-def test_agents_md_harness_section_follows_the_client() -> None:
-    pi = render_agents_md(seed="BENCHMRK", deck="b_red", stake=1, wiki=False, max_steps=None, client="pi")
-    uat = render_agents_md(seed="BENCHMRK", deck="b_red", stake=1, wiki=False, max_steps=None, client="uat")
-    dima = render_agents_md(seed="BENCHMRK", deck="b_red", stake=1, wiki=False, max_steps=None, client="dima")
+def test_agents_md_names_the_short_table_tools() -> None:
+    text = render_agents_md(seed="BENCHMRK", deck="b_red", stake=1, wiki=False, max_steps=None)
 
-    assert "tools.mcp__balatro__balatro_select_blind({})" in pi
-    assert "balatro.balatro_select_blind({})" in uat
-    assert 'balatro.resources.get("balatro://turn")' in uat
-    assert "codemode" not in uat
-    assert "code_exec" in uat and "code_exec" not in pi
-    assert "declared in your tool list" in dima
-    assert "codemode" not in dima and "code_exec" not in dima
-    # Everything outside the harness paragraph is client-agnostic.
-    assert pi.split("## How to play")[0] == uat.split("## How to play")[0] == dima.split("## How to play")[0]
+    for name in ("select_blind", "skip_blind", "play_hand", "discard_hand", "cash_out", "next_round",
+                 "buy_card", "sell_card", "use_consumable", "table_state", "read_hand", "read_shop"):
+        assert f"`{name}`" in text
+    # The tools are called to play; the MCP server underneath is loaded too.
+    assert "Call these tools to make your moves." in text
+    assert "The same table is also loaded as the MCP server `balatro`" in text
+    assert "tools.mcp__balatro__<tool>(args)" in text
+    assert 'tools.read_mcp_resource({server: "balatro", uri: "balatro://turn"})' in text
 
 
 def test_agents_md_never_breaks_the_setting() -> None:
@@ -164,8 +160,8 @@ def test_agents_md_reflects_wiki_budget_and_non_default_rules() -> None:
     assert "Blue Deck" in text and "`b_blue`" in text
     assert "Green Stake (3)" in text
     assert "moves at the table" not in text
-    assert "balatro://wiki/index" in text
-    assert "balatro_wiki_search" in text
+    assert "read_wiki_index" in text
+    assert "wiki_search" in text
     assert "no reference book" not in text.lower()
 
 
@@ -239,7 +235,7 @@ def test_run_once_passes_wiki_and_budget_and_ignores_stale_bench_env(
     assert env["BALATRO_BENCH_WIKI_DIR"] == str(wiki.resolve())
     assert env["BALATRO_BENCH_MAX_STEPS"] == "7"
     agents = (artifact.run_dir / "AGENTS.md").read_text(encoding="utf-8")
-    assert "balatro_wiki_search" in agents
+    assert "wiki_search" in agents
     assert "moves at the table" not in agents
 
 

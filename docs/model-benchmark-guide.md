@@ -19,7 +19,7 @@ Keep these six files inside every completed `runs/<run-id>/`:
 - `server-result.json`: authoritative engine outcome (`seed`, `deck`, `stake`, `won`, `ending`, `max_ante`, `best_hand`, `tool_calls`, `invalid_tool_calls`).
 - `events.jsonl`: ordered tool and resource call log with per-step `state_hash` values required for offline hash verification.
 - `transcript.json`: normalized per-run token usage and `raw_events` card-ID listings used by `balatro_bench.replay` to map ephemeral card IDs back to physical cards.
-- `agent-sessions.sqlite` (when created by the client): fallback source for single-run `reasoning` tokens. Keep it intact and do not merge sessions across unrelated runs; `publish.py` reads only the latest session by `updated_at desc, rowid desc`.
+- `agent-sessions.sqlite` (when created by the client): fallback source for single-run `reasoning` tokens. Keep it intact and do not merge sessions across unrelated runs; `publish.py` reads only the latest session by `updated_at desc, rowid desc`. The pi client writes JSONL sessions instead, so this file is absent for pi runs and `reasoning` comes from `transcript.json`.
 - `events.enriched.jsonl`: written by `balatro_bench.replay` when the hash chain matches. Holds per-step cards in hand, played and discarded cards, blinds, score breakdowns, jokers, consumables, and shop offers.
 - `replay-report.json`: hash-verification summary recording step count, mismatches, and final-state agreement.
 
@@ -70,7 +70,7 @@ Publish with `--merge` so existing models stay on the leaderboard, and record th
   --model-meta /path/to/model-meta.json \
   --batch-id YYYY-MM-DD-batch \
   --source-commit "$(git rev-parse HEAD)" \
-  --client uat \
+  --client pi \
   --out results/v1 \
   --merge
 ```

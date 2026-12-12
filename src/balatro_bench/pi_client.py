@@ -2,8 +2,9 @@
 
 Runs the pi CLI (``@earendil-works/pi-coding-agent``) as the agent and lets it
 reach the benchmark through a pi MCP server entry. pi keeps its default
-``codemode`` exposure, so the game tools stay behind its ``codemode`` tool and
-the agent reads ``balatro://`` resources with ``read_mcp_resource``.
+``codemode`` exposure, so the server's long ``mcp__balatro__*`` names are never
+declared to the model; the table extension in ``docker/clients/pi/extension``
+is what the model calls, and it reaches the server tools underneath.
 
 A caller-supplied configuration directory (``--client-config``) is copied into
 a private agent directory; ``models.json`` is never read or rewritten. The
@@ -14,8 +15,7 @@ Without a supplied configuration, a one-model catalog is generated from the
 environment:
 
 ``BALATRO_BENCH_PI_BIN``       path to the ``pi`` executable (default: ``pi``)
-``BALATRO_BENCH_PI_PROVIDER``  provider id (required without a config; with a
-                               config, selects a model together with _MODEL)
+``BALATRO_BENCH_PI_PROVIDER``  provider id (default: ``bench``)
 ``BALATRO_BENCH_PI_MODEL``     model id
 ``BALATRO_BENCH_PI_BASE_URL``  API base URL for a custom endpoint
 ``BALATRO_BENCH_PI_API``       API shape (default: ``openai-completions``)
@@ -40,8 +40,19 @@ from .clients import Transcript, register_adapter
 
 SERVER_NAME = "balatro"
 SERVER_KEY = "balatro"
-TOOL_PREFIX = f"mcp__{SERVER_KEY}__"
-RESOURCE_TOOLS = frozenset({"read_mcp_resource", "list_mcp_resources", "list_mcp_resource_templates"})
+# The names the table extension registers. Nested calls to the server's own
+# tools and resource reads are not model decisions and are not counted.
+TABLE_TOOLS = frozenset({
+    "select_blind", "skip_blind", "play_hand", "discard_hand", "sort_hand",
+    "reorder_hand", "reorder_jokers", "cash_out", "next_round", "buy_card",
+    "buy_and_use", "redeem_voucher", "open_booster", "reroll_shop",
+    "reroll_boss", "sell_card", "use_consumable", "pick_pack_card", "skip_pack",
+})
+TABLE_READ_TOOLS = frozenset({
+    "table_state", "read_hand", "read_jokers", "read_consumables", "read_shop",
+    "read_pack", "read_deck", "read_ante", "read_run", "wiki_search",
+    "read_wiki", "read_wiki_index",
+})
 
 
 class PiConfigError(RuntimeError):
@@ -82,21 +93,16 @@ def _api_key() -> str:
 
 
 def _write_models_json(agent_dir: Path) -> None:
-    """Convenience mode only: a one-model catalog generated from the environment.
+    """Convenience mode only: the shipped catalog, with our transport on top.
 
-    A caller-supplied ``models.json`` never reaches this function.
+    The entries come from models.dev / pi.dev (see docker/clients/pi/models.json);
+    the adapter never invents model metadata. Only the base URL is ours.
     """
-    provider = _required("BALATRO_BENCH_PI_PROVIDER")
-    model = _required("BALATRO_BENCH_PI_MODEL")
-    entry: dict[str, Any] = {
-        "api": _optional("BALATRO_BENCH_PI_API", "openai-completions"),
-        "apiKey": "$BALATRO_BENCH_PI_API_KEY",
-        "models": [{"id": model, "name": model}],
-    }
+    catalog_path = Path(__file__).resolve().parents[2] / "docker" / "clients" / "pi" / "models.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     base_url = _optional("BALATRO_BENCH_PI_BASE_URL")
     if base_url:
-        entry["baseUrl"] = base_url
-    catalog = {"$schema": "pi.dev/schemas/models.schema.json", "providers": {provider: entry}}
+        catalog["providers"]["bench"]["baseUrl"] = base_url
     (agent_dir / "models.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
 
 
@@ -127,11 +133,7 @@ def _prepare_agent_dir(
     if server_url:
         bench_entry: dict[str, Any] = {
             "url": server_url,
-            "description": (
-                "The Balatro table. Play the night by calling its balatro_* tools "
-                "(via codemode) and reading balatro:// resources; read balatro://turn "
-                "before every move."
-            ),
+            "description": "The Balatro table.",
         }
     else:
         command, *arguments = (str(part) for part in server_command)
@@ -165,11 +167,20 @@ def _events(stdout: str) -> list[dict[str, Any]]:
     return events
 
 
+#: Per-request token fields pi reports on every assistant message.
+USAGE_FIELDS = ("input", "output", "cacheRead", "cacheWrite", "reasoning", "totalTokens")
+
+
 def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
-    """Pull the final text, the game tool calls, and the usage out of pi's event stream."""
+    """Pull the final text, the game tool calls, and the usage out of pi's event stream.
+
+    Usage is summed over every assistant message: each one carries the tokens of
+    one model request, and the last message's usage alone is only the final turn.
+    """
     final_text = ""
     tool_calls: list[dict[str, Any]] = []
-    usage: dict[str, Any] = {}
+    usage: dict[str, Any] = {field: 0 for field in USAGE_FIELDS}
+    requests = 0
 
     for event in events:
         kind = event.get("type")
@@ -178,8 +189,11 @@ def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, A
             for block in message.get("content") or []:
                 if block.get("type") == "text" and block.get("text"):
                     final_text = str(block["text"])
-            if isinstance(message.get("usage"), Mapping):
-                usage = dict(message["usage"])
+            reported = message.get("usage")
+            if message.get("role") == "assistant" and isinstance(reported, Mapping):
+                requests += 1
+                for field in USAGE_FIELDS:
+                    usage[field] += int(reported.get(field) or 0)
         elif kind == "agent_end":
             for message in event.get("messages") or []:
                 if message.get("role") != "assistant":
@@ -188,7 +202,7 @@ def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, A
                     if block.get("type") == "toolCall":
                         name = str(block.get("name", ""))
                         arguments = block.get("arguments")
-                        if name.startswith(TOOL_PREFIX) or name in RESOURCE_TOOLS:
+                        if name in TABLE_TOOLS or name in TABLE_READ_TOOLS:
                             tool_calls.append(
                                 {
                                     "name": name,
@@ -196,6 +210,7 @@ def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, A
                                     "ok": True,
                                 }
                             )
+    usage["requests"] = requests
     return final_text, tool_calls, usage
 
 
@@ -203,7 +218,7 @@ class PiClient:
     """The pi CLI, driven once per benchmark run."""
 
     name = "pi"
-    description = "pi agent CLI (@earendil-works/pi-coding-agent) over its MCP codemode"
+    description = "pi agent CLI (@earendil-works/pi-coding-agent) with the Balatro table extension"
 
     def run(
         self,
@@ -217,7 +232,7 @@ class PiClient:
             return Transcript(error="server_command must not be empty")
 
         binary = _optional("BALATRO_BENCH_PI_BIN", "pi")
-        thinking = _optional("BALATRO_BENCH_PI_THINKING", "high")
+        thinking = _optional("BALATRO_BENCH_PI_THINKING", "max")
         timeout_raw = _optional("BALATRO_BENCH_PI_TIMEOUT", "3600")
         try:
             timeout = float(timeout_raw)
@@ -251,15 +266,17 @@ class PiClient:
                 "--no-themes",
                 "--approve",
             ]
+            extension = Path(__file__).resolve().parents[2] / "docker" / "clients" / "pi" / "extension" / "src" / "index.ts"
+            if extension.is_file():
+                argv += ["--extension", str(extension)]
             if thinking:
                 argv += ["--thinking", thinking]
 
             # With a supplied catalog pi picks the model itself, unless the
             # caller names one explicitly through the environment.
-            provider = _optional("BALATRO_BENCH_PI_PROVIDER")
             model = _optional("BALATRO_BENCH_PI_MODEL")
-            if provider and model:
-                argv += ["--provider", provider, "--model", model]
+            if model:
+                argv += ["--provider", _optional("BALATRO_BENCH_PI_PROVIDER", "bench"), "--model", model]
             if supplied is None:
                 child_env["BALATRO_BENCH_PI_API_KEY"] = _api_key()
 

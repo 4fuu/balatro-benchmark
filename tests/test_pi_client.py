@@ -81,9 +81,8 @@ def test_server_url_replaces_the_stdio_entry(fake_pi: Path, tmp_path: Path, monk
     assert not (config / "mcp.json").exists()
 
 
-def test_convenience_mode_generates_catalog(fake_pi: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BALATRO_BENCH_PI_PROVIDER", "bench")
-    monkeypatch.setenv("BALATRO_BENCH_PI_MODEL", "m1")
+def test_convenience_mode_installs_the_shipped_catalog(fake_pi: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BALATRO_BENCH_PI_MODEL", "group/deepseek-flash")
     monkeypatch.setenv("BALATRO_BENCH_PI_BASE_URL", "https://api.example.com/v1")
     monkeypatch.setenv("BALATRO_BENCH_PI_API_KEY", "sk-secret")
 
@@ -92,15 +91,50 @@ def test_convenience_mode_generates_catalog(fake_pi: Path, tmp_path: Path, monke
     assert transcript.error is None
     dump = json.loads(fake_pi.read_text())
     catalog = json.loads(dump["files"]["models.json"])
-    entry = catalog["providers"]["bench"]
-    assert entry["apiKey"] == "$BALATRO_BENCH_PI_API_KEY"
-    assert entry["baseUrl"] == "https://api.example.com/v1"
-    assert entry["models"] == [{"id": "m1", "name": "m1"}]
+    bench = catalog["providers"]["bench"]
+    assert bench["apiKey"] == "$BALATRO_BENCH_PI_API_KEY"
+    assert bench["baseUrl"] == "https://api.example.com/v1"
+    entry = next(m for m in bench["models"] if m["id"] == "group/deepseek-flash")
+    # Without the reasoning flag and the level map pi sends no thinking parameter.
+    assert entry["reasoning"] is True
+    assert entry["thinkingLevelMap"]["max"] == "max"
     argv = dump["argv"]
     assert argv[argv.index("--provider") + 1] == "bench"
-    assert argv[argv.index("--model") + 1] == "m1"
+    assert argv[argv.index("--model") + 1] == "group/deepseek-flash"
+    assert argv[argv.index("--thinking") + 1] == "max"
     # The key value never reaches a file or the command line.
     assert "sk-secret" not in fake_pi.read_text()
+
+
+def test_usage_sums_every_assistant_request(fake_pi: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BALATRO_BENCH_PI_MODEL", "group/deepseek-flash")
+    monkeypatch.setenv("BALATRO_BENCH_PI_API_KEY", "k")
+    binary = tmp_path / "fake-pi-usage"
+    binary.write_text(f"""#!{sys.executable}
+import json
+for role, usage in (
+    ("user", None),
+    ("assistant", {{"input": 100, "output": 10, "cacheRead": 1000, "cacheWrite": 0, "reasoning": 4, "totalTokens": 1110}}),
+    ("toolResult", None),
+    ("assistant", {{"input": 50, "output": 7, "cacheRead": 900, "cacheWrite": 1, "reasoning": 2, "totalTokens": 958}}),
+):
+    message = {{"role": role, "content": []}}
+    if usage:
+        message["usage"] = usage
+    print(json.dumps({{"type": "message_end", "message": message}}))
+""")
+    binary.chmod(0o755)
+    monkeypatch.setenv("BALATRO_BENCH_PI_BIN", str(binary))
+
+    transcript = PiClient().run(SERVER_COMMAND, SERVER_ENV, tmp_path, "play")
+
+    assert transcript.error is None
+    assert transcript.usage["input"] == 150
+    assert transcript.usage["output"] == 17
+    assert transcript.usage["cacheRead"] == 1900
+    assert transcript.usage["cacheWrite"] == 1
+    assert transcript.usage["reasoning"] == 6
+    assert transcript.usage["requests"] == 2
 
 
 def test_explicit_model_selection_with_supplied_config(fake_pi: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

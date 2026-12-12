@@ -1,8 +1,10 @@
 {
+  "$schema": "pi.dev/schemas/models.schema.json",
   "providers": {
     "bench": {
       "api": "openai-completions",
       "baseUrl": "https://api.example.com/v1",
+      "apiKey": "$BALATRO_BENCH_PI_API_KEY",
       "models": [
         {
           "id": "group/deepseek-flash",
@@ -187,6 +189,47 @@
           },
           "contextWindow": 1000000,
           "maxTokens": 65536,
+          "type": "chat"
+        },
+        {
+          "id": "opencode-zen-free/muse-ember-1.1-free",
+          "name": "Muse Ember 1.1 Free",
+          "api": "openai-responses",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 270000,
+          "compat": {
+            "sessionAffinityFormat": "openai-nosession"
+          },
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": "minimal",
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "max"
+          },
+          "inputLimits": {
+            "images": {
+              "resize": {
+                "maxWidth": 2000,
+                "maxHeight": 2000,
+                "maxBytes": 4718592,
+                "jpegQuality": 80
+              }
+            }
+          },
           "type": "chat"
         }
       ]

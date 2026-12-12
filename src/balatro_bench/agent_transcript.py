@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from typing import Sequence
 
-from . import uat_client
+from . import pi_client
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -23,13 +23,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--log", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--client", default="uat")
     args = parser.parse_args(argv)
 
-    if args.client != "uat":
-        parser.error(f"no log parser for client {args.client!r}")
-    events = uat_client._events(args.log.read_text(encoding="utf-8", errors="replace"))
-    final_text, tool_calls, usage = uat_client._collect(events)
+    events = pi_client._events(args.log.read_text(encoding="utf-8", errors="replace"))
+    final_text, tool_calls, usage = pi_client._collect(events)
     args.out.write_text(
         json.dumps(
             {

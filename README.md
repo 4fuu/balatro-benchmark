@@ -53,8 +53,8 @@ session databases, and failed attempts. Only sanitized batches under
 ## Documentation
 
 - [Model benchmark & data guide](docs/model-benchmark-guide.md): agent operator checklist for running comparable batches, preserving raw replay artifacts, handling mismatches, and publishing or re-exporting `results/v1/`.
-- [Running the benchmark](docs/running.md): container runs, client adapters
-  (`pi`, `dima`, `uat`), parallel series, history, exports, and integrity checks.
+- [Running the benchmark](docs/running.md): container runs, the pi client with
+  its table extension, parallel series, history, exports, and integrity checks.
 - [Scoring Standard v1](docs/scoring.md): the 9 axes in 3 groups, replay verification, formulas, and the commands that score and publish a batch.
 - [Public data format](docs/data-format.md): the `results/v1/` schema, the
   private/public boundary, and how to publish a new model batch.

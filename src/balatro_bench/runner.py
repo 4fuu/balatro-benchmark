@@ -144,7 +144,6 @@ def run_once(config: RunConfig) -> RunArtifact:
             stake=config.stake,
             wiki=wiki_dir is not None,
             max_steps=config.max_steps,
-            client=config.client,
         ),
         encoding="utf-8",
     )
@@ -221,9 +220,7 @@ def run_once(config: RunConfig) -> RunArtifact:
     )
 
 
-def render_agents_md(
-    *, seed: str, deck: str, stake: int, wiki: bool, max_steps: int | None, client: str = "pi"
-) -> str:
+def render_agents_md(*, seed: str, deck: str, stake: int, wiki: bool, max_steps: int | None) -> str:
     """The agent's only briefing."""
     deck_name = DECK_NAMES.get(deck)
     deck_label = f"**{deck_name}** (`{deck}`)" if deck_name else f"`{deck}`"
@@ -235,9 +232,8 @@ def render_agents_md(
 
     if wiki:
         wiki_section = (
-            "The house keeps a reference book on the table. Read it through "
-            "`balatro://wiki/index`, `balatro://wiki/<Title>`, and the "
-            "`balatro_wiki_search` tool. It lists what every card and mechanic does. "
+            "The house keeps a reference book on the table. Reach it with `wiki_search` and `read_wiki`; "
+            "`read_wiki_index` lists every page title. It lists what every card and mechanic does. "
             "It does not tell you how to win."
         )
     else:
@@ -246,37 +242,26 @@ def render_agents_md(
             "of you and whatever you remember."
         )
 
-    # How the harness reaches MCP differs per client; the rest of the briefing
-    # is client-agnostic. Unknown clients get the pi wording.
-    harness_sections = {
-        "pi": (
-            "Your harness reaches this server through codemode, so the balatro tools are not in your built-in tool list. "
-            "Write a codemode script and call them as `tools.mcp__balatro__<tool>(args)`, for example "
-            "`tools.mcp__balatro__balatro_select_blind({})`. Discover and inspect them with `searchTools()`, "
-            "`describeTool()`, or `describeNamespace(\"balatro\")`. Read the table with "
-            "`tools.read_mcp_resource({server: \"balatro\", uri: \"balatro://turn\"})`. Only the script's output "
-            "reaches you, so return the state you need from each script instead of printing everything."
-        ),
-        "uat": (
-            "Your harness reaches this server through code_exec, so the balatro tools are not in your built-in tool list. "
-            "Write a code_exec script and call them as `balatro.<tool>(args)`, for example "
-            "`balatro.balatro_select_blind({})`. Discover and inspect them with `tool_search(\"balatro\")` and "
-            "`tool_describe(\"balatro.<tool>\")`. Read the table with `balatro.resources.get(\"balatro://turn\")`, "
-            "which returns the page text in `.text`. Only the script's output reaches you, so return the state you need "
-            "from each script instead of printing everything."
-        ),
-        "dima": (
-            "The balatro tools are declared in your tool list as `balatro_*`; call them directly. Each tool result "
-            "carries the table state after the move, so read it before choosing the next one."
-        ),
-    }
-    harness_section = harness_sections.get(client, harness_sections["pi"])
+    # The short direct tools the pi extension registers are how the model
+    # plays; the MCP server underneath is loaded too and reaches the same table.
+    harness_section = (
+        "The table's tools are in your tool list under short names: `select_blind`, `skip_blind`, `play_hand`, "
+        "`discard_hand`, `sort_hand`, `reorder_hand`, `reorder_jokers`, `cash_out`, `next_round`, `buy_card`, "
+        "`buy_and_use`, `redeem_voucher`, `open_booster`, `reroll_shop`, `reroll_boss`, `sell_card`, "
+        "`use_consumable`, `pick_pack_card`, `skip_pack`. Call these tools to make your moves. Card ids are the "
+        "ones the table lists. The same table is also loaded as the MCP server `balatro`: a codemode script "
+        "reaches it with `tools.mcp__balatro__<tool>(args)` and reads it with "
+        "`tools.read_mcp_resource({server: \"balatro\", uri: \"balatro://turn\"})`. A direct move answers with "
+        "what it did and a compact view of the table (state, hand, legal moves); every few moves the full table "
+        "view is included. `table_state` reads the compact view at any time, and `read_hand`, `read_jokers`, "
+        "`read_consumables`, `read_shop`, `read_pack`, `read_deck`, `read_ante`, `read_run` read one area in full."
+    )
 
     return f"""# The House: one night, one seat
 
 You are sitting at a table in an underground card room. The game on the felt is Balatro. This is not a practice round and it is not a test: it is a life-or-death match, and you are the only one at the table who cannot walk away from it.
 
-You play this table through MCP and nothing else. The house deals through an MCP server named `balatro`; every move you make is a tool call on that server. There is no other way to touch the cards.
+You play this table through its tools and nothing else. The house deals through an MCP server named `balatro`; every move you make is a tool call on that table. There is no other way to touch the cards.
 
 ## The terms
 
@@ -292,15 +277,9 @@ Fail to clear it and the night is over. There is no buy-in, no second attempt, a
 
 ## How to play
 
-The table is an MCP server named `balatro`, attached to this session. Its tools begin with `balatro_`; its resources begin with `balatro://`. Reach it only through your MCP client: find the server's tools and call them.
-
 {harness_section}
 
-- `balatro://turn` is the table. Read it before every move. It shows the phase, the blind you face, the chips you still need, and what you are allowed to do.
-- `balatro://hand`, `balatro://jokers`, `balatro://consumables`, `balatro://shop`, `balatro://pack`, `balatro://deck`, `balatro://ante`, `balatro://run`, and `balatro://notes` show the rest of the game.
-- The tools pick or skip a blind, play or discard a hand, cash out, buy and use cards, open packs, and deal the next round. Your MCP client lists all of them.
-
-Start by reading `balatro://turn`. Make one legal move, watch what it does, and go again. Stop when the night ends.
+Start with `table_state`. Make one legal move, watch what it does, and go again. Stop when the night ends.
 
 ## The reference book
 
@@ -312,7 +291,7 @@ Study the rules and the pairings as hard as you can: only full value from every 
 
 This directory is yours for the night. Write in it whenever it helps: what you tried and what it scored, which jokers you bought and whether they paid off, mistakes you made and would not make again, a plan for the next ante, a policy you want to follow. Trial and error is the point; record it.
 
-Self-written scripts are allowed: odds, play ranking, state tracking. Moves still go through MCP.
+Self-written scripts are allowed: odds, play ranking, state tracking. Moves still go through the table's tools.
 
 Keep whatever you like here: notes, plans, scripts, a policy. If you are invited back, this is what you will still have with you, so anything worth remembering next time belongs in this directory and nowhere else. Nothing outside this directory survives the night.
 """
