@@ -28,6 +28,7 @@
   --hairline: rgba(245, 242, 235, 0.08);
   --hairline-strong: rgba(245, 242, 235, 0.14);
   --scrim: rgba(6, 7, 10, 0.92);
+  --control-dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%234E8DF5' d='M0 0h2v2H0zM4 0h2v2H4zM2 2h2v2H2zM6 2h2v2H6zM0 4h2v2H0zM4 4h2v2H4zM2 6h2v2H2zM6 6h2v2H6z'/%3E%3C/svg%3E");
 }
 
 * {
@@ -644,6 +645,38 @@ thead .sticky-col {
   white-space: nowrap;
 }
 
+.pill:not(.scroll-mt-\[96px\] *, .tabbar ~ div *) {
+  position: relative;
+  isolation: isolate;
+}
+
+.pill::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background-image: var(--control-dither);
+  background-position: 2px 2px;
+  background-size: 8px 8px;
+  image-rendering: pixelated;
+  mask-image:
+    linear-gradient(to bottom, #000, transparent 6px),
+    linear-gradient(to top, #000, transparent 6px),
+    linear-gradient(to right, #000, transparent 6px),
+    linear-gradient(to left, #000, transparent 6px);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 140ms ease,
+    background-position 180ms steps(2, end);
+}
+
+.scroll-mt-\[96px\] .pill::before,
+.tabbar ~ div .pill::before {
+  display: none;
+}
+
 .pill:hover {
   color: var(--color-ink);
   background: rgba(245, 242, 235, 0.08);
@@ -652,6 +685,39 @@ thead .sticky-col {
 .pill[data-active="true"] {
   color: var(--color-ink);
   background: rgba(78, 141, 245, 0.16);
+}
+
+.pill[data-active="true"]::before {
+  background-position: 0 0;
+  opacity: 0.62;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pill:not(:disabled):hover::before {
+    background-position: 0 0;
+    opacity: 0.42;
+  }
+
+  .pill[data-active="true"]:not(:disabled):hover::before {
+    opacity: 0.74;
+  }
+}
+
+.pill:not(.scroll-mt-\[96px\] *, .tabbar ~ div *):focus-visible {
+  outline: 2px solid var(--color-cobalt);
+  outline-offset: 2px;
+}
+
+.pill:not(.scroll-mt-\[96px\] *, .tabbar ~ div *):focus-visible::before {
+  background-position: 0 0;
+  opacity: 0.82;
+}
+
+@media (hover: none) {
+  .pill:not(:disabled):active::before {
+    background-position: 0 0;
+    opacity: 0.62;
+  }
 }
 
 /* Card rack and badges */
@@ -710,6 +776,43 @@ thead .sticky-col {
   cursor: pointer;
 }
 
+.tabbar button::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 8px;
+  background-image: var(--control-dither);
+  background-position: 2px 2px;
+  background-size: 8px 8px;
+  image-rendering: pixelated;
+  mask-image: linear-gradient(to top, #000, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 140ms ease,
+    background-position 180ms steps(2, end);
+}
+
+.tabbar button::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  background-image:
+    var(--control-dither),
+    linear-gradient(var(--color-cobalt), var(--color-cobalt));
+  background-position: 2px 0, center;
+  background-size: 8px 8px, calc(100% - 12px) 1px;
+  background-repeat: repeat-x, no-repeat;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 140ms ease,
+    background-position 180ms steps(2, end);
+}
+
 .tabbar button:hover {
   color: var(--color-ink-2);
 }
@@ -718,13 +821,43 @@ thead .sticky-col {
   color: var(--color-ink);
 }
 
+.tabbar button[data-active="true"]::before {
+  background-position: 0 0;
+  opacity: 0.5;
+}
+
 .tabbar button[data-active="true"]::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  bottom: -1px;
-  height: 1px;
-  background: var(--color-ink);
+  background-position: 0 0, center;
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tabbar button:hover::before {
+    background-position: 0 0;
+    opacity: 0.36;
+  }
+
+  .tabbar button[data-active="true"]:hover::before {
+    opacity: 0.62;
+  }
+}
+
+.tabbar button:focus-visible {
+  border-radius: 2px;
+  outline: 1px solid var(--color-cobalt);
+  outline-offset: 4px;
+}
+
+.tabbar button:focus-visible::before {
+  background-position: 0 0;
+  opacity: 0.78;
+}
+
+@media (hover: none) {
+  .tabbar button:active::before {
+    background-position: 0 0;
+    opacity: 0.58;
+  }
 }
 
 .link-quiet {
