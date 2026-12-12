@@ -568,9 +568,9 @@ thead .sticky-col {
   z-index: 4;
 }
 
-/* Clip rows above the pinned header, including the gap under the floating nav. */
+/* Keep clipping below the nav after the header reaches the end of the table. */
 .lb-table {
-  clip-path: inset(var(--stick, 0px) 0 0);
+  clip-path: inset(var(--table-clip, 0px) 0 0);
 }
 
 .lb-table thead {

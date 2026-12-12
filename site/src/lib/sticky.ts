@@ -36,8 +36,9 @@ export function attachStickyHead(wrapper: HTMLElement, offsetPx = NAV): () => vo
     const headHeight = head ? head.getBoundingClientRect().height : 0;
     const max = Math.max(0, rect.height - headHeight);
     const pinOffset = Math.max(0, offsetPx - NAV * navCollapse);
-    const offset = Math.max(0, Math.min(pinOffset - rect.top, max));
-    wrapper.style.setProperty('--stick', `${offset.toFixed(2)}px`);
+    const clip = Math.max(0, Math.min(pinOffset - rect.top, rect.height));
+    wrapper.style.setProperty('--table-clip', `${clip.toFixed(2)}px`);
+    wrapper.style.setProperty('--stick', `${Math.min(clip, max).toFixed(2)}px`);
 
     const pinned = head?.querySelectorAll('th.sticky-col');
     if (pinned && pinned.length > 0) {
