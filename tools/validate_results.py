@@ -1377,7 +1377,7 @@ def _check_model_v2(
 
     outcomes = [record["outcome"] for record in records if isinstance(record, dict)]
     wins = sum(1 for outcome in outcomes if outcome["won"])
-    mean_ante = round(sum(8 if outcome["won"] else int(outcome["max_ante"]) for outcome in outcomes) / V2_PANEL_SIZE, 3)
+    mean_ante = round(sum(8 if outcome["won"] else min(8, int(outcome["max_ante"])) for outcome in outcomes) / V2_PANEL_SIZE, 3)
     tool_calls = sum(int(outcome["tool_calls"]) for outcome in outcomes)
     invalid_calls = sum(int(outcome["invalid_tool_calls"]) for outcome in outcomes)
     expected_counts = {

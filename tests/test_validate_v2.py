@@ -51,7 +51,8 @@ def _half_up(value: float) -> float:
 
 def _outcome(model: int, index: int) -> tuple[bool, int, str]:
     if model == 1:
-        return False, 3 if index == 0 else 2, ("game_over", "step_budget", "agent_exit")[index % 3]
+        max_ante = 3 if index == 0 else (9 if index == 99 else 2)
+        return False, max_ante, ("game_over", "step_budget", "agent_exit")[index % 3]
     won = index % 13 == 0
     if won:
         return True, 9, "won"
@@ -155,7 +156,7 @@ def _model(key: str, model: int, batch_id: str, records: list[dict], summaries: 
         "score": aggregate["score"], "group_scores": {}, "axes_mean": {}, "radar": RADAR,
         "runs_total": len(records), "runs_scored": len(records), "wins": wins,
         "win_rate": round(wins / len(records), 4),
-        "mean_ante": round(sum(8 if outcome["won"] else outcome["max_ante"] for outcome in outcomes) / len(records), 3),
+        "mean_ante": round(sum(8 if outcome["won"] else min(8, outcome["max_ante"]) for outcome in outcomes) / len(records), 3),
         "max_ante": max(outcome["max_ante"] for outcome in outcomes),
         "worst_depth": min(outcome["depth"] for outcome in outcomes),
         "best_hand": best_hand, "best_hand_type": best_types[0],
@@ -485,7 +486,8 @@ def test_learning_uses_unrounded_half_means(results_root: Path, tmp_path: Path) 
     model = _read(source / "models" / "beta-model.json")
     learning = model["learning"]
     displayed_early = _half_up(sum(item["score"] for item in learning["run_scores"][:50]) / 50)
-    displayed_delta = _half_up(learning["late_mean"] - learning["early_mean"])
+    displayed_late = _half_up(sum(item["score"] for item in learning["run_scores"][50:]) / 50)
+    displayed_delta = _half_up(displayed_late - displayed_early)
     assert displayed_early != learning["early_mean"]
     assert displayed_delta != learning["delta"]
 
