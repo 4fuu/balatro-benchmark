@@ -134,11 +134,6 @@ export const RC = {
   },
   tokens: {
     total: { zh: '总 Token', en: 'Total tokens' },
-    input: { zh: '输入', en: 'Input' },
-    output: { zh: '输出（含推理）', en: 'Output (incl. reasoning)' },
-    reasoning: { zh: '其中推理', en: 'of which reasoning' },
-    cacheRead: { zh: '缓存读取', en: 'Cache read' },
-    cacheWrite: { zh: '缓存写入', en: 'Cache write' },
     formula: {
       zh: '总 Token = 输入 + 输出 + 缓存读取 + 缓存写入',
       en: 'Total = input + output + cache read + cache write',
