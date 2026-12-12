@@ -1,7 +1,7 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DotBar } from '../components/DotBar';
-import { V2_COPY, V2Diagnostics, V2Overview, V2PanelStrip, V2Runs } from '../components/ModelV2';
+import { V2Overview, V2PanelStrip, V2Performance, V2Runs } from '../components/ModelV2';
 import { ProviderMark } from '../components/ProviderMark';
 import { RadarChart } from '../components/RadarChart';
 import { ScoreNumber } from '../components/ScoreNumber';
@@ -116,8 +116,8 @@ export const ModelPage: Component<Props> = props => {
       </a>
 
       <header data-reveal class="mt-5 flex flex-col items-start gap-6 md:flex-row md:items-end md:justify-between">
-        <div>
-          <div class="flex items-center gap-3">
+        <div class="w-full min-w-0 md:flex-1">
+          <div class="flex min-w-0 flex-wrap items-center gap-3">
             <span class="num text-[13px] text-ink-3">{padRank(props.rank)}</span>
             <ProviderMark provider={props.model.provider} />
             <Show when={props.model.wins > 0}>
@@ -126,11 +126,13 @@ export const ModelPage: Component<Props> = props => {
               </span>
             </Show>
           </div>
-          <h1 class="display mt-2 text-[32px] leading-[1.15] text-ink sm:text-[42px]">{props.model.name}</h1>
-          <p class="num mt-2 text-[12.5px] text-ink-3">{props.model.model_id}</p>
+          <h1 class="display mt-2 break-words text-[32px] leading-[1.15] text-ink sm:text-[42px]">
+            {props.model.name}
+          </h1>
+          <p class="num mt-2 break-all text-[12.5px] text-ink-3">{props.model.model_id}</p>
         </div>
 
-        <div class="flex items-end gap-3">
+        <div class="flex shrink-0 items-end gap-3">
           <DotBar value={props.model.score / 100} dots={20} label={`${props.model.score} / 100`} />
           <ScoreNumber value={props.model.score} class="text-[34px] leading-none text-ink" />
         </div>
@@ -300,7 +302,7 @@ export const ModelPage: Component<Props> = props => {
           data-active={tab() === 'axes' ? 'true' : 'false'}
           onClick={() => switchTab('axes')}
         >
-          {t(isV2() ? V2_COPY.diagnostics : COPY.model.axesTab)}
+          {t(isV2() ? COPY.board.diagnostics : COPY.model.axesTab)}
         </button>
         <button
           type="button"
@@ -315,7 +317,7 @@ export const ModelPage: Component<Props> = props => {
       <div ref={el => (panel = el)} class="mt-7">
         <Show when={tab() === 'axes'}>
           <Show when={isV2()}>
-            <V2Diagnostics model={props.model} />
+            <V2Performance model={props.model} />
           </Show>
           <Show when={!isV2()}>
             <div class="grid gap-4 lg:grid-cols-3">
