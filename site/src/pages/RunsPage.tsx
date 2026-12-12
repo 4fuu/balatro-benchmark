@@ -7,6 +7,7 @@ import { COPY, endingLabel, handName, locale, t } from '../lib/i18n';
 import { afterFlush, gsap, panelEnter, reducedMotion, revealOnScroll } from '../lib/motion';
 import { listParam, writeParam } from '../lib/query';
 import { navigate, route, setQuery, withBatch } from '../lib/router';
+import { v2Stages } from '../lib/scoring';
 import type { Manifest, RunIndexEntry } from '../lib/types';
 
 type View = 'matrix' | 'list';
@@ -27,6 +28,8 @@ const RC = {
   sequence: { zh: '序列', en: 'Sequence' },
   position: { zh: '序列 / 局', en: 'Seq / game' },
   positionSeed: { zh: '序列 / 局 · 种子', en: 'Seq / game · seed' },
+  stages: { zh: '已完成阶段', en: 'Stages cleared' },
+  notCleared: { zh: '未通关', en: 'Not cleared' },
 };
 
 const sequenceLabel = (n: number): string => (locale() === 'zh' ? `序列 ${n}` : `Sequence ${n}`);
@@ -49,6 +52,10 @@ const formatBytes = (n: number): string =>
 interface SeedCellProps {
   run: RunIndexEntry;
   name: string;
+  stages: number;
+  stageMax: number;
+  outcome: string;
+  progressLabel: string;
   stacked?: boolean;
 }
 
@@ -78,23 +85,23 @@ const SeedCell: Component<SeedCellProps> = props => (
               : 'text-ink-3',
         ].join(' ')}
       >
-        {props.run.scored ? endingLabel('', props.run.won) : t(COPY.badge.unscored)}
+        {props.outcome}
       </span>
     </div>
-    <div class="mt-2.5 flex items-center gap-[3px]">
-      <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
+    <div class="mt-2.5 flex items-center gap-[3px]" title={props.progressLabel}>
+      <For each={Array.from({ length: props.stageMax }, (_, i) => i)}>
         {i => (
           <span
             class="block h-[4px] w-[10px] rounded-full"
             style={{
               'background-color':
-                i < props.run.max_ante ? 'var(--color-cobalt)' : 'rgba(245, 242, 235, 0.1)',
+                i < props.stages ? 'var(--color-cobalt)' : 'rgba(245, 242, 235, 0.1)',
             }}
           />
         )}
       </For>
       <span class="num ml-2 text-[11px] text-ink-3">
-        {props.run.max_ante}/{MAX_ANTE}
+        {props.stages}/{props.stageMax}
       </span>
     </div>
     <div class="mt-2.5 text-[11.5px] text-ink-3">
@@ -142,6 +149,22 @@ export const RunsPage: Component<Props> = props => {
   const [modelQuery, setModelQuery] = createSignal('');
 
   const isV2 = createMemo(() => props.manifest.standard === 'v2');
+
+  /** V2 progress is completed stages, not the Ante a run died in. */
+  const stagesOf = (run: RunIndexEntry): number =>
+    isV2() ? v2Stages(run.max_ante, run.won) : run.max_ante;
+  const stageMax = (): number => (isV2() ? 8 : MAX_ANTE);
+  const runOutcome = (run: RunIndexEntry): string => {
+    if (!run.scored) return t(COPY.badge.unscored);
+    if (run.won) return endingLabel('', true);
+    return isV2() ? t(RC.notCleared) : endingLabel('', false);
+  };
+  const outcomeFilterLabel = (value: Outcome): string => {
+    if (value === 'all') return t(COPY.runs.all);
+    if (value === 'won') return t(COPY.runs.won);
+    if (value === 'lost') return t(isV2() ? RC.notCleared : COPY.runs.lost);
+    return t(COPY.runs.unscored);
+  };
 
   /**
    * V2 keeps the five sequences intact: each group is 20 games in the order
@@ -538,7 +561,7 @@ export const RunsPage: Component<Props> = props => {
               data-active="true"
               onClick={() => update(params => writeParam(params, 'o', null))}
             >
-              {t(COPY.runs.outcome)}: {outcome() === 'won' ? t(COPY.runs.won) : outcome() === 'lost' ? t(COPY.runs.lost) : t(COPY.runs.unscored)} ✕
+              {t(COPY.runs.outcome)}: {outcomeFilterLabel(outcome())} ✕
             </button>
           </Show>
           <Show when={minAnte() > 0}>
@@ -577,13 +600,7 @@ export const RunsPage: Component<Props> = props => {
                   data-active={outcome() === value ? 'true' : 'false'}
                   onClick={() => update(params => writeParam(params, 'o', value === 'all' ? null : value))}
                 >
-                  {value === 'all'
-                    ? t(COPY.runs.all)
-                    : value === 'won'
-                      ? t(COPY.runs.won)
-                      : value === 'lost'
-                        ? t(COPY.runs.lost)
-                        : t(COPY.runs.unscored)}
+                  {outcomeFilterLabel(value)}
                 </button>
               )}
             </For>
@@ -714,7 +731,16 @@ export const RunsPage: Component<Props> = props => {
                                   when={cell.run}
                                   fallback={<span class="text-[12.5px] text-ink-3">{t(COPY.runs.noCell)}</span>}
                                 >
-                                  {run => <SeedCell run={run()} name={props.modelNames.get(cell.key) ?? cell.key} />}
+                                  {run => (
+                                    <SeedCell
+                                      run={run()}
+                                      name={props.modelNames.get(cell.key) ?? cell.key}
+                                      stages={stagesOf(run())}
+                                      stageMax={stageMax()}
+                                      outcome={runOutcome(run())}
+                                      progressLabel={t(isV2() ? RC.stages : COPY.columns.maxAnte)}
+                                    />
+                                  )}
                                 </Show>
                               </td>
                             )}
@@ -784,14 +810,17 @@ export const RunsPage: Component<Props> = props => {
                                     <span class="num w-[46px] shrink-0 text-right text-[13.5px] text-ink">
                                       {run().score === null ? '—' : run().score!.toFixed(1)}
                                     </span>
-                                    <span class="flex shrink-0 items-center gap-[2px]">
-                                      <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
+                                    <span
+                                      class="flex shrink-0 items-center gap-[2px]"
+                                      title={t(isV2() ? RC.stages : COPY.columns.maxAnte)}
+                                    >
+                                      <For each={Array.from({ length: stageMax() }, (_, i) => i)}>
                                         {i => (
                                           <span
                                             class="block h-[4px] w-[7px] rounded-full"
                                             style={{
                                               'background-color':
-                                                i < run().max_ante
+                                                i < stagesOf(run())
                                                   ? 'var(--color-cobalt)'
                                                   : 'rgba(245, 242, 235, 0.1)',
                                             }}
@@ -805,7 +834,7 @@ export const RunsPage: Component<Props> = props => {
                                         run().won ? 'bg-gold/12 text-gold' : 'text-ink-3',
                                       ].join(' ')}
                                     >
-                                      {run().scored ? endingLabel('', run().won) : t(COPY.badge.unscored)}
+                                      {runOutcome(run())}
                                     </span>
                                   </button>
                                 )}
@@ -847,7 +876,7 @@ export const RunsPage: Component<Props> = props => {
                           r.won ? 'bg-gold/12 text-gold' : 'text-ink-3',
                         ].join(' ')}
                       >
-                        {r.scored ? endingLabel('', r.won) : t(COPY.badge.unscored)}
+                        {runOutcome(r)}
                       </span>
                     </div>
                     <div class="mt-1.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-ink-3">
@@ -862,19 +891,27 @@ export const RunsPage: Component<Props> = props => {
                       <span class="num text-[15px] text-ink">
                         {r.score === null ? '—' : r.score.toFixed(1)}
                       </span>
-                      <span class="flex items-center gap-[3px]">
-                        <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
+                      <span
+                        class="flex items-center gap-[3px]"
+                        title={t(isV2() ? RC.stages : COPY.columns.maxAnte)}
+                      >
+                        <For each={Array.from({ length: stageMax() }, (_, i) => i)}>
                           {i => (
                             <span
                               class="block h-[4px] w-[7px] rounded-full"
                               style={{
                                 'background-color':
-                                  i < r.max_ante ? 'var(--color-cobalt)' : 'rgba(245, 242, 235, 0.1)',
+                                  i < stagesOf(r) ? 'var(--color-cobalt)' : 'rgba(245, 242, 235, 0.1)',
                               }}
                             />
                           )}
                         </For>
                       </span>
+                      <Show when={isV2()}>
+                        <span class="num text-[10.5px] text-ink-3">
+                          {stagesOf(r)}/{stageMax()}
+                        </span>
+                      </Show>
                       <span class="num text-[11.5px] text-ink-3">
                         {formatInt(r.best_hand)} {handName(r.best_hand_type)}
                       </span>
@@ -896,7 +933,7 @@ export const RunsPage: Component<Props> = props => {
                   <th class={thLeft}>{t(COPY.runs.seed)}</th>
                   <th class={thLeft}>{t(COPY.run.ending)}</th>
                   <th class={th}>{t(COPY.columns.score)}</th>
-                  <th class={th}>{t(COPY.columns.maxAnte)}</th>
+                  <th class={th}>{t(isV2() ? RC.stages : COPY.columns.maxAnte)}</th>
                   <th class={th}>{t(COPY.columns.bestHand)}</th>
                   <th class={th}>{t(COPY.columns.tokens)}</th>
                   <th class={th}>{t(COPY.run.duration)}</th>
@@ -944,26 +981,31 @@ export const RunsPage: Component<Props> = props => {
                             r.won ? 'bg-gold/12 text-gold' : 'text-ink-3',
                           ].join(' ')}
                         >
-                          {r.scored ? endingLabel('', r.won) : t(COPY.badge.unscored)}
+                          {runOutcome(r)}
                         </span>
                       </td>
                       <td class={td}>
                         <span class="num text-ink">{r.score === null ? '—' : r.score.toFixed(1)}</span>
                       </td>
                       <td class={td}>
-                        <div class="flex items-center justify-end gap-[3px]">
-                          <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
+                        <div
+                          class="flex items-center justify-end gap-[3px]"
+                          title={t(isV2() ? RC.stages : COPY.columns.maxAnte)}
+                        >
+                          <For each={Array.from({ length: stageMax() }, (_, i) => i)}>
                             {i => (
                               <span
                                 class="block h-[4px] w-[7px] rounded-full"
                                 style={{
                                   'background-color':
-                                    i < r.max_ante ? 'var(--color-cobalt)' : 'rgba(245, 242, 235, 0.1)',
+                                    i < stagesOf(r) ? 'var(--color-cobalt)' : 'rgba(245, 242, 235, 0.1)',
                                 }}
                               />
                             )}
                           </For>
-                          <span class="num ml-2 w-[16px] text-ink-2">{r.max_ante}</span>
+                          <span class="num ml-2 w-[28px] text-right text-ink-2">
+                            {isV2() ? `${stagesOf(r)}/${stageMax()}` : stagesOf(r)}
+                          </span>
                         </div>
                       </td>
                       <td class={td}>
