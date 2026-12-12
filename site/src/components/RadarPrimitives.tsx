@@ -1,60 +1,118 @@
 import type { Component } from 'solid-js';
-import { For } from 'solid-js';
+import { For, Show } from 'solid-js';
+import {
+  BAYER_4X4,
+  DITHER_CELL,
+  DITHER_LEVELS,
+  DITHER_PATTERN_SIZE,
+} from '../lib/dither';
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const CELL = 2;
-const PATTERN_SIZE = CELL * 4;
-
-const ditherOpacity = (threshold: number) => 0.16 + ((threshold + 0.5) / 16) * 0.72;
-
-export const RadarDitherDefs: Component<{ id: string; colors: string[]; size: number }> = props => (
+export const RadarDitherDefs: Component<{
+  id: string;
+  size: number;
+  center: number;
+  radius: number;
+}> = props => (
   <>
-    <For each={props.colors}>
-      {(color, colorIndex) => (
+    <For each={DITHER_LEVELS}>
+      {level => (
         <pattern
-          id={`${props.id}-${colorIndex()}`}
-          width={PATTERN_SIZE}
-          height={PATTERN_SIZE}
+          id={`${props.id}-pattern-${level}`}
+          width={DITHER_PATTERN_SIZE}
+          height={DITHER_PATTERN_SIZE}
           patternUnits="userSpaceOnUse"
         >
-          <For each={BAYER}>
+          <For each={BAYER_4X4.flat()}>
             {(threshold, cellIndex) => (
-              <rect
-                x={(cellIndex() % 4) * CELL}
-                y={Math.floor(cellIndex() / 4) * CELL}
-                width={CELL}
-                height={CELL}
-                fill={color}
-                opacity={ditherOpacity(threshold)}
-                shape-rendering="crispEdges"
-              />
+              <Show when={threshold < level}>
+                <rect
+                  x={(cellIndex() % 4) * DITHER_CELL}
+                  y={Math.floor(cellIndex() / 4) * DITHER_CELL}
+                  width={DITHER_CELL}
+                  height={DITHER_CELL}
+                  fill="#fff"
+                  shape-rendering="crispEdges"
+                />
+              </Show>
             )}
           </For>
         </pattern>
       )}
     </For>
-    <radialGradient
-      id={`${props.id}-fade`}
-      gradientUnits="userSpaceOnUse"
-      cx={props.size / 2}
-      cy={props.size / 2}
-      r={props.size / 2}
-    >
-      <stop offset="0%" stop-color="#fff" stop-opacity="0.12" />
-      <stop offset="58%" stop-color="#fff" stop-opacity="0.42" />
-      <stop offset="100%" stop-color="#fff" stop-opacity="1" />
-    </radialGradient>
-    <mask
-      id={`${props.id}-mask`}
-      maskUnits="userSpaceOnUse"
-      x="0"
-      y="0"
-      width={props.size}
-      height={props.size}
-    >
-      <rect width={props.size} height={props.size} fill={`url(#${props.id}-fade)`} />
-    </mask>
+    <For each={DITHER_LEVELS}>
+      {level => (
+        <radialGradient
+          id={`${props.id}-band-${level}`}
+          gradientUnits="userSpaceOnUse"
+          cx={props.center}
+          cy={props.center}
+          r={props.radius}
+        >
+          <stop
+            offset={`${((level - 1) / DITHER_LEVELS.length) * 100}%`}
+            stop-color="#fff"
+            stop-opacity="0"
+          />
+          <stop
+            offset={`${((level - 1) / DITHER_LEVELS.length) * 100}%`}
+            stop-color="#fff"
+            stop-opacity="1"
+          />
+          <stop
+            offset={`${(level / DITHER_LEVELS.length) * 100}%`}
+            stop-color="#fff"
+            stop-opacity="1"
+          />
+          <stop
+            offset={`${(level / DITHER_LEVELS.length) * 100}%`}
+            stop-color="#fff"
+            stop-opacity="0"
+          />
+        </radialGradient>
+      )}
+    </For>
+    <For each={DITHER_LEVELS}>
+      {level => (
+        <mask
+          id={`${props.id}-band-mask-${level}`}
+          maskUnits="userSpaceOnUse"
+          maskContentUnits="userSpaceOnUse"
+          x="0"
+          y="0"
+          width={props.size}
+          height={props.size}
+        >
+          <rect width={props.size} height={props.size} fill={`url(#${props.id}-band-${level})`} />
+        </mask>
+      )}
+    </For>
+    <For each={DITHER_LEVELS}>
+      {level => (
+        <mask
+          id={`${props.id}-mask-${level}`}
+          maskUnits="userSpaceOnUse"
+          maskContentUnits="userSpaceOnUse"
+          x="0"
+          y="0"
+          width={props.size}
+          height={props.size}
+        >
+          <rect
+            width={props.size}
+            height={props.size}
+            fill={`url(#${props.id}-pattern-${level})`}
+            mask={`url(#${props.id}-band-mask-${level})`}
+          />
+        </mask>
+      )}
+    </For>
   </>
+);
+
+export const RadarDitherPath: Component<{ id: string; d: string; color: string }> = props => (
+  <For each={DITHER_LEVELS}>
+    {level => <path d={props.d} fill={props.color} mask={`url(#${props.id}-mask-${level})`} />}
+  </For>
 );
 
 function labelLines(label: string): string[] {

@@ -1,7 +1,7 @@
 import type { Component } from 'solid-js';
 import { createMemo, createUniqueId, For, Show } from 'solid-js';
 import { toneOf, type Series } from './LineChart';
-import { RadarDitherDefs, RadarLabel } from './RadarPrimitives';
+import { RadarDitherDefs, RadarDitherPath, RadarLabel } from './RadarPrimitives';
 
 interface Props {
   labels: string[];
@@ -55,25 +55,8 @@ export const MultiRadar: Component<Props> = props => {
       role="img"
       aria-label={props.labels.join(', ')}
     >
-      <RadarDitherDefs id={ditherId} colors={ordered().map(series => series.color)} size={size()} />
+      <RadarDitherDefs id={ditherId} size={size()} center={center()} radius={radius()} />
       <Show when={props.rings !== false}>
-        <For each={[0.25, 0.5, 0.75, 1]}>
-          {k => (
-            <text
-              x={center() + 4}
-              y={point(0, radius() * k)[1]}
-              text-anchor="start"
-              dominant-baseline="middle"
-              class="num fill-[#5E5B55] text-[7.5px]"
-              stroke="#10131A"
-              stroke-width="2.5"
-              paint-order="stroke"
-              aria-hidden="true"
-            >
-              {k}
-            </text>
-          )}
-        </For>
         <For each={[0.25, 0.5, 0.75, 1]}>
           {k => <path d={ringPath(k)} fill="none" stroke="rgba(245,242,235,0.08)" stroke-width="1" />}
         </For>
@@ -95,14 +78,10 @@ export const MultiRadar: Component<Props> = props => {
       </Show>
 
       <For each={ordered()}>
-        {(series, seriesIndex) => (
+        {series => (
           <>
             <Show when={series.emphasis}>
-              <path
-                d={shape(series.values)}
-                fill={`url(#${ditherId}-${seriesIndex()})`}
-                mask={`url(#${ditherId}-mask)`}
-              />
+              <RadarDitherPath id={ditherId} d={shape(series.values)} color={series.color} />
             </Show>
             <path
               d={shape(series.values)}
@@ -149,23 +128,70 @@ export const MultiRadar: Component<Props> = props => {
 export const Legend: Component<{
   series: Series[];
   names: string[];
-  onHover?: (index: number | null) => void;
-}> = props => (
-  <ul class="flex flex-wrap gap-x-4 gap-y-1.5">
-    <For each={props.series}>
-      {(series, i) => (
-        <li
-          class="flex items-center gap-2 text-[12px]"
-          onPointerEnter={() => props.onHover?.(i())}
-          onPointerLeave={() => props.onHover?.(null)}
-        >
-          <span
-            class="block h-[2px] w-[14px] rounded-full"
-            style={{ 'background-color': series.color }}
-          />
-          <span style={{ color: toneOf(series.color) }}>{props.names[i()]}</span>
-        </li>
-      )}
-    </For>
-  </ul>
-);
+  active?: number | null;
+  selected?: number | null;
+  onPreview?: (index: number | null) => void;
+  onToggle?: (index: number) => void;
+}> = props => {
+  const moveFocus = (event: KeyboardEvent, index: number) => {
+    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      return;
+    }
+    event.preventDefault();
+    const target = event.currentTarget as HTMLButtonElement;
+    const buttons = Array.from(
+      target.closest('ul')?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    );
+    if (buttons.length === 0) return;
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? buttons.length - 1
+          : (index + (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1) + buttons.length) %
+            buttons.length;
+    buttons[next]?.focus();
+  };
+
+  return (
+    <ul class="flex flex-wrap gap-x-4 gap-y-1.5">
+      <For each={props.series} keyed={false}>
+        {(series, i) => (
+          <li class="flex items-center gap-2 text-[12px]">
+            <Show
+              when={props.onToggle}
+              fallback={
+                <>
+                  <span
+                    class="block h-[2px] w-[14px] rounded-full"
+                    style={{ 'background-color': series().color }}
+                  />
+                  <span style={{ color: toneOf(series().color) }}>{props.names[i]}</span>
+                </>
+              }
+            >
+              <button
+                type="button"
+                class="flex items-center gap-2 py-0.5 text-left focus-visible:outline-1 focus-visible:outline-cobalt/60"
+                aria-pressed={props.selected === i ? 'true' : 'false'}
+                data-active={props.active === i ? 'true' : 'false'}
+                onPointerEnter={() => props.onPreview?.(i)}
+                onPointerLeave={() => props.onPreview?.(null)}
+                onFocus={() => props.onPreview?.(i)}
+                onBlur={() => props.onPreview?.(null)}
+                onClick={() => props.onToggle?.(i)}
+                onKeyDown={event => moveFocus(event, i)}
+              >
+                <span
+                  class="block h-[2px] w-[14px] rounded-full"
+                  style={{ 'background-color': series().color }}
+                />
+                <span style={{ color: toneOf(series().color) }}>{props.names[i]}</span>
+              </button>
+            </Show>
+          </li>
+        )}
+      </For>
+    </ul>
+  );
+};

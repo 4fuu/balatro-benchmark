@@ -1,6 +1,6 @@
 import type { Component } from 'solid-js';
 import { createMemo, createUniqueId, For } from 'solid-js';
-import { RadarDitherDefs, RadarLabel } from './RadarPrimitives';
+import { RadarDitherDefs, RadarDitherPath, RadarLabel } from './RadarPrimitives';
 
 interface Item {
   label: string;
@@ -58,24 +58,7 @@ export const RadarChart: Component<Props> = props => {
       role="img"
       aria-label="行为画像雷达图"
     >
-      <RadarDitherDefs id={ditherId} colors={[color]} size={size()} />
-      <For each={RINGS}>
-        {k => (
-          <text
-            x={center() + 4}
-            y={point(0, radius() * k)[1]}
-            text-anchor="start"
-            dominant-baseline="middle"
-            class="num fill-[#5E5B55] text-[7.5px]"
-            stroke="#10131A"
-            stroke-width="2.5"
-            paint-order="stroke"
-            aria-hidden="true"
-          >
-            {k}
-          </text>
-        )}
-      </For>
+      <RadarDitherDefs id={ditherId} size={size()} center={center()} radius={radius()} />
       <For each={RINGS}>
         {k => <path d={ringPath(k)} fill="none" stroke="rgba(245, 242, 235, 0.08)" stroke-width="1" />}
       </For>
@@ -94,11 +77,7 @@ export const RadarChart: Component<Props> = props => {
           );
         }}
       </For>
-      <path
-        d={shape()}
-        fill={`url(#${ditherId}-0)`}
-        mask={`url(#${ditherId}-mask)`}
-      />
+      <RadarDitherPath id={ditherId} d={shape()} color={color} />
       <path d={shape()} fill="none" stroke={color} stroke-width="1.25" />
       <For each={props.items}>
         {(item, i) => {

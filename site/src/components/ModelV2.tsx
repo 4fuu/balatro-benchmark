@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createMemo, For, Show } from 'solid-js';
+import { ditherBarMask } from '../lib/dither';
 import { formatPercent } from '../lib/format';
 import { COPY, t } from '../lib/i18n';
 import { navigate, withBatch } from '../lib/router';
@@ -139,21 +140,24 @@ const ReachBars: Component<{
           .join(' · ')}
       >
         <For each={values()}>
-          {(count, index) => (
-            <span
-              class="dither-bar block flex-1 rounded-t-[1px]"
-              data-zero={count <= 0 ? 'true' : 'false'}
-              style={{
-                height: `${share(count) * barHeight()}px`,
-                '--dither-color': 'var(--color-cobalt)',
-              }}
-              title={`A${index() + 1} · ${count}/${props.total}`}
-            >
-              <Show when={count > 0}>
-                <span class="dither-bar__texture" />
-              </Show>
-            </span>
-          )}
+          {(count, index) => {
+            const height = share(count) * barHeight();
+            return (
+              <span
+                class="dither-bar block flex-1 rounded-t-[1px]"
+                data-zero={count <= 0 ? 'true' : 'false'}
+                style={{
+                  height: `${height}px`,
+                  '--dither-color': 'var(--color-cobalt)',
+                }}
+                title={`A${index() + 1} · ${count}/${props.total}`}
+              >
+                <Show when={count > 0}>
+                  <span class="dither-bar__texture" style={ditherBarMask(height)} />
+                </Show>
+              </span>
+            );
+          }}
         </For>
       </div>
       <div class="mt-1 flex gap-1">
@@ -310,28 +314,31 @@ const HistoryBlocks: Component<{ values: number[] }> = props => (
   >
     <div class="mt-4 grid grid-cols-4 gap-2">
       <For each={props.values}>
-        {(value, index) => (
-          <div class="flex min-w-0 flex-col items-center gap-1">
-            <span class="num text-[11px] leading-none text-ink">{value.toFixed(1)}</span>
-            <span class="flex h-[58px] w-full items-end rounded-[3px] bg-[rgba(245,242,235,0.06)]">
-              <span
-                class="dither-bar block w-full rounded-t-[2px]"
-                data-zero={value <= 0 ? 'true' : 'false'}
-                style={{
-                  height: `${Math.max(0, Math.min(100, value)) * 0.58}px`,
-                  '--dither-color': 'var(--color-gold)',
-                }}
-              >
-                <Show when={value > 0}>
-                  <span class="dither-bar__texture" />
-                </Show>
+        {(value, index) => {
+          const height = Math.max(0, Math.min(100, value)) * 0.58;
+          return (
+            <div class="flex min-w-0 flex-col items-center gap-1">
+              <span class="num text-[11px] leading-none text-ink">{value.toFixed(1)}</span>
+              <span class="flex h-[58px] w-full items-end rounded-[3px] bg-[rgba(245,242,235,0.06)]">
+                <span
+                  class="dither-bar block w-full rounded-t-[2px]"
+                  data-zero={value <= 0 ? 'true' : 'false'}
+                  style={{
+                    height: `${height}px`,
+                    '--dither-color': 'var(--color-gold)',
+                  }}
+                >
+                  <Show when={value > 0}>
+                    <span class="dither-bar__texture" style={ditherBarMask(height)} />
+                  </Show>
+                </span>
               </span>
-            </span>
-            <span class="num text-[9px] text-ink-3">
-              {index() * 5 + 1}-{index() * 5 + 5}
-            </span>
-          </div>
-        )}
+              <span class="num text-[9px] text-ink-3">
+                {index() * 5 + 1}-{index() * 5 + 5}
+              </span>
+            </div>
+          );
+        }}
       </For>
     </div>
   </Show>

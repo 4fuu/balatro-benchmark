@@ -56,6 +56,7 @@ export const ComparePage: Component<Props> = props => {
   });
 
   const [hover, setHover] = createSignal<number | null>(null);
+  const [radarSelection, setRadarSelection] = createSignal<number | null>(null);
   const [query, setQuery] = createSignal('');
   const [picker, setPicker] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
@@ -149,10 +150,14 @@ export const ComparePage: Component<Props> = props => {
   );
 
   const radarLabels = createMemo(() => RADAR_ORDER.map(key => t(RADAR_LABEL[key])));
+  const radarActive = createMemo(() => {
+    const selected = radarSelection();
+    return selected !== null && selected < entries().length ? selected : (hover() ?? 0);
+  });
   const radarSeries = createMemo(() =>
     entries().map((e, slot) => ({
       color: colorOf(e.slot),
-      emphasis: (hover() ?? 0) === slot,
+      emphasis: radarActive() === slot,
       values: RADAR_ORDER.map(key => e.model.radar[key] ?? null),
     })),
   );
@@ -607,7 +612,12 @@ export const ComparePage: Component<Props> = props => {
               <Legend
                 series={radarSeries()}
                 names={names()}
-                onHover={index => setHover(index)}
+                active={radarActive()}
+                selected={radarSelection()}
+                onPreview={index => setHover(index)}
+                onToggle={index =>
+                  setRadarSelection(current => (current === index ? null : index))
+                }
               />
             </div>
           </article>
