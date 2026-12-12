@@ -3,7 +3,8 @@ import { createEffect, createMemo, Errored, Loading, Match, Show, Switch } from 
 import { Footer } from './components/Footer';
 import { TopNav } from './components/TopNav';
 import {
-  fetchModel,
+  activateSite,
+  fetchModelCached,
   fetchRun,
   fetchRunIndex,
   loadSiteData,
@@ -101,6 +102,10 @@ interface SiteRoutesProps {
 
 const SiteRoutes: Component<SiteRoutesProps> = props => {
   createEffect(
+    () => props.site,
+    site => activateSite(site),
+  );
+  createEffect(
     () => props.site.selection.id,
     id => lockBatchInUrl(id),
   );
@@ -110,12 +115,15 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
   const ranks = createMemo(() => rankByScore(leaderboard().models));
 
   // lazy: the home page must not download every run record
-  const runIndex = createMemo(async () => fetchRunIndex(manifest()), { lazy: true });
+  const runIndex = createMemo(
+    async () => fetchRunIndex(manifest(), props.site.bundle.base),
+    { lazy: true },
+  );
 
   const modelDetail = createMemo(
     () => {
       const r = current();
-      return r.name === 'model' ? fetchModel(r.param, props.site.bundle.base) : undefined;
+      return r.name === 'model' ? fetchModelCached(r.param, props.site.bundle.base) : undefined;
     },
     { lazy: true },
   );
@@ -164,6 +172,7 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
               keys={compareKeys()}
               leaderboard={leaderboard()}
               manifest={manifest()}
+              base={props.site.bundle.base}
             />
           </Errored>
         </Loading>
