@@ -1424,7 +1424,7 @@ export const Home: Component<Props> = props => {
                 {group => {
                   const max = () => groupMax(props.manifest, group);
                   return (
-                    <div data-reveal class="rounded-[14px] bg-elevated p-6">
+                    <div data-reveal class="min-w-0 rounded-[14px] bg-elevated p-6">
                       <div class="flex items-baseline justify-between">
                         <span class="text-[15px] text-ink">{t(GROUP_LABEL[group])}</span>
                         <span class="num text-[12px] text-ink-3">/{max()}</span>

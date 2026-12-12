@@ -9,7 +9,6 @@ import {
   fetchRun,
   fetchRunIndex,
   loadSiteData,
-  manifestSeeds,
   runsLoad,
   type SiteData,
 } from './lib/data';
@@ -170,7 +169,7 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
           <Errored fallback={err => <LoadError message={String(err())} />}>
             <RunsPage
               runs={runIndex()}
-              seeds={manifestSeeds(manifest())}
+              manifest={manifest()}
               modelNames={new Map(leaderboard().models.map(m => [m.key, m.name] as const))}
             />
           </Errored>
