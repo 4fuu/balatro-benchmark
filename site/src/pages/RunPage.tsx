@@ -19,6 +19,7 @@ import {
 } from '../lib/i18n';
 import { formatCompact, formatDuration, formatInt } from '../lib/format';
 import { afterFlush, panelEnter, revealOnScroll, setExpanded } from '../lib/motion';
+import { withBatch } from '../lib/router';
 import type { GroupKey, Manifest, RunDetail } from '../lib/types';
 
 const GROUP_MAX: Record<GroupKey, number> = { outcome: 60, strategy: 28, execution: 12 };
@@ -204,7 +205,7 @@ export const RunPage: Component<Props> = props => {
 
   return (
     <main ref={el => (root = el)} class="shell relative z-10 pt-[96px] pb-8">
-      <a href={`#/runs?m=${encodeURIComponent(props.run.model_key)}`} class="link-quiet text-[12.5px]">
+      <a href={withBatch(`#/runs?m=${encodeURIComponent(props.run.model_key)}`)} class="link-quiet text-[12.5px]">
         ← {tr(COPY.run.back)}
       </a>
 

@@ -151,10 +151,16 @@ export function loadSiteData(requested: string | null): SiteData | Promise<SiteD
   const wanted = requested?.trim() || null;
   const cached = wanted ? siteCache.get(wanted) : undefined;
   if (cached) {
-    return rememberSite({
+    const site = {
       ...cached,
       selection: { id: cached.selection.id, requested: wanted, fallback: false },
+    };
+    // This path runs inside the caller's memo. Activating the bundle writes
+    // global signals, so defer that write until the computation has finished.
+    queueMicrotask(() => {
+      if (request === latestSiteRequest) rememberSite(site);
     });
+    return site;
   }
   return loadSiteDataAsync(requested, request);
 }
