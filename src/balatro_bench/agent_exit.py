@@ -16,7 +16,14 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 from urllib import error, request
 
-from .events import RESULT_EVENT, is_lifecycle, verified_events
+from .events import (
+    INITIAL_EVENT,
+    RESULT_EVENT,
+    is_lifecycle,
+    live_captured,
+    read_event_stream,
+    verified_events,
+)
 from .runner import ResultError, validate_server_result
 
 DEFAULT_CONTROL_URL = "http://127.0.0.1:8000/control/agent-exit"
@@ -54,7 +61,12 @@ def request_agent_exit(url: str, token: str, timeout: float = 30.0) -> dict[str,
     return payload
 
 
-def _result_path(directory: Path) -> Path:
+def _result_path(directory: Path, *, require_live: bool) -> Path:
+    if require_live:
+        path = directory / "server-result.json"
+        if not path.is_file():
+            raise RuntimeError("official runs must carry server-result.json")
+        return path
     for name in ("server-result.json", "result.json"):
         path = directory / name
         if path.is_file():
@@ -62,12 +74,32 @@ def _result_path(directory: Path) -> Path:
     raise RuntimeError("no server result was copied out of the run")
 
 
-def verify_run(directory: Path, *, run_token: str | None = None) -> dict[str, Any]:
-    """The verified result for a copied run, or raise when it is untrustworthy."""
+def verify_run(
+    directory: Path,
+    *,
+    run_token: str | None = None,
+    require_live: bool = False,
+) -> dict[str, Any]:
+    """The verified result for a copied run, or raise when it is untrustworthy.
+
+    ``require_live`` is the official v2 contract: ``events.jsonl`` must carry
+    lifecycle frames, ``server-result.json`` must exist, and a legacy enriched
+    log or harness ``result.json`` copy is never substituted. It works without a
+    fresh run token; the lifecycle result frame is the proof.
+    """
     directory = Path(directory)
-    events = verified_events(directory)
-    if events is None:
-        raise RuntimeError("the run has no verified live event stream")
+    if require_live:
+        events = read_event_stream(directory / "events.jsonl")
+        if events is None or not live_captured(events):
+            raise RuntimeError("the run has no verified lifecycle event stream")
+        if not is_lifecycle(events[0], INITIAL_EVENT) or not is_lifecycle(
+            events[-1], RESULT_EVENT
+        ):
+            raise RuntimeError("the run has no lifecycle frames")
+    else:
+        events = verified_events(directory)
+        if events is None:
+            raise RuntimeError("the run has no verified live event stream")
 
     if run_token:
         run = events[0].get("run")
@@ -75,7 +107,7 @@ def verify_run(directory: Path, *, run_token: str | None = None) -> dict[str, An
         if run.get("token") != run_token:
             raise RuntimeError("the event stream belongs to a different run")
 
-    path = _result_path(directory)
+    path = _result_path(directory, require_live=require_live)
     try:
         result = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -92,6 +124,8 @@ def verify_run(directory: Path, *, run_token: str | None = None) -> dict[str, An
         raise RuntimeError("the result state_hash does not match the final event")
 
     finish = events[-1]
+    if require_live and not is_lifecycle(finish, RESULT_EVENT):
+        raise RuntimeError("the run has no final result frame")
     if run_token and not is_lifecycle(finish, RESULT_EVENT):
         raise RuntimeError("the run has no final result frame")
     if is_lifecycle(finish, RESULT_EVENT):
@@ -127,6 +161,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Verify this copied run directory instead of contacting a server.",
     )
     parser.add_argument(
+        "--require-live",
+        action="store_true",
+        help="Require official v2 lifecycle frames and server-result.json.",
+    )
+    parser.add_argument(
         "--run-token",
         default=os.environ.get("BALATRO_BENCH_RUN_TOKEN", ""),
         help="The per-run nonce the game server wrote into its start frame.",
@@ -144,7 +183,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         if args.run_dir is not None:
-            result = verify_run(args.run_dir, run_token=args.run_token or None)
+            result = verify_run(
+                args.run_dir,
+                run_token=args.run_token or None,
+                require_live=args.require_live,
+            )
             print(_summary(result))
             return 0
         result = request_agent_exit(args.url, args.token, args.timeout)

@@ -726,6 +726,50 @@ def test_agent_exit_with_zero_moves_writes_a_verified_initial_state(
         verify_run(tmp_path, run_token="RUNTOKEN")
 
 
+def test_require_live_accepts_official_v2_without_a_token(tmp_path: Path) -> None:
+    server = make_server(
+        tmp_path,
+        result_path=tmp_path / "server-result.json",
+        events_path=tmp_path / "events.jsonl",
+        run_token="RUNTOKEN",
+    )
+    result = server.finish_agent_exit()
+
+    assert verify_run(tmp_path, require_live=True) == result
+    assert verify_run(tmp_path) == result
+
+
+def test_require_live_rejects_the_harness_result_copy(tmp_path: Path) -> None:
+    server = make_server(
+        tmp_path,
+        result_path=tmp_path / "server-result.json",
+        events_path=tmp_path / "events.jsonl",
+    )
+    result = server.finish_agent_exit()
+    (tmp_path / "server-result.json").rename(tmp_path / "result.json")
+
+    assert verify_run(tmp_path) == result
+    with pytest.raises(RuntimeError, match="server-result.json"):
+        verify_run(tmp_path, require_live=True)
+
+
+def test_require_live_rejects_enriched_substitution(tmp_path: Path) -> None:
+    server = make_server(
+        tmp_path,
+        result_path=tmp_path / "server-result.json",
+        events_path=tmp_path / "events.jsonl",
+    )
+    result = server.finish_agent_exit()
+    (tmp_path / "events.enriched.jsonl").write_text(
+        (tmp_path / "events.jsonl").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (tmp_path / "events.jsonl").unlink()
+
+    assert verify_run(tmp_path) == result
+    with pytest.raises(RuntimeError, match="lifecycle event stream"):
+        verify_run(tmp_path, require_live=True)
+
+
 def test_startup_clears_stale_results_and_truncates_stale_events(tmp_path: Path) -> None:
     (tmp_path / "result.json").write_text('{"ended": "won"}\n', encoding="utf-8")
     (tmp_path / "events.jsonl").write_text(
@@ -783,6 +827,17 @@ def test_highest_ante_survives_a_rollback(tmp_path: Path) -> None:
 
     assert result["max_ante"] == 6
     assert result["state_hash"] == server.engine.state_hash()
+    assert event_stream.verified_events(tmp_path) is not None
+
+
+def test_a_win_reason_implies_won(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+    server.engine._max_ante = 9
+
+    result = server.finish_agent_exit()
+
+    assert result["ended"] == "won"
+    assert result["won"] is True
     assert event_stream.verified_events(tmp_path) is not None
 
 

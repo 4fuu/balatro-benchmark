@@ -237,8 +237,11 @@ runs/<run-id>/
   server-result.json      # the server's authoritative result
   events.jsonl            # one record per tool and resource call
   workspace/              # the agent's directory, including AGENTS.md
-  compose.log             # container output
-  transcript.json         # client transcript, rebuilt from compose.log
+  agent.log               # complete agent stdout and stderr
+  compose.log             # compose and container output
+  transcript.json         # client transcript, rebuilt from agent.log
+  agent-exit.json         # server response when an agent exit was recorded
+  agent-exit.err          # private exit-classification diagnostics
 ```
 
 Everything under `runs/` is private and gitignored. `events.jsonl` is the game's

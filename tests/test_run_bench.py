@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import shlex
 import shutil
 import stat
@@ -23,7 +22,15 @@ if [ "$cmd" = "compose" ]; then
   case "$sub" in
     build|run|down) exit 0 ;;
     up)
-      env | sort > "$FAKE_ENV_DUMP"
+      : > "$FAKE_ENV_DUMP"
+      for name in BALATRO_BENCH_PI_MODEL BALATRO_BENCH_PI_PROVIDER \
+                  BALATRO_BENCH_PI_THINKING BALATRO_BENCH_PI_API_KEY \
+                  BALATRO_BENCH_PI_BASE_URL BALATRO_BENCH_PI_API; do
+        value="$(printenv "$name" 2>/dev/null || true)"
+        if [ -n "$value" ]; then
+          printf '%s=%s\n' "$name" "$value" >> "$FAKE_ENV_DUMP"
+        fi
+      done
       echo "compose up"
       exit 0
       ;;
@@ -96,7 +103,9 @@ def _executable(path: Path, text: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
-def _run_bench(tmp_path: Path, *, model: str | None) -> tuple[subprocess.CompletedProcess, dict]:
+def _run_bench(
+    tmp_path: Path, *, model: str | None, agent_log: Path = CLEAN_LOG
+) -> tuple[subprocess.CompletedProcess, dict]:
     repo = tmp_path / "repo"
     repo.mkdir()
     shutil.copy2(ROOT / "run-bench.sh", repo / "run-bench.sh")
@@ -144,39 +153,20 @@ def _run_bench(tmp_path: Path, *, model: str | None) -> tuple[subprocess.Complet
     env_dump = tmp_path / "compose-env.txt"
 
     base = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith("BALATRO_BENCH_")
-        and key not in {
-            "CLIENT",
-            "CLIENT_CONFIG",
-            "MODEL",
-            "PROVIDER",
-            "THINKING",
-            "API",
-            "BASE_URL",
-            "API_KEY",
-            "WIKI",
-            "LABEL",
-            "COMPOSE_PROJECT_NAME",
-        }
+        "PATH": f"{fake_bin}:/usr/bin:/bin",
+        "HOME": str(tmp_path / "home"),
+        "PYTHONPATH": str(ROOT / "src"),
+        "LC_ALL": "C",
+        "CLIENT": "pi",
+        "CLIENT_CONFIG": str(config),
+        "WIKI": "0",
+        "FAKE_ENV_DUMP": str(env_dump),
+        "FAKE_AGENT_LOG": str(agent_log),
+        "FAKE_RESULT_DIR": str(tmp_path / "result"),
+        "FAKE_WORKSPACE": str(workspace),
+        "FAKE_PYTHON": str(python),
+        "FAKE_SERVER_HELPER": str(tmp_path / "fake_server.py"),
     }
-    base.update(
-        {
-            "PATH": f"{fake_bin}:{os.environ['PATH']}",
-            "HOME": str(tmp_path / "home"),
-            "PYTHONPATH": str(ROOT / "src"),
-            "CLIENT": "pi",
-            "CLIENT_CONFIG": str(config),
-            "WIKI": "0",
-            "FAKE_ENV_DUMP": str(env_dump),
-            "FAKE_AGENT_LOG": str(CLEAN_LOG),
-            "FAKE_RESULT_DIR": str(tmp_path / "result"),
-            "FAKE_WORKSPACE": str(workspace),
-            "FAKE_PYTHON": str(python),
-            "FAKE_SERVER_HELPER": str(tmp_path / "fake_server.py"),
-        }
-    )
     if model is not None:
         base.update({"MODEL": model, "PROVIDER": "lab", "THINKING": "high"})
 
@@ -213,7 +203,22 @@ def test_run_bench_forwards_a_private_catalog_alias_exactly(tmp_path: Path) -> N
     transcript = json.loads((run_dir / "transcript.json").read_text(encoding="utf-8"))
     assert result["ended"] == "agent_exit"
     assert result["steps"] == 0
+    assert transcript["client"] == "pi"
     assert transcript["error"] is None
+
+    from balatro_bench.publish import publish_results
+
+    out = tmp_path / "published"
+    publish_results(
+        tmp_path / "repo" / "runs",
+        labels=["pi"],
+        out=out,
+        batch_id="fake-docker",
+        source_commit="deadbeef",
+    )
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["client"] == "pi"
+    assert manifest["clients"] == ["pi"]
 
 
 def test_run_bench_keeps_config_only_model_selection(tmp_path: Path) -> None:
@@ -227,3 +232,38 @@ def test_run_bench_keeps_config_only_model_selection(tmp_path: Path) -> None:
     run_dir = next((tmp_path / "repo" / "runs").iterdir())
     result = json.loads((run_dir / "server-result.json").read_text(encoding="utf-8"))
     assert result["ended"] == "agent_exit"
+
+
+def test_run_bench_does_not_print_provider_details(tmp_path: Path) -> None:
+    events = [
+        json.loads(line)
+        for line in (ROOT / "tests" / "fixtures" / "pi" / "provider_error.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+        if line.strip()
+    ]
+    for event in events:
+        if event.get("type") == "message_end":
+            message = event.get("message") or {}
+            if message.get("role") == "assistant":
+                message["errorMessage"] = (
+                    "500: https://private.example/v1 sk-secret-sentinel"
+                )
+    log = tmp_path / "provider.log"
+    log.write_text(
+        "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+    )
+
+    completed, _ = _run_bench(tmp_path, model=None, agent_log=log)
+
+    visible = completed.stdout + completed.stderr
+    assert completed.returncode != 0
+    assert "private.example" not in visible
+    assert "sk-secret-sentinel" not in visible
+    assert "upstream exploded" not in visible
+    assert "agent exit was not confirmed" in visible
+
+    run_dir = next((tmp_path / "repo" / "runs").iterdir())
+    transcript = json.loads((run_dir / "transcript.json").read_text(encoding="utf-8"))
+    assert transcript["client"] == "pi"
+    assert "private.example" in transcript["error"]

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from jackdaw.engine import data as engine_data
 
+from balatro_bench.agent_exit import verify_run
 from balatro_bench.events import verified_events
 from balatro_bench.scoring import (
     GROUPS,
@@ -519,6 +520,27 @@ def test_a_live_events_stream_is_verified_and_scored(tmp_path: Path) -> None:
     assert 0.0 <= evaluated["axes"]["depth"] <= 1.0
 
 
+def test_require_live_rejects_legacy_v1_but_normal_verification_keeps_it(
+    tmp_path: Path,
+) -> None:
+    run = make_run(
+        tmp_path / "runs", "20261210-000091Z-alpha-SEED91", max_ante=2
+    )
+    events = _live_events(run)
+    (run / "events.enriched.jsonl").unlink()
+    _write_jsonl(run / "events.jsonl", events)
+    result = json.loads((run / "server-result.json").read_text(encoding="utf-8"))
+    result["best_hand"] = int(result["best_hand"])
+    (run / "server-result.json").write_text(
+        json.dumps(result, indent=2) + "\n", encoding="utf-8"
+    )
+
+    assert verified_events(run) == events
+    assert verify_run(run) is not None
+    with pytest.raises(RuntimeError, match="lifecycle"):
+        verify_run(run, require_live=True)
+
+
 def test_verification_ignores_resource_wiki_and_failed_events(tmp_path: Path) -> None:
     run = make_run(
         tmp_path / "runs", "20261210-000091Z-alpha-SEED91", max_ante=1
@@ -717,6 +739,64 @@ def test_the_result_must_keep_the_highest_ante_after_a_rollback(tmp_path: Path) 
 
     finish["result"] = dict(result, max_ante=4)
     _write_jsonl(run / "events.jsonl", [start, *game_events, finish])
+
+    assert verified_events(run) is None
+
+
+def test_lifecycle_stream_needs_contiguous_sequences(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs",
+        "20261210-000098Z-alpha-SEED98",
+        max_ante=1,
+        enriched=False,
+    )
+    _, events = _zero_move_frames(run)
+    events[-1]["seq"] = 3
+    _write_jsonl(run / "events.jsonl", events)
+
+    assert verified_events(run) is None
+
+
+def test_lifecycle_stream_rejects_duplicate_frames(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs",
+        "20261210-000099Z-alpha-SEED99",
+        max_ante=1,
+        enriched=False,
+    )
+    _, events = _zero_move_frames(run)
+    _write_jsonl(run / "events.jsonl", [events[0], dict(events[0]), events[1]])
+
+    assert verified_events(run) is None
+
+
+def test_result_won_must_match_ended(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs",
+        "20261210-000100Z-alpha-SEED100",
+        max_ante=1,
+        enriched=False,
+    )
+    _, events = _zero_move_frames(run)
+    events[-1]["result"] = dict(events[-1]["result"], ended="won", won=False)
+    _write_jsonl(run / "events.jsonl", events)
+
+    assert verified_events(run) is None
+
+
+def test_result_state_must_continue_the_previous_frame(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs",
+        "20261210-000101Z-alpha-SEED101",
+        max_ante=1,
+        enriched=False,
+    )
+    _, events = _zero_move_frames(run)
+    events[-1]["state"] = {"ante": 1, "steps": 1, "state_hash": "new-hash"}
+    events[-1]["result"] = dict(
+        events[-1]["result"], steps=1, state_hash="new-hash"
+    )
+    _write_jsonl(run / "events.jsonl", events)
 
     assert verified_events(run) is None
 

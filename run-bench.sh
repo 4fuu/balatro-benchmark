@@ -269,6 +269,8 @@ if [ -x .venv/bin/python ] && [ -f "$transcript_log" ]; then
       --log "$transcript_log" --out "$run_dir/transcript.json" \
       --exit-code "$status" --require-agent-exit >/dev/null 2>"$run_dir/agent-exit.err"; then
     agent_exit_ok=0
+  else
+    echo "warning: agent exit was not confirmed" >&2
   fi
 else
   echo "warning: cannot rebuild the transcript or classify the agent exit" >&2
@@ -302,7 +304,7 @@ fi
 if [ -f "$run_dir/server-result.json" ]; then
   if [ -x .venv/bin/python ]; then
     if ! .venv/bin/python -m balatro_bench.agent_exit \
-        --run-dir "$run_dir" --run-token "$run_token"; then
+        --run-dir "$run_dir" --run-token "$run_token" --require-live; then
       echo "warning: the server result is not replay-verified" >&2
       [ "$status" -eq 0 ] && status=1
     fi
@@ -318,11 +320,6 @@ fi
 "${compose[@]}" down --remove-orphans >/dev/null 2>&1 || true
 
 echo
-if [ -s "$run_dir/agent-exit.err" ]; then
-  echo "agent exit:"
-  sed -n '1,5p' "$run_dir/agent-exit.err"
-  echo
-fi
 echo "result:"
 cat "$run_dir/server-result.json" 2>/dev/null || echo "(the game server wrote no result)"
 echo

@@ -119,9 +119,11 @@ def _result_frame_ok(
     state = event.get("state")
     if not isinstance(result, Mapping) or not isinstance(state, Mapping):
         return False
-    if not isinstance(result.get("ended"), str) or not result["ended"]:
+    ended = result.get("ended")
+    won = result.get("won")
+    if not isinstance(ended, str) or not ended or not isinstance(won, bool):
         return False
-    if not isinstance(result.get("won"), bool):
+    if won != (ended == "won"):
         return False
     if not isinstance(result.get("state_hash"), str) or not result["state_hash"]:
         return False
@@ -133,6 +135,16 @@ def _result_frame_ok(
         return False
     max_ante = _int(result.get("max_ante"))
     if max_ante is None or max_ante < highest_ante(events):
+        return False
+
+    if len(events) < 2:
+        return False
+    previous = events[-2].get("state")
+    if not isinstance(previous, Mapping):
+        return False
+    if _int(previous.get("steps")) != result_steps:
+        return False
+    if previous.get("state_hash") != result.get("state_hash"):
         return False
 
     run = initial.get("run")
@@ -152,29 +164,41 @@ def _result_frame_ok(
 def live_captured(events: Sequence[Mapping[str, Any]]) -> bool:
     """True when the stream carries a complete, authoritative live capture.
 
-    New streams open with a lifecycle start frame and close with a lifecycle
-    result frame. A start frame commits the run to that contract: a missing or
-    truncated result frame leaves it unverified. Legacy streams without a start
-    frame still verify when every successful game tool event has a snapshot.
+    A v2 stream has exactly one lifecycle start frame, exactly one lifecycle
+    result frame, and contiguous sequence numbers. The result continues the
+    previous frame's steps and state hash, so a dropped or mixed frame cannot
+    pass. Legacy v1 streams have no lifecycle frames and still verify when every
+    successful game tool event has a snapshot.
     """
     if not events:
         return False
 
-    started = is_lifecycle(events[0], INITIAL_EVENT)
-    finished = is_lifecycle(events[-1], RESULT_EVENT)
-    if started and not _initial_frame_ok(events[0]):
-        return False
-    if started and not finished:
-        return False
-    if finished and not started:
-        return False
-    if finished and not _result_frame_ok(events[-1], events, events[0]):
-        return False
+    lifecycle = [
+        index for index, event in enumerate(events) if event.get("kind") == LIFECYCLE_KIND
+    ]
+    if lifecycle:
+        starts = [
+            index for index, event in enumerate(events) if is_lifecycle(event, INITIAL_EVENT)
+        ]
+        results = [
+            index for index, event in enumerate(events) if is_lifecycle(event, RESULT_EVENT)
+        ]
+        if len(lifecycle) != 2 or starts != [0] or results != [len(events) - 1]:
+            return False
+        if not _initial_frame_ok(events[0]):
+            return False
+        if not _result_frame_ok(events[-1], events, events[0]):
+            return False
+        sequences = [event.get("seq") for event in events]
+        if sequences != list(range(1, len(events) + 1)):
+            return False
+        game_events = [event for event in events if is_game_tool_event(event)]
+        return all(isinstance(event.get("replay"), Mapping) for event in game_events)
 
     game_events = [event for event in events if is_game_tool_event(event)]
-    if not game_events:
-        return started
-    return all(isinstance(event.get("replay"), Mapping) for event in game_events)
+    return bool(game_events) and all(
+        isinstance(event.get("replay"), Mapping) for event in game_events
+    )
 
 
 def verified_events(run_dir: Path) -> list[dict[str, Any]] | None:

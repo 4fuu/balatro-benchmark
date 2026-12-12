@@ -1085,13 +1085,14 @@ class BenchServer:
 
     def _payload(self) -> dict[str, Any]:
         result = self.engine.result()
+        won = bool(result["won"] or int(result["max_ante"]) > 8)
         return {
             "schema": SCHEMA,
             "seed": result["seed"],
             "deck": result["deck"],
             "stake": result["stake"],
             "ended": self.ended_reason,
-            "won": result["won"],
+            "won": won,
             "phase": result["phase"],
             "max_ante": max(int(result["max_ante"]), self._highest_ante),
             "rounds_played": result["rounds_played"],

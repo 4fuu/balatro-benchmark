@@ -88,6 +88,8 @@ def test_agent_transcript_writes_a_clean_error_and_requires_a_voluntary_stop(
         ["--log", str(log), "--out", str(out), "--exit-code", "0", "--require-agent-exit"]
     ) == 0
     transcript = json.loads(out.read_text(encoding="utf-8"))
+    assert transcript["schema"] == "balatro-bench/transcript/1"
+    assert transcript["client"] == "pi"
     assert transcript["error"] is None
 
     log.write_text((FIXTURES / "provider_error.jsonl").read_text(encoding="utf-8"))

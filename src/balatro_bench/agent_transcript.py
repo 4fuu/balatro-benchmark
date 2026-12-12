@@ -52,6 +52,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.out.write_text(
         json.dumps(
             {
+                "schema": "balatro-bench/transcript/1",
+                "client": "pi",
                 "final_text": final_text,
                 "tool_calls": tool_calls,
                 "error": error,
@@ -65,7 +67,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     print(args.out)
     if args.require_agent_exit and (exit_state is None or not exit_state.voluntary):
-        print(f"agent transcript: {error or 'no confirmed agent exit'}", file=sys.stderr)
+        category = exit_state.status if exit_state is not None else "unknown"
+        print(f"agent transcript: {category}", file=sys.stderr)
         return 1
     return 0
 
