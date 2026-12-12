@@ -12,8 +12,9 @@ import json
 import re
 import sys
 from decimal import ROUND_HALF_UP, Decimal
+from math import fsum
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -39,7 +40,6 @@ RUN_SCHEMA = "balatro-bench/run/v1"
 
 MAX_RUN_BYTES = 512 * 1024
 SCORE_TOLERANCE = 0.2
-VALUE_TOLERANCE = 1e-9
 
 V2_SEQUENCE_COUNT = 5
 V2_SEQUENCE_LENGTH = 20
@@ -161,7 +161,6 @@ V2_MODEL_FIELDS = MODEL_FIELDS + (
     "batch_ids",
 )
 V2_LEADERBOARD_FIELDS = MODEL_FIELDS + ("diagnostics",)
-V2_SUMMARY_KEYS = SUMMARY_KEYS
 V2_SUMMARY_OPTIONAL_KEYS = frozenset({"max_ante"})
 
 
@@ -176,10 +175,6 @@ def _is_int(value: Any) -> bool:
 def _half_up(value: float, places: int) -> float:
     quantum = Decimal(1).scaleb(-places)
     return float(Decimal(str(value)).quantize(quantum, rounding=ROUND_HALF_UP))
-
-
-def _close(actual: Any, expected: float, tolerance: float = VALUE_TOLERANCE) -> bool:
-    return _is_number(actual) and abs(float(actual) - expected) <= tolerance
 
 
 def _check(errors: list[str], condition: Any, message: str) -> None:
@@ -222,7 +217,12 @@ def _scan_privacy(value: Any, path: str, errors: list[str]) -> None:
 
 
 def _check_usage(
-    value: Any, path: str, errors: list[str], *, require_total: bool = False
+    value: Any,
+    path: str,
+    errors: list[str],
+    *,
+    require_total: bool = False,
+    require_positive: bool = False,
 ) -> None:
     if not isinstance(value, dict):
         errors.append(f"{path}: usage must be an object")
@@ -239,7 +239,7 @@ def _check_usage(
             _is_int(item) and item >= 0,
             f"{path}.{key}: token count must be a non-negative integer",
         )
-    if require_total and (USAGE_KEYS | OPTIONAL_USAGE_KEYS) >= keys >= USAGE_KEYS:
+    if (USAGE_KEYS | OPTIONAL_USAGE_KEYS) >= keys >= USAGE_KEYS:
         amounts = [value.get(key) for key in USAGE_KEYS | OPTIONAL_USAGE_KEYS]
         if all(_is_int(amount) for amount in amounts):
             expected = (
@@ -248,11 +248,18 @@ def _check_usage(
                 + value["cache_read"]
                 + value.get("cache_write", 0)
             )
-            _check(
-                errors,
-                value["total"] == expected,
-                f"{path}.total must be input + output + cache_read + cache_write ({expected})",
-            )
+            if require_total:
+                _check(
+                    errors,
+                    value["total"] == expected,
+                    f"{path}.total must be input + output + cache_read + cache_write ({expected})",
+                )
+            if require_positive:
+                _check(
+                    errors,
+                    value["total"] > 0,
+                    f"{path}.total must be positive",
+                )
 
 
 def _check_manifest(
@@ -552,10 +559,36 @@ def _check_run(
         )
         _check(errors, _is_number(outcome.get("wall_time_seconds")), f"{path}: outcome.wall_time_seconds")
         if v2:
+            ending = outcome.get("ending")
             _check(
                 errors,
-                outcome.get("ending") in V2_ENDINGS,
+                isinstance(ending, str) and ending in V2_ENDINGS,
                 f"{path}: outcome.ending must be one of {sorted(V2_ENDINGS)}",
+            )
+            if isinstance(ending, str):
+                if outcome.get("won") is True:
+                    _check(
+                        errors,
+                        ending == "won",
+                        f"{path}: a won run must end with 'won'",
+                    )
+                elif outcome.get("won") is False:
+                    _check(
+                        errors,
+                        ending in (V2_ENDINGS - {"won"}),
+                        f"{path}: a non-win must not end with 'won'",
+                    )
+            if isinstance(outcome.get("won"), bool) and _is_int(outcome.get("max_ante")):
+                expected_depth = 9 if outcome["won"] else int(outcome["max_ante"])
+                _check(
+                    errors,
+                    outcome.get("depth") == expected_depth,
+                    f"{path}: outcome.depth must be {expected_depth} for this outcome",
+                )
+            _check(
+                errors,
+                _is_text(outcome.get("best_hand_type")),
+                f"{path}: outcome.best_hand_type must be a non-empty string",
             )
         else:
             _check(errors, outcome.get("ending") is None or isinstance(outcome.get("ending"), str), f"{path}: outcome.ending")
@@ -576,7 +609,13 @@ def _check_run(
                 f"{path}: outcome.max_ante does not match the model summary",
             )
 
-    _check_usage(run.get("usage"), f"{path}.usage", errors, require_total=v2)
+    _check_usage(
+        run.get("usage"),
+        f"{path}.usage",
+        errors,
+        require_total=v2,
+        require_positive=v2,
+    )
 
     final_board = run.get("final_board")
     if not isinstance(final_board, dict):
@@ -640,7 +679,11 @@ def _check_run(
             _check_timeline_optional(event, f"{path}: timeline[{index}]", errors)
 
     if v2:
-        _check(errors, run.get("axes") is None, f"{path}: a v2 run must have axes null")
+        _check(
+            errors,
+            "axes" in run and run.get("axes") is None,
+            f"{path}: a v2 run must have an axes key set to null",
+        )
         won = outcome.get("won") if isinstance(outcome, dict) else None
         max_ante = outcome.get("max_ante") if isinstance(outcome, dict) else None
         if isinstance(won, bool) and _is_int(max_ante):
@@ -648,14 +691,14 @@ def _check_run(
             score = run.get("score")
             _check(
                 errors,
-                _is_number(score) and abs(float(score) - expected) <= VALUE_TOLERANCE,
+                _is_number(score) and score == expected,
                 f"{path}: score {score!r} does not match the v2 run score ({expected})",
             )
         _check(
             errors,
             _is_number(summary.get("score"))
             and _is_number(run.get("score"))
-            and abs(float(summary["score"]) - float(run["score"])) <= VALUE_TOLERANCE,
+            and summary["score"] == run["score"],
             f"{path}: score does not match the model summary",
         )
     elif run.get("scored"):
@@ -964,6 +1007,8 @@ def _check_bundle_layout(
     referenced_runs: set[str],
     allow_empty: bool,
     errors: list[str],
+    *,
+    allow_batches: bool = False,
 ) -> None:
     models_dir = bundle / "models"
     model_files: set[str] = set()
@@ -996,18 +1041,29 @@ def _check_bundle_layout(
         errors.append(f"{runs_dir / (run_id + '.json')}: orphan run record")
 
     for path in bundle.rglob("*"):
-        if not path.is_file():
+        relative = path.relative_to(bundle)
+        parts = relative.parts
+        if allow_batches and parts[0] == "batches":
+            continue
+        if "workspace" in parts:
+            errors.append(f"{bundle}: workspace contents must not be published")
+            continue
+        if path.is_dir():
+            if len(parts) == 1 and parts[0] in {"models", "runs"}:
+                continue
+            errors.append(f"{path}: unexpected directory in bundle")
             continue
         if path.name == "compose.log" or path.name in FORBIDDEN_FILES:
             errors.append(f"{path}: forbidden file")
+            continue
         if path.suffix.lower() in (".sqlite", ".db"):
             errors.append(f"{path}: forbidden database file")
-    if any(
-        part == "workspace"
-        for path in bundle.rglob("*")
-        for part in path.relative_to(bundle).parts
-    ):
-        errors.append(f"{bundle}: workspace contents must not be published")
+            continue
+        if len(parts) >= 2 and parts[0] in {"models", "runs"}:
+            continue
+        if len(parts) == 1 and parts[0] in {"manifest.json", "leaderboard.json"}:
+            continue
+        errors.append(f"{path}: unexpected file in bundle")
 
 
 def _check_diagnostics(value: Any, path: str, errors: list[str]) -> None:
@@ -1018,83 +1074,34 @@ def _check_diagnostics(value: Any, path: str, errors: list[str]) -> None:
     reach = value.get("reach_counts")
     _check(
         errors,
-        isinstance(reach, list)
-        and len(reach) == 8
-        and all(_is_int(item) and 0 <= item <= V2_PANEL_SIZE for item in reach),
-        f"{path}.reach_counts must be eight non-negative integer counts",
+        isinstance(reach, list) and len(reach) == 8 and all(_is_int(item) for item in reach),
+        f"{path}.reach_counts must be eight integers",
     )
-    boss = value.get("final_boss_count")
+    _check(errors, _is_int(value.get("final_boss_count")), f"{path}.final_boss_count must be an integer")
     _check(
         errors,
-        _is_int(boss) and 0 <= boss <= V2_PANEL_SIZE,
-        f"{path}.final_boss_count must be a non-negative integer",
+        _is_number(value.get("early_failure_rate")),
+        f"{path}.early_failure_rate must be a number",
     )
-    early = value.get("early_failure_rate")
     _check(
         errors,
-        _is_number(early) and 0.0 <= float(early) <= 1.0,
-        f"{path}.early_failure_rate must be a number in [0, 1]",
+        value.get("late_conversion") is None or _is_number(value.get("late_conversion")),
+        f"{path}.late_conversion must be null or a number",
     )
-    late = value.get("late_conversion")
-    _check(
-        errors,
-        late is None or (_is_number(late) and 0.0 <= float(late) <= 1.0),
-        f"{path}.late_conversion must be null or a number in [0, 1]",
-    )
-    floor = value.get("floor_score")
-    _check(
-        errors,
-        _is_number(floor) and 0.0 <= float(floor) <= 100.0,
-        f"{path}.floor_score must be a number in [0, 100]",
-    )
+    _check(errors, _is_number(value.get("floor_score")), f"{path}.floor_score must be a number")
     for key, length in (("sequence_scores", V2_SEQUENCE_COUNT), ("history_scores", 4)):
         items = value.get(key)
         _check(
             errors,
-            isinstance(items, list)
-            and len(items) == length
-            and all(_is_number(item) and 0.0 <= float(item) <= 100.0 for item in items),
-            f"{path}.{key} must be {length} numbers in [0, 100]",
+            isinstance(items, list) and len(items) == length and all(_is_number(item) for item in items),
+            f"{path}.{key} must be {length} numbers",
         )
-
-
-def _compare_values(actual: Any, expected: Any, path: str, errors: list[str]) -> None:
-    if isinstance(expected, dict):
-        if not isinstance(actual, dict):
-            errors.append(f"{path}: expected an object")
-            return
-        if set(actual) != set(expected):
-            errors.append(
-                f"{path}: keys {sorted(actual)} do not match {sorted(expected)}"
-            )
-        for key in sorted(set(actual) & set(expected)):
-            _compare_values(actual[key], expected[key], f"{path}.{key}", errors)
-    elif isinstance(expected, list):
-        if not isinstance(actual, list):
-            errors.append(f"{path}: expected a list")
-            return
-        if len(actual) != len(expected):
-            errors.append(
-                f"{path}: length {len(actual)} does not match {len(expected)}"
-            )
-        for index, (item, wanted) in enumerate(zip(actual, expected)):
-            _compare_values(item, wanted, f"{path}[{index}]", errors)
-    elif isinstance(expected, bool) or expected is None or isinstance(expected, str):
-        _check(errors, actual == expected, f"{path}: {actual!r} does not match {expected!r}")
-    elif _is_number(expected):
-        _check(
-            errors,
-            _close(actual, float(expected)),
-            f"{path}: {actual!r} does not match {expected!r}",
-        )
-    else:
-        _check(errors, actual == expected, f"{path}: {actual!r} does not match {expected!r}")
 
 
 def _check_learning_v2(
     learning: Any,
-    summaries: Sequence[Mapping[str, Any]],
-    records: Sequence[Mapping[str, Any]],
+    summaries: Sequence[Any],
+    records: Sequence[Mapping[str, Any] | None],
     path: str,
     errors: list[str],
 ) -> None:
@@ -1118,12 +1125,12 @@ def _check_learning_v2(
         f"{path}: learning.run_scores does not match the run list",
     )
 
-    scores: list[float] = []
     raw_scores: list[float] = []
-    complete_outcomes = len(records) == len(summaries) == V2_PANEL_SIZE
+    complete = len(records) == len(summaries) == V2_PANEL_SIZE
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict):
             errors.append(f"{path}: learning.run_scores[{index}] must be an object")
+            complete = False
             continue
         _check(
             errors,
@@ -1133,6 +1140,13 @@ def _check_learning_v2(
         if index >= len(summaries):
             continue
         summary = summaries[index]
+        if not isinstance(summary, dict):
+            errors.append(f"{path}: learning.run_scores[{index}] summary must be an object")
+            complete = False
+            continue
+        record = records[index] if index < len(records) else None
+        if not isinstance(record, dict):
+            complete = False
         _check(
             errors,
             entry.get("run_id") == summary.get("run_id"),
@@ -1159,45 +1173,37 @@ def _check_learning_v2(
                 entry.get("max_ante") == summary.get("max_ante"),
                 f"{path}: learning.run_scores[{index}].max_ante does not match the run summary",
             )
-        if index < len(records):
-            outcome = records[index].get("outcome")
-            if isinstance(outcome, dict):
-                _check(
-                    errors,
-                    entry.get("max_ante") == outcome.get("max_ante")
-                    and entry.get("won") == outcome.get("won"),
-                    f"{path}: learning.run_scores[{index}] does not match the run outcome",
+        outcome = record.get("outcome") if isinstance(record, dict) else None
+        if isinstance(outcome, dict):
+            _check(
+                errors,
+                entry.get("max_ante") == outcome.get("max_ante")
+                and entry.get("won") == outcome.get("won"),
+                f"{path}: learning.run_scores[{index}] does not match the run outcome",
+            )
+            if isinstance(outcome.get("won"), bool) and _is_int(outcome.get("max_ante")):
+                raw_scores.append(
+                    v2_run_score(int(outcome["max_ante"]), outcome["won"])
                 )
-                if isinstance(outcome.get("won"), bool) and _is_int(
-                    outcome.get("max_ante")
-                ):
-                    raw_scores.append(
-                        v2_run_score(int(outcome["max_ante"]), outcome["won"])
-                    )
-                else:
-                    complete_outcomes = False
+            else:
+                complete = False
+        else:
+            complete = False
         summary_score = summary.get("score")
         entry_score = entry.get("score")
         _check(
             errors,
             _is_number(summary_score)
             and _is_number(entry_score)
-            and abs(float(entry_score) - float(summary_score)) <= VALUE_TOLERANCE,
+            and entry_score == summary_score,
             f"{path}: learning.run_scores[{index}].score does not match the run summary",
         )
-        if _is_number(entry_score):
-            scores.append(float(entry_score))
 
-    if (
-        not complete_outcomes
-        or len(scores) != len(summaries)
-        or len(raw_scores) != len(summaries)
-        or not raw_scores
-    ):
+    if not complete or len(raw_scores) != V2_PANEL_SIZE:
         return
-    mid = len(raw_scores) // 2
-    early_raw = sum(raw_scores[:mid]) / mid
-    late_raw = sum(raw_scores[mid:]) / (len(raw_scores) - mid)
+    mid = V2_PANEL_SIZE // 2
+    early_raw = fsum(raw_scores[:mid]) / mid
+    late_raw = fsum(raw_scores[mid:]) / (V2_PANEL_SIZE - mid)
     expected_means = {
         "early_mean": _half_up(early_raw, 1),
         "late_mean": _half_up(late_raw, 1),
@@ -1207,12 +1213,12 @@ def _check_learning_v2(
         actual = learning.get(name)
         _check(
             errors,
-            _close(actual, expected),
+            _is_number(actual) and actual == expected,
             f"{path}: learning.{name} {actual!r} does not match the unrounded run scores ({expected})",
         )
 
 
-def _sum_usage(records: Sequence[Mapping[str, Any]]) -> dict[str, int] | None:
+def _sum_usage(records: Sequence[Mapping[str, Any] | None]) -> dict[str, int] | None:
     totals = {
         "input": 0,
         "output": 0,
@@ -1221,6 +1227,8 @@ def _sum_usage(records: Sequence[Mapping[str, Any]]) -> dict[str, int] | None:
         "cache_write": 0,
     }
     for record in records:
+        if not isinstance(record, dict):
+            return None
         usage = record.get("usage")
         if not isinstance(usage, dict):
             return None
@@ -1241,179 +1249,103 @@ def _check_model_v2(
     batch_id: str | None,
     panel_seeds: Sequence[str] | None,
     errors: list[str],
-) -> tuple[dict[str, Any] | None, set[str], list[dict[str, Any]]]:
+) -> tuple[dict[str, Any] | None, set[str]]:
     key = entry.get("key")
     if not isinstance(key, str) or not key:
         errors.append("leaderboard: model key missing")
-        return None, set(), []
+        return None, set()
     if "/" in key or "\\" in key or key in (".", ".."):
         errors.append(f"leaderboard: unsafe model key {key!r}")
-        return None, set(), []
+        return None, set()
     for field in V2_LEADERBOARD_FIELDS:
         _check(errors, field in entry, f"leaderboard.{key}: missing {field}")
-    _check(errors, isinstance(entry.get("name"), str), f"leaderboard.{key}: name")
-    _check(errors, isinstance(entry.get("provider"), str), f"leaderboard.{key}: provider")
-    _check(errors, isinstance(entry.get("model_id"), str), f"leaderboard.{key}: model_id")
+    for field in ("name", "provider", "model_id"):
+        _check(errors, isinstance(entry.get(field), str), f"leaderboard.{key}: {field}")
     _check(errors, _is_number(entry.get("score")), f"leaderboard.{key}: score")
-    _check_usage(entry.get("usage"), f"leaderboard.{key}.usage", errors, require_total=True)
-    _check(
-        errors,
-        entry.get("group_scores") == {},
-        f"leaderboard.{key}: group_scores must be empty for v2",
-    )
+    _check_usage(entry.get("usage"), f"leaderboard.{key}.usage", errors, require_total=True, require_positive=True)
+    _check(errors, entry.get("group_scores") == {}, f"leaderboard.{key}: group_scores must be empty for v2")
     _check_diagnostics(entry.get("diagnostics"), f"leaderboard.{key}.diagnostics", errors)
 
     path = bundle / "models" / f"{key}.json"
     model = _load_json(path, errors)
     if model is None:
-        return None, set(), []
+        return None, set()
     _check(errors, model.get("schema_version") == MODEL_SCHEMA, f"{path}: wrong schema_version")
     _check(errors, model.get("standard") == STANDARD_V2, f"{path}: wrong standard")
     _check(errors, model.get("key") == key, f"{path}: key mismatch")
     for field in V2_MODEL_FIELDS:
         _check(errors, field in model, f"{path}: missing {field}")
     for field in V2_LEADERBOARD_FIELDS:
-        if field in entry:
-            _check(
-                errors,
-                model.get(field) == entry.get(field),
-                f"{path}: {field} does not match the leaderboard",
-            )
-    _check_usage(model.get("usage"), f"{path}.usage", errors, require_total=True)
-    _check(
-        errors,
-        model.get("group_scores") == {},
-        f"{path}: group_scores must be empty for v2",
-    )
-    _check(
-        errors,
-        model.get("axes_mean") == {},
-        f"{path}: axes_mean must be empty for v2",
-    )
+        _check(errors, model.get(field) == entry.get(field), f"{path}: {field} does not match the leaderboard")
+    _check_usage(model.get("usage"), f"{path}.usage", errors, require_total=True, require_positive=True)
+    _check(errors, model.get("group_scores") == {}, f"{path}: group_scores must be empty for v2")
+    _check(errors, model.get("axes_mean") == {}, f"{path}: axes_mean must be empty for v2")
     radar = model.get("radar")
     if not isinstance(radar, dict):
         errors.append(f"{path}: radar must be an object")
     else:
         _check(errors, set(radar) == set(RADAR_KEYS), f"{path}: radar must have six v1 keys")
-        _check(
-            errors,
-            all(_is_number(value) and 0.0 <= float(value) <= 1.0 for value in radar.values()),
-            f"{path}: radar values must be numbers in [0, 1]",
-        )
+        _check(errors, all(_is_number(value) and 0.0 <= float(value) <= 1.0 for value in radar.values()), f"{path}: radar values must be numbers in [0, 1]")
     _check_diagnostics(model.get("diagnostics"), f"{path}.diagnostics", errors)
     _check(errors, model.get("skipped") == [], f"{path}: skipped must be empty")
     batch_ids = model.get("batch_ids")
-    _check(
-        errors,
-        isinstance(batch_ids, list) and all(isinstance(item, str) for item in batch_ids),
-        f"{path}: batch_ids must be a list of strings",
-    )
+    _check(errors, isinstance(batch_ids, list) and all(isinstance(item, str) for item in batch_ids), f"{path}: batch_ids must be a list of strings")
     if batch_id is not None:
         _check(errors, batch_ids == [batch_id], f"{path}: batch_ids must be [{batch_id!r}]")
 
     summaries = model.get("runs")
     if not isinstance(summaries, list):
         errors.append(f"{path}: runs must be a list")
-        return model, set(), []
-    _check(
-        errors,
-        len(summaries) == V2_PANEL_SIZE,
-        f"{path}: runs must carry all {V2_PANEL_SIZE} panel runs",
-    )
+        return model, set()
+    _check(errors, len(summaries) == V2_PANEL_SIZE, f"{path}: runs must carry all {V2_PANEL_SIZE} panel runs")
     run_ids: set[str] = set()
-    records: list[dict[str, Any]] = []
+    records: list[dict[str, Any] | None] = []
     for index, summary in enumerate(summaries):
         if not isinstance(summary, dict):
             errors.append(f"{path}: runs[{index}] must be an object")
+            records.append(None)
             continue
-        _check(
-            errors,
-            V2_SUMMARY_KEYS <= set(summary) <= (V2_SUMMARY_KEYS | V2_SUMMARY_OPTIONAL_KEYS),
-            f"{path}: runs[{index}] keys are incomplete or unknown",
-        )
+        _check(errors, SUMMARY_KEYS <= set(summary) <= (SUMMARY_KEYS | V2_SUMMARY_OPTIONAL_KEYS), f"{path}: runs[{index}] keys are incomplete or unknown")
         run_id = summary.get("run_id")
-        if not isinstance(run_id, str) or not run_id:
-            errors.append(f"{path}: runs[{index}] has no run_id")
-            continue
-        if "/" in run_id or "\\" in run_id or run_id in (".", ".."):
-            errors.append(f"{path}: unsafe run id {run_id!r}")
+        if not isinstance(run_id, str) or not run_id or "/" in run_id or "\\" in run_id or run_id in (".", ".."):
+            errors.append(f"{path}: runs[{index}] has an unsafe run_id")
+            records.append(None)
             continue
         _check(errors, run_id not in run_ids, f"{path}: duplicate run {run_id}")
         run_ids.add(run_id)
         seed = summary.get("seed")
         _check(errors, isinstance(seed, str), f"{path}: runs[{index}].seed")
         if panel_seeds is not None and index < len(panel_seeds):
-            _check(
-                errors,
-                seed == panel_seeds[index],
-                f"{path}: runs[{index}] is out of panel order",
-            )
+            _check(errors, seed == panel_seeds[index], f"{path}: runs[{index}] is out of panel order")
         _check(errors, summary.get("scored") is True, f"{path}: runs[{index}] is not scored")
-        _check(
-            errors,
-            summary.get("replay_verified") is True,
-            f"{path}: runs[{index}] is not replay verified",
-        )
+        _check(errors, summary.get("replay_verified") is True, f"{path}: runs[{index}] is not replay verified")
         _check(errors, _is_number(summary.get("score")), f"{path}: runs[{index}].score")
         _check(errors, _is_int(summary.get("depth")), f"{path}: runs[{index}].depth")
         _check(errors, isinstance(summary.get("won"), bool), f"{path}: runs[{index}].won")
         if "max_ante" in summary:
-            _check(
-                errors,
-                _is_int(summary.get("max_ante")),
-                f"{path}: runs[{index}].max_ante",
-            )
+            _check(errors, _is_int(summary.get("max_ante")), f"{path}: runs[{index}].max_ante")
 
         run_path = bundle / "runs" / f"{run_id}.json"
         run = _load_json(run_path, errors)
+        records.append(run)
         if run is None:
             continue
         _scan_privacy(run, f"runs/{run_id}.json", errors)
-        _check_run(
-            run,
-            summary,
-            key,
-            run_path,
-            errors,
-            standard=STANDARD_V2,
-            v2=True,
-        )
-        _check(
-            errors,
-            run.get("seed") == seed,
-            f"{path}: runs[{index}].seed does not match the run record",
-        )
+        _check_run(run, summary, key, run_path, errors, standard=STANDARD_V2, v2=True)
+        _check(errors, run.get("seed") == seed, f"{path}: runs[{index}].seed does not match the run record")
         try:
             size = run_path.stat().st_size
         except OSError:
             size = 0
-        _check(
-            errors,
-            size <= MAX_RUN_BYTES,
-            f"{run_path}: run record is {size} bytes (limit {MAX_RUN_BYTES})",
-        )
-        records.append(run)
+        _check(errors, size <= MAX_RUN_BYTES, f"{run_path}: run record is {size} bytes (limit {MAX_RUN_BYTES})")
 
     _check_learning_v2(model.get("learning"), summaries, records, path, errors)
-
-    _check(
-        errors,
-        model.get("runs_total") == V2_PANEL_SIZE,
-        f"{path}: runs_total must be {V2_PANEL_SIZE}",
-    )
-    _check(
-        errors,
-        model.get("runs_scored") == V2_PANEL_SIZE,
-        f"{path}: runs_scored must be {V2_PANEL_SIZE}",
-    )
-    _check(
-        errors,
-        isinstance(summaries, list) and len(summaries) == V2_PANEL_SIZE,
-        f"{path}: every model needs {V2_PANEL_SIZE} verified runs",
-    )
+    _check(errors, _is_int(model.get("runs_total")) and model.get("runs_total") == V2_PANEL_SIZE, f"{path}: runs_total must be {V2_PANEL_SIZE}")
+    _check(errors, _is_int(model.get("runs_scored")) and model.get("runs_scored") == V2_PANEL_SIZE, f"{path}: runs_scored must be {V2_PANEL_SIZE}")
 
     complete = len(records) == len(summaries) == V2_PANEL_SIZE and all(
-        isinstance(record.get("outcome"), dict)
+        isinstance(record, dict)
+        and isinstance(record.get("outcome"), dict)
         and isinstance(record["outcome"].get("won"), bool)
         and _is_int(record["outcome"].get("max_ante"))
         and _is_int(record["outcome"].get("depth"))
@@ -1426,166 +1358,99 @@ def _check_model_v2(
     usage_total = _sum_usage(records)
     if usage_total is not None:
         for name, expected in usage_total.items():
-            _check(
-                errors,
-                model.get("usage", {}).get(name) == expected
-                if isinstance(model.get("usage"), dict)
-                else False,
-                f"{path}: usage.{name} does not match the run usage ({expected})",
-            )
-
+            actual = model.get("usage", {}).get(name) if isinstance(model.get("usage"), dict) else None
+            _check(errors, actual == expected, f"{path}: usage.{name} does not match the run usage ({expected})")
     if not complete:
         errors.append(f"{path}: cannot recompute counts from incomplete run records")
-        return model, run_ids, records
+        return model, run_ids
 
-    outcomes = [record["outcome"] for record in records]
+    outcomes = [record["outcome"] for record in records if isinstance(record, dict)]
     wins = sum(1 for outcome in outcomes if outcome["won"])
-    _check(errors, model.get("wins") == wins, f"{path}: wins does not match the runs")
-    _check(
-        errors,
-        _close(model.get("win_rate"), round(wins / V2_PANEL_SIZE, 4)),
-        f"{path}: win_rate does not match the runs",
-    )
-    mean_ante = round(
-        sum(
-            8 if outcome["won"] else int(outcome["max_ante"])
-            for outcome in outcomes
-        )
-        / V2_PANEL_SIZE,
-        3,
-    )
-    _check(
-        errors,
-        _close(model.get("mean_ante"), mean_ante),
-        f"{path}: mean_ante {model.get('mean_ante')!r} does not match the capped runs ({mean_ante})",
-    )
-    max_ante = max(int(outcome["max_ante"]) for outcome in outcomes)
-    _check(
-        errors,
-        model.get("max_ante") == max_ante,
-        f"{path}: max_ante does not match the runs",
-    )
-    worst_depth = min(int(outcome["depth"]) for outcome in outcomes)
-    _check(
-        errors,
-        model.get("worst_depth") == worst_depth,
-        f"{path}: worst_depth does not match the runs",
-    )
-    best_hand = max(int(outcome["best_hand"]) for outcome in outcomes)
-    _check(
-        errors,
-        model.get("best_hand") == best_hand,
-        f"{path}: best_hand does not match the runs",
-    )
-    best_types = {
-        outcome.get("best_hand_type")
-        for outcome in outcomes
-        if outcome["best_hand"] == best_hand
-    }
-    _check(
-        errors,
-        model.get("best_hand_type") in best_types,
-        f"{path}: best_hand_type does not match the best run",
-    )
+    mean_ante = round(sum(8 if outcome["won"] else int(outcome["max_ante"]) for outcome in outcomes) / V2_PANEL_SIZE, 3)
     tool_calls = sum(int(outcome["tool_calls"]) for outcome in outcomes)
     invalid_calls = sum(int(outcome["invalid_tool_calls"]) for outcome in outcomes)
-    invalid_rate = round(invalid_calls / tool_calls, 4) if tool_calls else 0.0
+    expected_counts = {
+        "wins": wins,
+        "win_rate": round(wins / V2_PANEL_SIZE, 4),
+        "max_ante": max(int(outcome["max_ante"]) for outcome in outcomes),
+        "worst_depth": min(int(outcome["depth"]) for outcome in outcomes),
+        "best_hand": max(int(outcome["best_hand"]) for outcome in outcomes),
+        "invalid_rate": round(invalid_calls / tool_calls, 4) if tool_calls else 0.0,
+        "wall_time_seconds": round(sum(float(outcome["wall_time_seconds"]) for outcome in outcomes), 3),
+    }
+    int_counts = {"wins", "max_ante", "worst_depth", "best_hand"}
+    for field, expected in expected_counts.items():
+        actual = model.get(field)
+        valid_type = _is_int(actual) if field in int_counts else _is_number(actual)
+        _check(errors, valid_type and actual == expected, f"{path}: {field} does not match the runs")
     _check(
         errors,
-        _close(model.get("invalid_rate"), invalid_rate),
-        f"{path}: invalid_rate does not match the runs",
+        _is_number(model.get("mean_ante")) and model.get("mean_ante") == mean_ante,
+        f"{path}: mean_ante {model.get('mean_ante')!r} does not match the capped runs ({mean_ante})",
     )
-    wall_time = round(
-        sum(float(outcome["wall_time_seconds"]) for outcome in outcomes), 3
-    )
-    _check(
-        errors,
-        _close(model.get("wall_time_seconds"), wall_time),
-        f"{path}: wall_time_seconds does not match the runs",
-    )
+    best_hand = expected_counts["best_hand"]
+    best_types = sorted({outcome.get("best_hand_type") for outcome in outcomes if outcome["best_hand"] == best_hand and isinstance(outcome.get("best_hand_type"), str)})
+    _check(errors, model.get("best_hand_type") in best_types, f"{path}: best_hand_type does not match the best run")
 
     try:
-        aggregate = v2_summarize(records, sequence_length=V2_SEQUENCE_LENGTH)
+        aggregate = v2_summarize([record for record in records if isinstance(record, dict)], sequence_length=V2_SEQUENCE_LENGTH)
     except ValueError as exc:
         errors.append(f"{path}: cannot summarize the runs: {exc}")
-        return model, run_ids, records
-    _check(
-        errors,
-        _close(model.get("score"), float(aggregate["score"])),
-        f"{path}: score does not match scoring_v2.summarize ({aggregate['score']})",
-    )
-    _compare_values(
-        model.get("diagnostics"),
-        aggregate["diagnostics"],
-        f"{path}.diagnostics",
-        errors,
-    )
-    return model, run_ids, records
+        return model, run_ids
+    _check(errors, model.get("score") == aggregate["score"], f"{path}: score does not match scoring_v2.summarize ({aggregate['score']})")
+    _check(errors, model.get("diagnostics") == aggregate["diagnostics"], f"{path}: diagnostics do not match scoring_v2.summarize")
+    return model, run_ids
 
 
 def _check_manifest_v2(
     manifest: Mapping[str, Any], errors: list[str], allow_empty: bool = False
 ) -> list[str] | None:
-    _check(errors, manifest.get("schema_version") == RESULTS_SCHEMA, "manifest: wrong schema_version")
-    _check(errors, manifest.get("standard") == STANDARD_V2, "manifest: wrong standard")
-    _check(
-        errors,
-        manifest.get("standard_name") == STANDARD_NAME_V2,
-        "manifest: wrong standard_name",
-    )
+    for field, expected, message in (
+        ("schema_version", RESULTS_SCHEMA, "wrong schema_version"),
+        ("standard", STANDARD_V2, "wrong standard"),
+        ("standard_name", STANDARD_NAME_V2, "wrong standard_name"),
+        ("deck", V2_DECK, f"deck must be {V2_DECK!r}"),
+        ("stake", V2_STAKE, f"stake must be {V2_STAKE}"),
+        ("client", V2_CLIENT, f"client must be {V2_CLIENT!r}"),
+        ("clients", [V2_CLIENT], f"clients must be [{V2_CLIENT!r}]"),
+        ("pi_version", V2_PI_VERSION, f"pi_version must be {V2_PI_VERSION!r}"),
+        ("thinking", V2_THINKING, f"thinking must be {V2_THINKING!r}"),
+        ("groups", {}, "groups must be empty for v2"),
+        ("axes", {}, "axes must be empty for v2"),
+    ):
+        _check(errors, manifest.get(field) == expected, f"manifest: {message}")
+    _check(errors, _is_int(manifest.get("stake")), "manifest: stake must be an integer")
     _check(errors, isinstance(manifest.get("generated_at"), str), "manifest: generated_at missing")
     _check(errors, isinstance(manifest.get("source_commit"), str), "manifest: source_commit missing")
-    _check(errors, manifest.get("deck") == V2_DECK, f"manifest: deck must be {V2_DECK!r}")
-    _check(errors, _is_int(manifest.get("stake")), "manifest: stake must be an integer")
-    _check(errors, manifest.get("stake") == V2_STAKE, f"manifest: stake must be {V2_STAKE}")
-    _check(errors, manifest.get("client") == V2_CLIENT, f"manifest: client must be {V2_CLIENT!r}")
-    _check(
-        errors,
-        manifest.get("clients") == [V2_CLIENT],
-        f"manifest: clients must be [{V2_CLIENT!r}]",
-    )
-    _check(
-        errors,
-        manifest.get("pi_version") == V2_PI_VERSION,
-        f"manifest: pi_version must be {V2_PI_VERSION!r}",
-    )
-    _check(
-        errors,
-        manifest.get("thinking") == V2_THINKING,
-        f"manifest: thinking must be {V2_THINKING!r}",
-    )
     _check(errors, "max_steps" in manifest and manifest.get("max_steps") is None, "manifest: max_steps must be null")
     _check(errors, manifest.get("history") is True, "manifest: history must be true")
-    _check(errors, manifest.get("groups") == {}, "manifest: groups must be empty for v2")
-    _check(errors, manifest.get("axes") == {}, "manifest: axes must be empty for v2")
 
     sequences = manifest.get("sequences")
-    panel: list[str] | None = None
-    if not isinstance(sequences, list) or len(sequences) != V2_SEQUENCE_COUNT:
-        errors.append(
-            f"manifest: sequences must be {V2_SEQUENCE_COUNT} arrays of {V2_SEQUENCE_LENGTH} seeds"
+    shaped = (
+        isinstance(sequences, list)
+        and len(sequences) == V2_SEQUENCE_COUNT
+        and all(
+            isinstance(sequence, list) and len(sequence) == V2_SEQUENCE_LENGTH
+            for sequence in sequences
         )
-    else:
-        panel = []
-        for index, sequence in enumerate(sequences):
-            if not isinstance(sequence, list) or len(sequence) != V2_SEQUENCE_LENGTH:
-                errors.append(
-                    f"manifest.sequences[{index}]: must be {V2_SEQUENCE_LENGTH} seeds"
-                )
-                panel = None
-                continue
-            for position, seed in enumerate(sequence):
-                ok = isinstance(seed, str) and bool(V2_SEED_RE.fullmatch(seed))
-                _check(
-                    errors,
-                    ok,
-                    f"manifest.sequences[{index}][{position}]: seed must be six uppercase alphanumeric characters",
-                )
-                if not ok:
-                    panel = None
-            if panel is not None:
-                panel.extend(sequence)
-        if panel is not None:
+    )
+    _check(
+        errors,
+        shaped,
+        f"manifest: sequences must be {V2_SEQUENCE_COUNT} arrays of {V2_SEQUENCE_LENGTH} seeds",
+    )
+    panel: list[str] | None = None
+    if shaped:
+        panel = [seed for sequence in sequences for seed in sequence]
+        valid_seeds = all(
+            isinstance(seed, str) and bool(V2_SEED_RE.fullmatch(seed)) for seed in panel
+        )
+        _check(
+            errors,
+            valid_seeds,
+            "manifest.sequences: seeds must be six uppercase alphanumeric characters",
+        )
+        if valid_seeds:
             _check(
                 errors,
                 len(set(panel)) == V2_PANEL_SIZE,
@@ -1622,14 +1487,20 @@ def _check_manifest_v2(
     )
     _check(errors, isinstance(batch.get("generated_at"), str), "manifest.batches[0]: generated_at")
     _check(errors, isinstance(batch.get("source_commit"), str), "manifest.batches[0]: source_commit")
+    _check(
+        errors,
+        batch.get("source_commit") == manifest.get("source_commit"),
+        "manifest.batches[0]: source_commit does not match the manifest",
+    )
     for field in ("models", "runs"):
         items = batch.get(field)
+        valid = isinstance(items, list) and all(isinstance(item, str) for item in items)
         _check(
             errors,
-            isinstance(items, list) and all(isinstance(item, str) for item in items),
+            valid,
             f"manifest.batches[0]: {field} must be a list of strings",
         )
-        if isinstance(items, list):
+        if valid:
             _check(
                 errors,
                 len(set(items)) == len(items),
@@ -1644,6 +1515,8 @@ def _check_manifest_v2(
         )
     runs = batch.get("runs")
     if isinstance(runs, list):
+        _check(errors, _is_int(batch.get("runs_total")), "manifest.batches[0]: runs_total must be an integer")
+        _check(errors, _is_int(batch.get("runs_scored")), "manifest.batches[0]: runs_scored must be an integer")
         _check(
             errors,
             batch.get("runs_total") == len(runs),
@@ -1658,25 +1531,76 @@ def _check_manifest_v2(
 
 
 def _expected_batch_id(bundle: Path) -> str | None:
-    """The directory name is authoritative only for a published batch.
-
-    A batch is published when it sits at ``<results-root>/batches/<id>`` and
-    the results root carries a v1 manifest. A staging bundle passed directly
-    may use any directory name.
-    """
+    """A directory name is authoritative only inside a published batches/ tree."""
     parent = bundle.parent
-    if parent.name != "batches":
-        return None
-    root_manifest = parent.parent / "manifest.json"
-    if not root_manifest.is_file():
-        return None
-    try:
-        root = json.loads(root_manifest.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if isinstance(root, dict) and root.get("standard") == STANDARD:
+    if parent.name == "batches" and (parent.parent / "manifest.json").is_file():
         return bundle.name
     return None
+
+
+def _check_leaderboard(
+    bundle: Path,
+    *,
+    standard: str,
+    allow_empty: bool,
+    errors: list[str],
+    check_model: Callable[[Mapping[str, Any]], tuple[dict[str, Any] | None, set[str]]],
+) -> tuple[set[str], set[str], bool]:
+    """Validate the leaderboard and every model it names.
+
+    Returns the model keys, referenced run ids, and whether the leaderboard was
+    loadable. A ``False`` third value lets the caller stop before layout checks.
+    """
+    path = bundle / "leaderboard.json"
+    leaderboard = _load_json(path, errors)
+    if leaderboard is None:
+        return set(), set(), False
+    _check(
+        errors,
+        leaderboard.get("schema_version") == LEADERBOARD_SCHEMA,
+        "leaderboard: wrong schema_version",
+    )
+    _check(errors, leaderboard.get("standard") == standard, "leaderboard: wrong standard")
+    _check(errors, isinstance(leaderboard.get("generated_at"), str), "leaderboard: generated_at")
+    _scan_privacy(leaderboard, "leaderboard", errors)
+    entries = leaderboard.get("models")
+    if not isinstance(entries, list):
+        errors.append("leaderboard: models must be a list")
+        return set(), set(), False
+    if not entries and not allow_empty:
+        errors.append("leaderboard: no models (pass --allow-empty to permit an empty bundle)")
+    scores = [
+        float(entry["score"])
+        for entry in entries
+        if isinstance(entry, dict) and _is_number(entry.get("score"))
+    ]
+    _check(
+        errors,
+        scores == sorted(scores, reverse=True),
+        "leaderboard: models must be sorted by score descending",
+    )
+
+    keys: set[str] = set()
+    runs: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            errors.append("leaderboard: every model entry must be an object")
+            continue
+        key = entry.get("key")
+        if isinstance(key, str):
+            _check(errors, key not in keys, f"leaderboard: duplicate model {key}")
+            keys.add(key)
+        model, run_ids = check_model(entry)
+        if model is not None:
+            _scan_privacy(model, f"models/{key}.json", errors)
+        for run_id in run_ids:
+            _check(
+                errors,
+                run_id not in runs,
+                f"leaderboard: run {run_id!r} is published by more than one model",
+            )
+        runs |= run_ids
+    return keys, runs, True
 
 
 def _validate_v2_bundle(
@@ -1705,67 +1629,28 @@ def _validate_v2_bundle(
             f"manifest: batch id {batch_id!r} must match its directory {expected_batch_id!r}",
         )
 
-    leaderboard = _load_json(bundle / "leaderboard.json", errors)
-    if leaderboard is None:
-        return errors, panel
-    _check(
-        errors,
-        leaderboard.get("schema_version") == LEADERBOARD_SCHEMA,
-        "leaderboard: wrong schema_version",
-    )
-    _check(errors, leaderboard.get("standard") == STANDARD_V2, "leaderboard: wrong standard")
-    _check(errors, isinstance(leaderboard.get("generated_at"), str), "leaderboard: generated_at")
-    _scan_privacy(leaderboard, "leaderboard", errors)
-    entries = leaderboard.get("models")
-    if not isinstance(entries, list):
-        errors.append("leaderboard: models must be a list")
-        return errors, panel
-    if not entries and not allow_empty:
-        errors.append("leaderboard: no models (pass --allow-empty to permit an empty bundle)")
-    scores = [
-        float(entry["score"])
-        for entry in entries
-        if isinstance(entry, dict) and _is_number(entry.get("score"))
-    ]
-    _check(
-        errors,
-        scores == sorted(scores, reverse=True),
-        "leaderboard: models must be sorted by score descending",
-    )
-
-    leaderboard_keys: set[str] = set()
-    referenced_runs: set[str] = set()
-    for entry in entries:
-        if not isinstance(entry, dict):
-            errors.append("leaderboard: every model entry must be an object")
-            continue
-        key = entry.get("key")
-        if isinstance(key, str):
-            _check(errors, key not in leaderboard_keys, f"leaderboard: duplicate model {key}")
-            leaderboard_keys.add(key)
-        model, run_ids, _ = _check_model_v2(
+    leaderboard_keys, referenced_runs, loaded = _check_leaderboard(
+        bundle,
+        standard=STANDARD_V2,
+        allow_empty=allow_empty,
+        errors=errors,
+        check_model=lambda entry: _check_model_v2(
             entry, bundle, batch_id, panel, errors
-        )
-        if model is not None:
-            _scan_privacy(model, f"models/{key}.json", errors)
-        for run_id in run_ids:
-            _check(
-                errors,
-                run_id not in referenced_runs,
-                f"leaderboard: run {run_id!r} is published by more than one model",
-            )
-        referenced_runs |= run_ids
+        ),
+    )
+    if not loaded:
+        return errors, panel
 
     if isinstance(batch, dict):
         models = batch.get("models")
-        if isinstance(models, list):
+        if isinstance(models, list) and all(isinstance(item, str) for item in models):
             _check(
                 errors,
                 set(models) == leaderboard_keys,
                 "manifest.batches[0]: models do not match the leaderboard",
             )
         runs = batch.get("runs")
-        if isinstance(runs, list):
+        if isinstance(runs, list) and all(isinstance(item, str) for item in runs):
             _check(
                 errors,
                 set(runs) == referenced_runs,
@@ -1787,7 +1672,10 @@ def _validate_v2_bundle(
 
 
 def _check_published_batches(
-    bundle: Path, errors: list[str], allow_empty: bool
+    bundle: Path,
+    errors: list[str],
+    allow_empty: bool,
+    legacy_seeds: set[str],
 ) -> None:
     batches_dir = bundle / "batches"
     if not batches_dir.exists():
@@ -1795,26 +1683,6 @@ def _check_published_batches(
     if not batches_dir.is_dir():
         errors.append(f"{batches_dir}: must be a directory")
         return
-
-    legacy_seeds: set[str] = set()
-    manifest_path = bundle / "manifest.json"
-    try:
-        legacy_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        legacy_manifest = None
-    if isinstance(legacy_manifest, dict):
-        for seed in legacy_manifest.get("seeds") or []:
-            if isinstance(seed, str):
-                legacy_seeds.add(seed)
-    runs_dir = bundle / "runs"
-    if runs_dir.is_dir():
-        for path in sorted(runs_dir.glob("*.json")):
-            try:
-                record = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if isinstance(record, dict) and isinstance(record.get("seed"), str):
-                legacy_seeds.add(record["seed"])
 
     seen: dict[str, set[str]] = {}
     for child in sorted(batches_dir.iterdir()):
@@ -1867,69 +1735,60 @@ def _check_published_batches(
 def _validate_v1(
     bundle: Path,
     *,
+    manifest: Mapping[str, Any] | None = None,
     allow_empty: bool = False,
     require_data: bool = False,
 ) -> list[str]:
     """Return validation errors; an empty list means the bundle is valid."""
     bundle = Path(bundle)
     errors: list[str] = []
-    manifest_path = bundle / "manifest.json"
-    if not manifest_path.is_file():
-        if require_data:
-            errors.append(f"{manifest_path}: missing")
-        return errors
-
-    manifest = _load_json(manifest_path, errors)
     if manifest is None:
-        return errors
+        manifest_path = bundle / "manifest.json"
+        if not manifest_path.is_file():
+            if require_data:
+                errors.append(f"{manifest_path}: missing")
+            return errors
+        loaded = _load_json(manifest_path, errors)
+        if loaded is None:
+            return errors
+        manifest = loaded
     _check_manifest(manifest, errors, allow_empty)
     _scan_privacy(manifest, "manifest", errors)
 
-    leaderboard_path = bundle / "leaderboard.json"
-    leaderboard = _load_json(leaderboard_path, errors)
-    if leaderboard is None:
-        return errors
-    _check(
-        errors,
-        leaderboard.get("schema_version") == LEADERBOARD_SCHEMA,
-        "leaderboard: wrong schema_version",
-    )
-    _check(errors, leaderboard.get("standard") == STANDARD, "leaderboard: wrong standard")
-    _check(errors, isinstance(leaderboard.get("generated_at"), str), "leaderboard: generated_at")
-    _scan_privacy(leaderboard, "leaderboard", errors)
-    entries = leaderboard.get("models")
-    if not isinstance(entries, list):
-        errors.append("leaderboard: models must be a list")
-        return errors
-    if not entries and not allow_empty:
-        errors.append("leaderboard: no models (pass --allow-empty to permit an empty bundle)")
-    scores = [
-        float(entry["score"])
-        for entry in entries
-        if isinstance(entry, dict) and _is_number(entry.get("score"))
-    ]
-    _check(
-        errors,
-        scores == sorted(scores, reverse=True),
-        "leaderboard: models must be sorted by score descending",
-    )
+    legacy_seeds = {
+        seed
+        for seed in (manifest.get("seeds") if isinstance(manifest.get("seeds"), list) else [])
+        if isinstance(seed, str)
+    }
 
-    leaderboard_keys: set[str] = set()
-    referenced_runs: set[str] = set()
-    for entry in entries:
-        if not isinstance(entry, dict):
-            errors.append("leaderboard: every model entry must be an object")
-            continue
-        key = entry.get("key")
-        if isinstance(key, str):
-            _check(errors, key not in leaderboard_keys, f"leaderboard: duplicate model {key}")
-            leaderboard_keys.add(key)
+    def check_model(
+        entry: Mapping[str, Any],
+    ) -> tuple[dict[str, Any] | None, set[str]]:
         model, run_ids = _check_model(entry, bundle, errors)
-        if model is not None:
-            _scan_privacy(model, f"models/{key}.json", errors)
-        referenced_runs |= run_ids
+        if isinstance(model, dict):
+            for summary in model.get("runs") or []:
+                if isinstance(summary, dict) and isinstance(summary.get("seed"), str):
+                    legacy_seeds.add(summary["seed"])
+        return model, run_ids
 
-    _check_bundle_layout(bundle, leaderboard_keys, referenced_runs, allow_empty, errors)
+    leaderboard_keys, referenced_runs, loaded = _check_leaderboard(
+        bundle,
+        standard=STANDARD,
+        allow_empty=allow_empty,
+        errors=errors,
+        check_model=check_model,
+    )
+    if not loaded:
+        return errors
+
+    _check_bundle_layout(
+        bundle,
+        leaderboard_keys,
+        referenced_runs,
+        allow_empty,
+        errors,
+        allow_batches=True,
+    )
 
     if isinstance(manifest.get("batches"), list):
         for batch in manifest["batches"]:
@@ -1942,7 +1801,7 @@ def _validate_v1(
                             f"manifest: batch {batch.get('id')!r} references unknown model {key}",
                         )
 
-    _check_published_batches(bundle, errors, allow_empty)
+    _check_published_batches(bundle, errors, allow_empty, legacy_seeds)
     return errors
 
 
@@ -1980,6 +1839,7 @@ def validate(
         return v2_errors
     return _validate_v1(
         bundle,
+        manifest=manifest,
         allow_empty=allow_empty,
         require_data=require_data,
     )
