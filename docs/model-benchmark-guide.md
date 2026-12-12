@@ -30,7 +30,7 @@ The v2 panel runner also keeps private, ignored state under `runs/<batch-id>/`: 
 
 ## 3. Handling crashes, partial runs, and verification mismatches
 
-- For the official v2 campaign, the panel runner halts on the first anomaly, appends nothing to the accepted roster, and never retries automatically. Inspect the raw archive and the private runner log. Do not manually rerun a partial sequence.
+- For the official v2 campaign, the panel runner halts on the first anomaly, appends nothing to the accepted roster, and never retries automatically. Inspect the raw archive and the private runner log. A nonzero `run-bench.sh` exit is an anomaly even when the directory contains files; it may mean the runtime's freshness check failed. Do not rerun the game automatically: inspect it, then use `--adopt-orphan RUN_ID` only if the full verifier accepts the archived run. Do not manually rerun a partial sequence.
 - A completed game may be captured even when the wrapper died before recording its run id. If that run verifies, adopt it explicitly with `--adopt-orphan RUN_ID`; this records the existing run without another model call. If the sequence's memory may be contaminated, its history volumes are gone, or the run does not verify, restart only that sequence with `--recover-sequence N`. Raw archives stay in place.
 - A legitimate v2 outcome is `won`, `game_over`, `agent_exit`, or `step_budget`. A loss, a confirmed voluntary exit, or an exhausted budget is not a crash. Infrastructure failures (no run directory, auth or network failure, missing live capture, truncated events, zero usage) are anomalies.
 - For legacy or non-panel runs, move withdrawn crash directories out of the selected range (or exclude them with `--since`, `--pattern`, or `--seeds`), rerun only the missing seeds in fresh directories, and verify one clean attempt per seed.
@@ -56,10 +56,12 @@ export BATCH_ID=YOUR-BATCH-ID
 export PANEL="runs/$BATCH_ID/panel.json"
 .venv/bin/python tools/run_panel.py init --batch-id "$BATCH_ID"
 # or a custom public key set:
-.venv/bin/python tools/run_panel.py init --batch-id pilot --models my-alias
+export BATCH_ID=pilot
+export PANEL="runs/$BATCH_ID/panel.json"
+.venv/bin/python tools/run_panel.py init --batch-id "$BATCH_ID" --models my-alias
 ```
 
-`init` writes exactly `batch_id`, five arrays of 20 seeds, `models`, `pi_version: "1.10.0"`, `thinking: "max"`, and `max_steps: null`, once. Seeds are six-character uppercase game seeds, distinct across all 100, and excluded from published manifests and every other local panel. The panel never contains model IDs, providers, endpoints, or keys.
+`init` writes exactly `batch_id`, five arrays of 20 seeds, `models`, `pi_version: "1.10.0"`, `thinking: "max"`, and `max_steps: null`, once. Seeds are six-character uppercase game seeds, distinct across all 100, and excluded from published manifests and every other local panel. The panel never contains model IDs, providers, endpoints, or keys. Batch id `v1` is reserved, and a public key is rejected when its roster or state filename would collide with `panel.json` or another key's files (for example `panel` alone or `a` together with `a.state`).
 
 For a private alias and private pi catalog, set the private environment before launch. The runner forwards `BALATRO_BENCH_PI_MODEL`, `BALATRO_BENCH_PI_PROVIDER`, and `BALATRO_BENCH_PI_THINKING=max` explicitly, so `CLIENT_CONFIG` cannot silently drop the model or thinking level:
 
@@ -97,7 +99,7 @@ The seed must equal the first seed of sequence 1, usage must be greater than zer
 
 The runner passes `CLIENT=pi`, `HISTORY=1`, `THINKING=max`, `DECK=b_red`, `STAKE=1`, `WIKI=1`, `GUIDANCE=0`, `RESET_VOLUMES=0`, `LABEL=$BATCH_ID-$KEY`, `BALATRO_BENCH_PI_THINKING=max`, and an empty step budget to `run-bench.sh`. It passes the private `MODEL` and `PROVIDER` through as `BALATRO_BENCH_PI_MODEL` and `BALATRO_BENCH_PI_PROVIDER`, leaves the remaining private connection settings untouched, and captures runner output in the private `<key>.runner.log` instead of printing provider output. Each sequence gets a fresh random Compose project suffix, persisted in `<key>.state.json`; all 20 games reuse it, and the next sequence gets a new project. Volumes are never deleted.
 
-The acceptance gate uses `runner.validate_server_result`, `publish.extract_usage`, and `balatro_bench.agent_exit.verify_run(directory, require_live=True)`. It requires a matching seed, deck, and stake; a supported ending; a verified live event stream with lifecycle start and result frames; a final state hash matching the result; successful table tool calls equal to `tool_calls - invalid_tool_calls`; non-zero usage; and a `pi` transcript when the runtime records a client. The verifier also checks zero-move `agent_exit` lifecycle streams and the embedded result. It does not assume `steps == tool_calls`. A loss, voluntary exit, or exhausted budget is a valid outcome. Plain resume re-runs this same gate on every run already listed in `<key>.json` before any launch; a missing or tampered archive halts the resume.
+The acceptance gate uses `runner.validate_server_result`, `publish.extract_usage`, and `balatro_bench.agent_exit.verify_run(directory, require_live=True)`. It requires a matching seed, deck, and stake; a supported ending; a verified live event stream with lifecycle start and result frames; a final state hash matching the result; successful table tool calls equal to `tool_calls - invalid_tool_calls`; non-zero usage; and `client: "pi"` in `transcript.json`. The verifier also checks zero-move `agent_exit` lifecycle streams and the embedded result. It does not assume `steps == tool_calls`. A loss, voluntary exit, or exhausted budget is a valid outcome. Plain resume re-runs this same gate on every run already listed in `<key>.json` before any launch; a missing or tampered archive halts the resume.
 
 If an anomaly leaves a completed, verified run without a recorded id, adopt it explicitly:
 
@@ -111,7 +113,7 @@ Adoption only accepts the next unaccepted game, verifies it and the private bind
 .venv/bin/python tools/run_panel.py run --panel "$PANEL" --key deepseek-flash --recover-sequence 2
 ```
 
-Recovery removes sequence 2's accepted ids from the roster, records the old run directories in the ignored state, rotates only sequence 2 to a fresh random Compose project, and reruns its 20 seeds. Other sequences and all raw run directories remain. Add `--limit 1` for another one-game live check, then resume without `--recover-sequence`. Pre-recovery attempts are ignored by later resumes; a new failed attempt after recovery still halts. Publication must select runs from the accepted `<key>.json` roster, not by label alone, because old and new attempts for the same seed remain under `runs/`.
+Recovery removes sequence 2's accepted ids from the roster, records the old run directories in the ignored state, rotates only sequence 2 to a fresh random Compose project, and reruns its 20 seeds. Other sequences and all raw run directories remain. It skips re-verification only for sequence 2's accepted records so a damaged record cannot block the explicit reset; every other accepted sequence is still verified before launch. Add `--limit 1` for another one-game live check, then resume without `--recover-sequence`. Pre-recovery attempts are ignored by later resumes; a new failed attempt after recovery still halts. Publication must select runs from the accepted `<key>.json` roster, not by label alone, because old and new attempts for the same seed remain under `runs/`.
 
 The panel must live under the repository's `runs/<batch-id>/`; `run-bench.sh` writes only the repository `runs/`, so the runner refuses a mismatched run root before launch. Never run `docker compose down -v` and never set `RESET_VOLUMES=1` for an official sequence. Use a runtime with pi `1.10.0`, lifecycle start and result frames, `client: "pi"` in `transcript.json`, and `balatro_bench.agent_exit.verify_run(directory, require_live=True)`; the panel runner accepts nothing when that verifier is missing.
 

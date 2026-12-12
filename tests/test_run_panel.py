@@ -419,6 +419,15 @@ def test_init_uses_published_manifests_and_local_panels_only(tmp_path: Path) -> 
             lambda data: data["sequences"][1].__setitem__(0, data["sequences"][0][0]),
             id="duplicate-seed",
         ),
+        pytest.param(
+            lambda data: data["sequences"][0].__setitem__(1, data["sequences"][0][0]),
+            id="same-sequence-duplicate",
+        ),
+        pytest.param(lambda data: data.update(models=["panel"]), id="panel-file-name"),
+        pytest.param(
+            lambda data: data.update(models=["a", "a.state"]),
+            id="state-file-collision",
+        ),
         pytest.param(lambda data: data.update(models=["Bad/Key"]), id="unsafe-key"),
         pytest.param(lambda data: data["sequences"][0].pop(), id="nineteen-seeds"),
     ],
@@ -430,7 +439,32 @@ def test_load_panel_rejects_invalid_shapes(tmp_path: Path, mutation) -> None:
         run_panel.load_panel(write_panel(tmp_path, data))
 
 
-@pytest.mark.parametrize("ending", ["won", "game_over", "step_budget", "agent_exit"])
+def test_init_rejects_reserved_batch_and_conflicting_public_names(tmp_path: Path) -> None:
+    with pytest.raises(run_panel.PanelError, match="reserved"):
+        make_panel(tmp_path, batch_id="v1")
+
+    for index, models in enumerate((["panel"], ["a", "a.state"])):
+        with pytest.raises(run_panel.PanelError, match="collides"):
+            run_panel.init_panel(
+                f"batch-{index}",
+                runs_dir=tmp_path / "runs",
+                results_dir=tmp_path / "published",
+                models=models,
+                seed_factory=SeedQueue([seed_at(index) for index in range(100)]),
+            )
+
+
+def test_load_rejects_reserved_batch_id(tmp_path: Path) -> None:
+    data = base_panel()
+    data["batch_id"] = "v1"
+    path = write_panel(tmp_path, data)
+    with pytest.raises(run_panel.PanelError, match="reserved"):
+        run_panel.load_panel(path)
+
+
+@pytest.mark.parametrize(
+    "ending", ["won", "game_over", "step_budget", "agent_exit"]
+)
 def test_verify_accepts_known_endings(tmp_path: Path, ending: str) -> None:
     path = make_panel(tmp_path)
     panel = run_panel.load_panel(path)
@@ -518,6 +552,10 @@ def test_lifecycle_frames_are_not_counted_as_tools_and_steps_are_independent(
         pytest.param(
             {"transcript_data": {**transcript(), "client": "other"}},
             id="wrong-client",
+        ),
+        pytest.param(
+            {"transcript_data": {k: v for k, v in transcript().items() if k != "client"}},
+            id="missing-client",
         ),
     ],
 )
@@ -707,6 +745,56 @@ def test_anomaly_halts_and_recovery_restarts_only_that_sequence(tmp_path: Path) 
         panel.slots[2].seed,
     ]
     assert all(call.project == recovery.calls[0].project for call in resume.calls)
+
+
+def test_recovery_skips_damaged_sequence_but_verifies_others(tmp_path: Path) -> None:
+    path = make_panel(tmp_path)
+    panel = run_panel.load_panel(path)
+    runs_root = path.parent.parent
+    state_path = path.parent / "deepseek-flash.json"
+
+    first = FakeLauncher(runs_root, panel, "deepseek-flash")
+    run_panel.run_panel(path, "deepseek-flash", limit=21, launcher=first)
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert len(state) == 21
+    old_dirs = [runs_root / run_id for run_id in state]
+
+    events_path = runs_root / state[0] / "events.jsonl"
+    events = [json.loads(line) for line in events_path.read_text().splitlines()]
+    events[-1]["state"]["state_hash"] = "tampered"
+    events_path.write_text(
+        "".join(json.dumps(item) + "\n" for item in events), encoding="utf-8"
+    )
+
+    with pytest.raises(run_panel.PanelError, match="agent-exit verification"):
+        run_panel.run_panel(path, "deepseek-flash", launcher=no_launch)
+
+    recovery = FakeLauncher(runs_root, panel, "deepseek-flash")
+    assert (
+        run_panel.run_panel(
+            path,
+            "deepseek-flash",
+            limit=1,
+            recover_sequence=1,
+            launcher=recovery,
+        )
+        == 0
+    )
+    after = json.loads(state_path.read_text(encoding="utf-8"))
+    assert after == [recovery.calls[0].run_dir.name, state[20]]
+    assert recovery.calls[0].project != first.calls[0].project
+    assert all(run_dir.is_dir() for run_dir in old_dirs)
+
+    events_path = runs_root / after[1] / "events.jsonl"
+    events = [json.loads(line) for line in events_path.read_text().splitlines()]
+    events[-1]["state"]["state_hash"] = "tampered"
+    events_path.write_text(
+        "".join(json.dumps(item) + "\n" for item in events), encoding="utf-8"
+    )
+    with pytest.raises(run_panel.PanelError, match="agent-exit verification"):
+        run_panel.run_panel(
+            path, "deepseek-flash", recover_sequence=1, launcher=no_launch
+        )
 
 
 def test_missing_history_volumes_block_resume_and_adoption(
@@ -961,6 +1049,7 @@ def test_run_bench_environment_forwards_private_model_and_thinking(
                 "argv": args,
                 "env": {key: os.environ.get(key) for key in keys},
             }) + "\\n")
+            sys.exit(int(os.environ.get("PANEL_FAKE_EXIT", "0")))
             """
         ),
         encoding="utf-8",
@@ -1021,6 +1110,35 @@ def test_run_bench_environment_forwards_private_model_and_thinking(
         (path.parent / "deepseek-flash.json").read_text(encoding="utf-8")
     )
     assert len(state) == 1
+
+    monkeypatch.setenv("PANEL_FAKE_EXIT", "1")
+    with pytest.raises(run_panel.PanelError, match="--adopt-orphan"):
+        run_panel.run_panel(
+            path,
+            "hy-flash",
+            limit=1,
+            runner=runner,
+            repo_root=tmp_path,
+        )
+    attempts = run_panel._matching_attempts(
+        path.parent.parent, "batch-1-hy-flash", panel.slots[0].seed
+    )
+    assert len(attempts) == 1
+    assert (path.parent.parent / attempts[0]).is_dir()
+    assert not (path.parent / "hy-flash.json").exists()
+
+    assert (
+        run_panel.run_panel(
+            path,
+            "hy-flash",
+            adopt_orphan=attempts[0],
+            launcher=no_launch,
+        )
+        == 0
+    )
+    assert json.loads(
+        (path.parent / "hy-flash.json").read_text(encoding="utf-8")
+    ) == [attempts[0]]
 
 
 def test_cli_init_accepts_public_keys(tmp_path: Path) -> None:

@@ -52,6 +52,8 @@ PANEL_FIELDS = frozenset(
     {"batch_id", "sequences", "models", "pi_version", "thinking", "max_steps"}
 )
 ACCEPTED_ENDINGS = frozenset({"won", "game_over", "agent_exit", "step_budget"})
+RESERVED_BATCH_IDS = frozenset({"v1"})
+KEY_FILE_SUFFIXES = (".json", ".state.json", ".lock", ".runner.log")
 
 class PanelError(RuntimeError):
     """A panel, its private state, or one run is not safe to continue."""
@@ -70,6 +72,29 @@ class Panel:
     models: tuple[str, ...]
     sequences: tuple[tuple[str, ...], ...]
     slots: tuple[Slot, ...]
+
+def _model_keys(raw: object) -> tuple[str, ...]:
+    if not isinstance(raw, list):
+        raise PanelError("models must be a list")
+    keys = tuple(_match(key, KEY_RE, "invalid public model key") for key in raw)
+    if not keys or len(set(keys)) != len(keys):
+        raise PanelError("model keys must be a non-empty unique list")
+    files: set[str] = set()
+    for key in keys:
+        for suffix in KEY_FILE_SUFFIXES:
+            name = f"{key}{suffix}"
+            if name == "panel.json" or name in files:
+                raise PanelError(
+                    f"public model key {key!r} collides with batch file {name}"
+                )
+            files.add(name)
+    return keys
+
+def _batch_id(value: object) -> str:
+    batch_id = _match(value, BATCH_RE, "invalid batch id")
+    if batch_id in RESERVED_BATCH_IDS:
+        raise PanelError(f"batch id {batch_id!r} is reserved")
+    return batch_id
 
 def _read_json(path: Path) -> object:
     try:
@@ -145,13 +170,8 @@ def init_panel(
     seed_factory: Callable[[], str] | None = None,
 ) -> Path:
     """Write ``runs/<batch-id>/panel.json`` exactly once."""
-    _match(batch_id, BATCH_RE, "invalid batch id")
-    keys = [
-        _match(key, KEY_RE, "invalid public model key")
-        for key in (DEFAULT_MODELS if models is None else models)
-    ]
-    if not keys or len(set(keys)) != len(keys):
-        raise PanelError("model keys must be a non-empty unique list")
+    _batch_id(batch_id)
+    keys = _model_keys(list(DEFAULT_MODELS if models is None else models))
     batch_dir = Path(runs_dir) / batch_id
     panel_path = batch_dir / "panel.json"
     if panel_path.exists():
@@ -185,21 +205,14 @@ def load_panel(path: Path) -> Panel:
     data = _read_json(panel_path)
     if not isinstance(data, dict) or set(data) != PANEL_FIELDS:
         raise PanelError(f"{panel_path} must contain exactly {sorted(PANEL_FIELDS)}")
-    batch_id = _match(data["batch_id"], BATCH_RE, "invalid batch id")
+    batch_id = _batch_id(data["batch_id"])
     if panel_path.parent.name != batch_id:
         raise PanelError("panel directory does not match batch_id")
     if data["pi_version"] != PI_VERSION or data["thinking"] != THINKING:
         raise PanelError("panel must use the official pi version and thinking level")
     if data["max_steps"] is not None:
         raise PanelError("official panel max_steps must be null")
-    raw_models = data["models"]
-    if not isinstance(raw_models, list):
-        raise PanelError("models must be a list")
-    models = tuple(
-        _match(key, KEY_RE, "invalid public model key") for key in raw_models
-    )
-    if not models or len(set(models)) != len(models):
-        raise PanelError("models must be a non-empty unique list")
+    models = _model_keys(data["models"])
     raw_sequences = data["sequences"]
     if not isinstance(raw_sequences, list) or len(raw_sequences) != SEQUENCE_COUNT:
         raise PanelError(f"sequences must hold {SEQUENCE_COUNT} arrays")
@@ -212,9 +225,10 @@ def load_panel(path: Path) -> Panel:
         checked = tuple(
             _match(seed, SEED_RE, f"invalid seed {seed!r}") for seed in sequence
         )
-        if seen & set(checked):
+        unique = set(checked)
+        if len(unique) != len(checked) or seen & unique:
             raise PanelError("panel seeds must all be distinct")
-        seen.update(checked)
+        seen.update(unique)
         sequences.append(checked)
         slots.extend(
             Slot(
@@ -239,6 +253,11 @@ def _label(panel: Panel, key: str) -> str:
 def _run_pattern(label: str, seed: str) -> re.Pattern[str]:
     return re.compile(rf"^\d{{8}}-\d{{6}}Z-{re.escape(label)}-{re.escape(seed)}$")
 
+def _run_seed_pattern(label: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"^\d{{8}}-\d{{6}}Z-{re.escape(label)}-([2-9A-HJKLN-Z]{{6}})$"
+    )
+
 def _matching_attempts(runs_root: Path, label: str, seed: str) -> list[str]:
     pattern = _run_pattern(label, seed)
     if not runs_root.is_dir():
@@ -250,14 +269,19 @@ def _matching_attempts(runs_root: Path, label: str, seed: str) -> list[str]:
     )
 
 def _has_runs(runs_root: Path, label: str) -> bool:
-    pattern = re.compile(rf"^\d{{8}}-\d{{6}}Z-{re.escape(label)}-[2-9A-HJKLN-Z]{{6}}$")
+    pattern = _run_seed_pattern(label)
     return runs_root.is_dir() and any(
         entry.is_dir() and pattern.fullmatch(entry.name)
         for entry in runs_root.iterdir()
     )
 
 def _read_state(
-    path: Path, *, panel: Panel, key: str, runs_root: Path
+    path: Path,
+    *,
+    panel: Panel,
+    key: str,
+    runs_root: Path,
+    skip_sequence: int | None = None,
 ) -> tuple[list[str], dict[str, int]]:
     if not path.exists():
         return [], {}
@@ -269,33 +293,39 @@ def _read_state(
     ):
         raise PanelError(f"{path} must be a unique JSON array of run ids")
     slots = {slot.seed: slot for slot in panel.slots}
-    label = _label(panel, key)
+    pattern = _run_seed_pattern(_label(panel, key))
     positions: dict[str, int] = {}
     seen: set[str] = set()
     for run_id in data:
-        run_dir = runs_root / run_id
-        if Path(run_id).name != run_id or not run_dir.is_dir():
-            raise PanelError(f"accepted run directory is missing: {run_dir}")
-        result = _read_json(run_dir / "server-result.json")
-        if not isinstance(result, dict):
-            raise PanelError(f"{run_dir}/server-result.json is not an object")
-        seed = result.get("seed")
-        ended = result.get("ended")
-        if not isinstance(seed, str) or seed not in slots or seed in seen:
-            raise PanelError(f"accepted run {run_id} has an unknown or duplicate seed")
-        if not isinstance(ended, str) or ended not in ACCEPTED_ENDINGS:
-            raise PanelError(f"accepted run {run_id} has an unsupported ending")
-        if not _run_pattern(label, seed).fullmatch(run_id):
+        match = pattern.fullmatch(run_id)
+        if match is None:
             raise PanelError(f"accepted run {run_id} has the wrong label or seed")
-        if not (run_dir / "events.jsonl").is_file() or not (run_dir / "transcript.json").is_file():
-            raise PanelError(f"accepted run {run_id} is missing artifacts")
-        _verify_run(run_dir, slots[seed], label=label, runs_root=runs_root)
-        positions[run_id] = slots[seed].position
-        seen.add(seed)
-    ordered = [positions[run_id] for run_id in data]
-    if ordered != sorted(ordered):
+        slot = slots.get(match.group(1))
+        if slot is None:
+            raise PanelError(f"accepted run {run_id} has an unknown seed")
+        if slot.sequence != skip_sequence:
+            run_dir = runs_root / run_id
+            if not run_dir.is_dir():
+                raise PanelError(f"accepted run directory is missing: {run_dir}")
+            if slot.seed in seen:
+                raise PanelError(f"accepted run {run_id} has a duplicate seed")
+            if not (run_dir / "events.jsonl").is_file() or not (
+                run_dir / "transcript.json"
+            ).is_file():
+                raise PanelError(f"accepted run {run_id} is missing artifacts")
+            _verify_run(run_dir, slot, label=_label(panel, key), runs_root=runs_root)
+            seen.add(slot.seed)
+        positions[run_id] = slot.position
+    kept = [
+        positions[run_id]
+        for run_id in data
+        if panel.slots[positions[run_id]].sequence != skip_sequence
+    ]
+    if kept != sorted(kept):
         raise PanelError(f"{path} is not in panel seed order")
     for sequence in range(1, SEQUENCE_COUNT + 1):
+        if sequence == skip_sequence:
+            continue
         indexes = sorted(
             panel.slots[position].index
             for position in positions.values()
@@ -542,10 +572,10 @@ def _launch(
             "matching run directories; inspect the raw archive"
         )
     if completed.returncode != 0:
-        print(
-            f"run_panel: warning: run-bench.sh exited {completed.returncode}; "
-            "verifying the raw archive",
-            file=sys.stderr,
+        raise PanelError(
+            f"run-bench.sh exited {completed.returncode} for {new[0].name}; "
+            "inspect the freshness check and raw archive, then use "
+            f"--adopt-orphan {new[0].name} if it verifies"
         )
     return new[0]
 
@@ -606,7 +636,7 @@ def _verify_run(
     if not isinstance(transcript, dict):
         raise PanelError("transcript.json is not an object")
     client = transcript.get("client")
-    if client is not None and client != "pi":
+    if client != "pi":
         raise PanelError("transcript is not from pi")
     if transcript.get("error"):
         raise PanelError("transcript reports an error; inspect the raw archive")
@@ -715,7 +745,11 @@ def run_panel(
     label = _label(panel, key)
     with _locked(batch_dir / f"{key}.lock"):
         accepted, positions = _read_state(
-            batch_dir / f"{key}.json", panel=panel, key=key, runs_root=runs_root
+            batch_dir / f"{key}.json",
+            panel=panel,
+            key=key,
+            runs_root=runs_root,
+            skip_sequence=recover_sequence,
         )
         private, changed = _load_private(
             batch_dir / f"{key}.state.json",
