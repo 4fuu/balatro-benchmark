@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import json
 import shutil
 import subprocess
@@ -141,24 +140,35 @@ def _write_live_run(
         "state_hash": state_hash,
         "last_score": None,
     }
+    run_meta = {"seed": seed, "deck": "b_red", "stake": 1, "token": "RUN"}
+    start_replay = {
+        "phase": "blind_select",
+        "ante": 0,
+        "round": 1,
+        "dollars": 4,
+        "hand": [],
+        "jokers": [],
+        "consumables": [],
+        "hand_levels": {},
+        "vouchers": [],
+        "shop": None,
+        "tags": None,
+        "last_score": None,
+        "blind": {"key": None, "name": None, "chips": None},
+    }
     events = [
         {
             "seq": 1,
             "ts": "2026-12-12T00:00:00Z",
             "kind": "lifecycle",
             "name": "start",
-            "run": {"seed": seed, "deck": "b_red", "stake": 1, "token": "RUN"},
+            "arguments": {},
+            "ok": True,
+            "error": None,
+            "duration_ms": 0.0,
+            "run": run_meta,
             "state": start_state,
-            "replay": {
-                "phase": "blind_select",
-                "ante": 0,
-                "round": 1,
-                "dollars": 4,
-                "jokers": [],
-                "hand_levels": {},
-                "vouchers": [],
-                "last_score": None,
-            },
+            "replay": start_replay,
         }
     ]
     if not zero_moves:
@@ -183,9 +193,13 @@ def _write_live_run(
                     "ante": max_ante,
                     "round": 1,
                     "dollars": 4,
+                    "hand": [],
                     "jokers": [],
+                    "consumables": [],
                     "hand_levels": {"Flush": 1},
                     "vouchers": [],
+                    "shop": None,
+                    "tags": None,
                     "blind": {
                         "key": "bl_final_heart" if max_ante == 8 else "bl_hook",
                         "name": "The Heart" if max_ante == 8 else "The Hook",
@@ -204,14 +218,21 @@ def _write_live_run(
         steps=0 if zero_moves else 1,
         state_hash=state_hash,
     )
+    final = events[-1]
     events.append(
         {
             "seq": len(events) + 1,
             "ts": "2026-12-12T00:00:02Z",
             "kind": "lifecycle",
             "name": "result",
-            "state": events[-1]["state"],
+            "arguments": {},
+            "ok": True,
+            "error": None,
+            "duration_ms": 0.0,
+            "state": final["state"],
+            "replay": final.get("replay", start_replay),
             "result": result,
+            "run": run_meta,
         }
     )
     _write_jsonl(run / "events.jsonl", events)
@@ -239,9 +260,6 @@ def _write_live_run(
 
 @pytest.fixture(scope="module")
 def batch(tmp_path_factory: pytest.TempPathFactory) -> SimpleNamespace:
-    agent_exit = pytest.importorskip("balatro_bench.agent_exit")
-    if "require_live" not in inspect.signature(agent_exit.verify_run).parameters:
-        pytest.skip("runtime verify_run has no require_live yet")
     root = tmp_path_factory.mktemp("v2-live")
     runs = root / "runs"
     panel_dir = runs / BATCH_ID
@@ -251,7 +269,7 @@ def batch(tmp_path_factory: pytest.TempPathFactory) -> SimpleNamespace:
         if index == 0:
             won, max_ante, ended, zero = False, 1, "agent_exit", True
         elif index == 1:
-            won, max_ante, ended, zero = True, 8, "won", False
+            won, max_ante, ended, zero = True, 9, "won", False
         elif index == 2:
             won, max_ante, ended, zero = False, 8, "game_over", False
         elif index == 3:
@@ -366,14 +384,23 @@ def test_publish_v2_panel_roundtrips_live_lifecycle_runs(
     assert model["learning"]["late_mean"] == _half_up(late)
     assert model["learning"]["delta"] == _half_up(late - early)
     assert model["mean_ante"] == round(
-        sum(min(8, record["outcome"]["max_ante"]) for record in records) / 100, 3
+        sum(
+            8
+            if record["outcome"]["won"]
+            else min(8, record["outcome"]["max_ante"])
+            for record in records
+        )
+        / 100,
+        3,
     )
+    assert model["max_ante"] == 9
     assert model["diagnostics"]["final_boss_count"] > 0
     assert records[0]["outcome"]["ending"] == "agent_exit"
     assert records[0]["timeline"] == []
     assert records[0]["score"] == 0.0
     assert records[0]["outcome"]["depth"] == 1
     assert records[1]["outcome"]["ending"] == "won"
+    assert records[1]["outcome"]["max_ante"] == 9
     assert records[1]["score"] == 100.0
     for record in records:
         assert record["standard"] == "v2"

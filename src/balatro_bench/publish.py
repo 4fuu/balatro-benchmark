@@ -12,7 +12,6 @@ discarding the rest of a published bundle.
 from __future__ import annotations
 
 import fnmatch
-import inspect
 import json
 import re
 import shutil
@@ -25,8 +24,8 @@ from math import fsum
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
-from .events import verified_events
-from .metrics import clamp
+from .events import read_event_stream, verified_events
+from .metrics import radar_metrics
 from .scoring import (
     RADAR_KEYS,
     STANDARD,
@@ -34,6 +33,7 @@ from .scoring import (
     axis_definitions,
     evaluate_run,
     group_definitions,
+    radar_scores,
     read_result,
     score_model,
 )
@@ -671,18 +671,8 @@ def _panel_run_path(
 
 def _verify_panel_result(run_dir: Path) -> dict[str, Any]:
     """The lifecycle-verified result for one official v2 run."""
-    try:
-        from .agent_exit import verify_run
-    except ImportError as exc:
-        raise ValueError(
-            "v2 panel publishing needs the runtime agent_exit verifier; "
-            "merge v2/runtime first"
-        ) from exc
-    if "require_live" not in inspect.signature(verify_run).parameters:
-        raise ValueError(
-            "agent_exit.verify_run does not support require_live; "
-            "merge the runtime revision before publishing v2"
-        )
+    from .agent_exit import verify_run
+
     try:
         return verify_run(run_dir, require_live=True)
     except RuntimeError as exc:
@@ -691,13 +681,6 @@ def _verify_panel_result(run_dir: Path) -> dict[str, Any]:
 
 def _live_events(run_dir: Path) -> list[dict[str, Any]]:
     """The complete live event stream used for public projections."""
-    try:
-        from .events import read_event_stream
-    except ImportError as exc:
-        raise ValueError(
-            "v2 panel publishing needs the runtime live event reader; "
-            "merge v2/runtime first"
-        ) from exc
     events = read_event_stream(run_dir / "events.jsonl")
     if events is None:
         raise ValueError(f"run {run_dir.name}: the live event stream is incomplete")
@@ -732,9 +715,6 @@ def _validate_panel_run(
         raise ValueError(f"{prefix}: transcript client must be 'pi'")
     if transcript.get("error"):
         raise ValueError(f"{prefix}: transcript records an agent error")
-    usage = extract_usage(run_dir)
-    if int(usage.get("total") or 0) <= 0:
-        raise ValueError(f"{prefix}: token usage must be positive")
     return (
         RunRef(
             run_id=basename,
@@ -1513,67 +1493,6 @@ def _build_model(
     return model, run_records
 
 
-def _v2_radar(
-    events: Sequence[Mapping[str, Any]], result: Mapping[str, Any]
-) -> dict[str, float]:
-    """The diagnostic radar from live tool events and the verified result."""
-    ok = [
-        event
-        for event in events
-        if event.get("kind") == "tool"
-        and event.get("ok")
-        and isinstance(event.get("state"), Mapping)
-    ]
-    plays = [event for event in ok if event.get("name") == "balatro_play_hand"]
-    rounds = max(int(result.get("rounds_played") or 0), 1)
-    depth = 9 if result.get("won") else max(int(result.get("max_ante") or 0), 1)
-    plays_n = len(plays)
-    disc_n = sum(1 for event in ok if event.get("name") == "balatro_discard_hand")
-    select_n = sum(
-        1 for event in ok if event.get("name") == "balatro_select_blind"
-    )
-    skip_n = sum(1 for event in ok if event.get("name") == "balatro_skip_blind")
-    shop_n = sum(
-        1
-        for event in ok
-        if event.get("name")
-        in {
-            "balatro_buy_card",
-            "balatro_sell_card",
-            "balatro_reroll_shop",
-            "balatro_reroll_boss",
-            "balatro_buy_and_use",
-        }
-    )
-    wiki_n = sum(1 for event in ok if event.get("name") == "balatro_wiki_search")
-    cards = [
-        len(event.get("arguments", {}).get("card_ids", []))
-        for event in plays
-        if isinstance(event.get("arguments"), Mapping)
-    ]
-    hand_types = [
-        event["state"]["last_score"]["hand_type"]
-        for event in plays
-        if isinstance(event["state"].get("last_score"), Mapping)
-        and int(event["state"].get("ante") or 0) >= 3
-        and event["state"]["last_score"].get("hand_type")
-    ]
-    counts: dict[Any, int] = {}
-    for hand_type in hand_types:
-        counts[hand_type] = counts.get(hand_type, 0) + 1
-    focus = max(counts.values()) / len(hand_types) if hand_types else 0.0
-    return {
-        "discard_share": clamp(disc_n / max(plays_n + disc_n, 1)),
-        "skip_rate": clamp(skip_n / max(select_n + skip_n, 1)),
-        "shop_activity": clamp(shop_n / rounds / 2),
-        "wiki_lookup": clamp(wiki_n / depth / 3),
-        "hand_focus": clamp(focus),
-        "cards_per_play": clamp(
-            (sum(cards) / len(cards) if cards else 0.0) / 5
-        ),
-    }
-
-
 def _build_v2_model(
     key: str,
     meta: Mapping[str, str],
@@ -1614,7 +1533,10 @@ def _build_v2_model(
 
     wins = sum(1 for record in records if record["outcome"]["won"])
     ante_values = [
-        min(8, int(record["outcome"]["max_ante"])) for record in records
+        8
+        if record["outcome"]["won"]
+        else min(8, int(record["outcome"]["max_ante"]))
+        for record in records
     ]
     tool_calls = sum(int(record["outcome"]["tool_calls"]) for _, _, record in items)
     invalid_calls = sum(
@@ -1727,6 +1649,8 @@ def publish_v2_panel(
                 events=events,
                 verified=True,
             )
+            if int(record["usage"].get("total") or 0) <= 0:
+                raise ValueError(f"run {ref.run_id}: token usage must be positive")
             won = bool(verified_result["won"])
             record["score"] = _half_up(
                 run_score_v2(int(verified_result["max_ante"]), won), 1
@@ -1736,7 +1660,9 @@ def publish_v2_panel(
             if ref.run_id in texts:
                 raise ValueError(f"duplicate run id across models: {ref.run_id}")
             texts[ref.run_id] = text
-            items.append((ref, _v2_radar(events, verified_result), record))
+            items.append(
+                (ref, radar_scores(radar_metrics(events, verified_result)), record)
+            )
         prepared[key] = items
 
     models: dict[str, dict[str, Any]] = {}

@@ -400,7 +400,8 @@ def _clear_eff(
     ) / 2
 
 
-def _radar(metrics: Mapping[str, Any]) -> dict[str, float]:
+def radar_scores(metrics: Mapping[str, Any]) -> dict[str, float]:
+    """Normalize raw radar inputs to the public 0-1 diagnostics."""
     return {
         "discard_share": clamp(float(metrics.get("discard_share") or 0)),
         "skip_rate": clamp(float(metrics.get("skip_rate") or 0)),
@@ -453,7 +454,7 @@ def evaluate_run(run_dir: Path) -> dict[str, Any] | None:
 
     return {
         "axes": axes,
-        "radar": _radar(metrics),
+        "radar": radar_scores(metrics),
         "depth": depth,
         "won": won,
         "seed": str(result.get("seed") or directory.name),
