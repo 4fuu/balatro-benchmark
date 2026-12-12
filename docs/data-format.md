@@ -165,7 +165,7 @@ The workflow is capture (or legacy backfill), merge, then validate.
 
 1. Finish every seed in the panel before publishing. Do not publish partial series or attempts you intend to withdraw.
 2. New runs are verified during play: a complete `replay` snapshot in `events.jsonl` on every successful game tool event is enough to score. For legacy runs, replay the selected labels; a run with neither a complete live snapshot set nor `events.enriched.jsonl` is recorded as `replay_verified: false` and `scored: false`. Investigate a divergence and withdraw the run rather than publishing it.
-3. Provide model metadata with `--model-meta`: a JSON mapping from run label to `name`, `provider`, and `model_id`. Known labels may come from the built-in catalog.
+3. Provide model metadata with `--model-meta`: a JSON mapping from run label to optional `key` (to alias a series-prefixed label onto a canonical model key) plus `name`, `provider`, and `model_id`. Known canonical keys inherit defaults from the built-in catalog.
 4. Use `--merge` for every batch after the first. It adds or updates this model without dropping other models, so the leaderboard covers the whole public history.
 5. Run the validator. A missing `results/v1/manifest.json` passes by default with a message; `--allow-empty` states that intent explicitly, and `--require-data` makes missing data an error.
 6. Review `git diff results/v1/` and commit the changed JSON files. Never edit a public record by hand; rerun the publisher instead.

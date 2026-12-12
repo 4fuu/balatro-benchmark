@@ -5,7 +5,8 @@ This guide tells an AI agent or operator how to run a comparable model batch, wh
 ## 1. Match the active panel before running
 
 - Read `results/v1/manifest.json` first and match its `seeds`, `deck`, `stake`, and `client`. Do not invent new seeds or mix settings when adding a model to an existing leaderboard.
-- Run a zero-cost smoke check first (`balatro-bench run --client scripted --seed BENCHMRK --runs-dir runs`), then run one single-seed probe on the target model before launching the full 10-seed panel. Verify that `server-result.json` has a normal `ending` (`victory` or `game_over`) and non-zero token usage before spending budget on the remaining 9 seeds.
+- Pull the latest `origin/main` and rebuild the Docker images (`docker compose -f docker-compose.yml -f docker/clients/pi/compose.yaml build`) whenever server or client code changed so new runs capture live state in `events.jsonl`.
+- Run a zero-cost smoke check first (`balatro-bench run --client scripted --seed BENCHMRK --runs-dir runs`), then run one single-seed probe on the target model before launching the full seed panel from `manifest.json`. Verify that `server-result.json` has a normal `ending` (`victory` or `game_over`), live `replay` snapshots in `events.jsonl`, and non-zero token usage before spending budget on the remaining seeds.
 - Run each attempt in a fresh timestamped directory under `runs/`. Never overwrite or reuse a run directory on retry.
 - Run the seed panel sequentially with persistent notes and history enabled (`HISTORY=1`). This is the benchmark protocol, not a convenience: the workspace volume carries notes across seeds and the client session store lets a model query earlier nights, which is what the cross-run `learning` diagnostic measures. Start a series from an empty table only when you intend a clean baseline, keep the setting identical across models in a comparison, and never share a project name between models.
 - Keep `MODEL`, `BASE_URL`, `API_KEY`, and private endpoint configs in environment variables or untracked local config directories outside Git.
@@ -27,7 +28,7 @@ If disk space is tight, `workspace/` (agent scratch files) and `compose.log` may
 
 ## 3. Handling crashes, partial runs, and verification mismatches
 
-- Inspect `server-result.json` across all 10 seeds before scoring. Separate infrastructure crashes (container error, auth failure, network timeout, zero tool calls) from legitimate game outcomes (`victory` or `game_over`).
+- Inspect `server-result.json` across every seed in the panel before scoring. Separate infrastructure crashes (container error, auth failure, network timeout, zero tool calls) from legitimate game outcomes (`victory` or `game_over`).
 - Move withdrawn crash directories out of the selected range (or exclude them with `--since`, `--pattern`, or `--seeds`), rerun only the missing seeds in fresh directories, and verify you have exactly one clean attempt per seed in the panel.
 - New runs are verified while they play, so no offline step is required after the batch finishes. Run the backfill only for legacy runs recorded before live capture, or with `--force` to re-check a live run through the engine:
 
@@ -48,11 +49,19 @@ Only `tools/publish_results.py` writes public data under `results/v1/`:
 
 ## 5. Publishing a new model batch
 
-Prepare a JSON file mapping each new run label to its public metadata (unless the label is already in `MODEL_CATALOG` inside `src/balatro_bench/publish.py`):
+Create a clean data branch from the latest `origin/main` so `source_commit` points to a real commit on `main` and no unrelated branch changes mix in:
+
+```bash
+git fetch origin
+git checkout -B data/YYYY-MM-DD-batch origin/main
+```
+
+Prepare an untracked JSON file (for example `/tmp/model-meta.json`) mapping each run label to its public metadata. Set an optional `"key"` to strip a series prefix and map onto a canonical leaderboard key (known canonical keys inherit `name`, `provider`, and `model_id` from `MODEL_CATALOG` in `src/balatro_bench/publish.py`):
 
 ```json
 {
-  "my-model": {
+  "s6-my-model": {
+    "key": "my-model",
     "name": "My Model Name",
     "provider": "Provider",
     "model_id": "provider/model-id"
@@ -60,16 +69,16 @@ Prepare a JSON file mapping each new run label to its public metadata (unless th
 }
 ```
 
-Publish with `--merge` so existing models stay on the leaderboard, and record the exact repo commit and client:
+Publish with `--merge` so existing models stay on the leaderboard (omit `--merge` only when intentionally replacing the entire seed panel or client across all models), and record the exact `origin/main` commit and client:
 
 ```bash
 .venv/bin/python tools/publish_results.py \
   --runs-dir runs \
-  --labels my-model \
+  --labels s6-my-model \
   --since YYYYMMDD \
-  --model-meta /path/to/model-meta.json \
+  --model-meta /tmp/model-meta.json \
   --batch-id YYYY-MM-DD-batch \
-  --source-commit "$(git rev-parse HEAD)" \
+  --source-commit "$(git rev-parse origin/main)" \
   --client pi \
   --out results/v1 \
   --merge
@@ -83,7 +92,7 @@ Validate everything before committing:
 (cd site && npm ci --no-audit --no-fund && npm run build)
 ```
 
-Review `git status` and `git diff --stat results/v1/` to confirm no private files or unrequested edits are staged, then commit and push.
+Review `git status --short` and `git diff --stat results/v1/` to confirm only files under `results/v1/` changed (no `runs/`, no `model-meta.json`, no secrets). Commit only `results/v1/` with a concise English message and push `git push -u origin data/YYYY-MM-DD-batch` rather than pushing directly to `main`; once merged to `main`, GitHub Actions validates the bundle and deploys GitHub Pages.
 
 ## 6. Re-exporting existing batches at zero token cost
 
