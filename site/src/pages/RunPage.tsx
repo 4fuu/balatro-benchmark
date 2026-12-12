@@ -5,6 +5,7 @@ import { ScoreNumber } from '../components/ScoreNumber';
 import { AnteRoundBreakdown } from '../components/replay/AnteRoundBreakdown';
 import { BalatroTableStage } from '../components/replay/BalatroTableStage';
 import { PlaybackBar } from '../components/replay/PlaybackBar';
+import { RunScorePanel, runEndingLabel } from '../components/replay/RunScorePanel';
 import { RunTelemetryChart } from '../components/replay/RunTelemetryChart';
 import { blindLabel, itemName, RC, t } from '../components/replay/replayI18n';
 import { buildReplay, nextRoundStart, prevRoundStart, totalTokens } from '../components/replay/replayState';
@@ -19,12 +20,23 @@ import {
 } from '../lib/i18n';
 import { formatCompact, formatDuration, formatInt } from '../lib/format';
 import { afterFlush, panelEnter, revealOnScroll, setExpanded } from '../lib/motion';
+import { withBatch } from '../lib/router';
 import type { GroupKey, Manifest, RunDetail } from '../lib/types';
 
 const GROUP_MAX: Record<GroupKey, number> = { outcome: 60, strategy: 28, execution: 12 };
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
+const RUN_PAGE_COPY = {
+  noTimeline: { zh: '本局没有可回放的步骤。', en: 'This run has no replay steps.' },
+  score: { zh: '单局评分', en: 'Run score' },
+};
 
-type Tab = 'log' | 'axes' | 'build' | 'tokens';
+const tabs = [
+  { id: 'log', short: { zh: '复盘', en: 'Log' } },
+  { id: 'axes', short: { zh: '评分', en: 'Score' } },
+  { id: 'build', short: { zh: '构筑', en: 'Build' } },
+  { id: 'tokens', short: { zh: '操作与用量', en: 'Usage' } },
+] as const;
+type Tab = (typeof tabs)[number]['id'];
 
 interface Props {
   manifest: Manifest;
@@ -38,12 +50,20 @@ export const RunPage: Component<Props> = props => {
   let stageHost: HTMLDivElement | undefined;
 
   const model = createMemo(() => buildReplay(props.run));
+  const isV2 = createMemo(() => props.run.standard === 'v2');
+  const outcomeLabel = createMemo(() =>
+    isV2()
+      ? runEndingLabel(props.run.outcome.ending, props.run.outcome.won)
+      : endingLabel(props.run.outcome.ending, props.run.outcome.won),
+  );
 
   const [index, setIndex] = createSignal(0);
   const [playing, setPlaying] = createSignal(false);
   const [speed, setSpeed] = createSignal(1);
   const [tab, setTab] = createSignal<Tab>('log');
   const [openAnte, setOpenAnte] = createSignal<number | null>(null);
+
+  const tabLabel = (id: Tab) => t(id === 'axes' && isV2() ? RUN_PAGE_COPY.score : RC.tabs[id]);
 
   const lastIndex = () => Math.max(0, model().frames.length - 1);
   // The page is reused when the route switches to another run, so the step
@@ -204,7 +224,7 @@ export const RunPage: Component<Props> = props => {
 
   return (
     <main ref={el => (root = el)} class="shell relative z-10 pt-[96px] pb-8">
-      <a href={`#/runs?m=${encodeURIComponent(props.run.model_key)}`} class="link-quiet text-[12.5px]">
+      <a href={withBatch(`#/runs?m=${encodeURIComponent(props.run.model_key)}`)} class="link-quiet text-[12.5px]">
         ← {tr(COPY.run.back)}
       </a>
 
@@ -217,14 +237,14 @@ export const RunPage: Component<Props> = props => {
                 props.run.outcome.won ? 'bg-gold/12 text-gold' : 'bg-[rgba(245,242,235,0.06)] text-ink-3',
               ]}
             >
-              {endingLabel(props.run.outcome.ending, props.run.outcome.won)}
+              {outcomeLabel()}
             </span>
             <Show when={!props.run.scored}>
               <span class="text-[11.5px] text-ink-3">{tr(COPY.badge.unscored)}</span>
             </Show>
           </div>
           <h1 class="display mt-3 text-[26px] leading-[1.2] text-ink sm:text-[34px]">{title()}</h1>
-          <p class="num mt-2 text-[11.5px] text-ink-3">{props.run.run_id}</p>
+          <p class="num mt-2 wrap-anywhere text-[11.5px] text-ink-3">{props.run.run_id}</p>
         </div>
 
         <Show
@@ -311,29 +331,38 @@ export const RunPage: Component<Props> = props => {
         </div>
 
         <div ref={el => (stageHost = el)} class="mt-5 scroll-mt-[96px]">
-          <Show when={frame()}>
-            {f => (
-              <BalatroTableStage
-                frame={f()}
-                prev={model().frames[current() - 1]}
-                next={model().frames[current() + 1]}
-              />
-            )}
+          <Show
+            when={model().frames.length > 0}
+            fallback={
+              <div class="rounded-[16px] bg-elevated p-6">
+                <p class="text-[13px] leading-[1.7] text-ink-2">{tr(RUN_PAGE_COPY.noTimeline)}</p>
+              </div>
+            }
+          >
+            <Show when={frame()}>
+              {f => (
+                <BalatroTableStage
+                  frame={f()}
+                  prev={model().frames[current() - 1]}
+                  next={model().frames[current() + 1]}
+                />
+              )}
+            </Show>
+            <PlaybackBar
+              model={model()}
+              index={current()}
+              playing={playing()}
+              speed={speed()}
+              onSeek={i => {
+                setPlaying(false);
+                seek(i);
+              }}
+              onTogglePlay={() => setPlaying(p => !p)}
+              onSpeed={s => setSpeed(s)}
+              onStep={step}
+              onRoundStep={roundStep}
+            />
           </Show>
-          <PlaybackBar
-            model={model()}
-            index={current()}
-            playing={playing()}
-            speed={speed()}
-            onSeek={i => {
-              setPlaying(false);
-              seek(i);
-            }}
-            onTogglePlay={() => setPlaying(p => !p)}
-            onSpeed={s => setSpeed(s)}
-            onStep={step}
-            onRoundStep={roundStep}
-          />
         </div>
       </section>
 
@@ -349,38 +378,23 @@ export const RunPage: Component<Props> = props => {
       </div>
 
       <nav class="tabbar mt-12" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          data-active={tab() === 'log' ? 'true' : 'false'}
-          onClick={() => switchTab('log')}
-        >
-          {t(RC.tabs.log)}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-active={tab() === 'axes' ? 'true' : 'false'}
-          onClick={() => switchTab('axes')}
-        >
-          {t(RC.tabs.axes)}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-active={tab() === 'build' ? 'true' : 'false'}
-          onClick={() => switchTab('build')}
-        >
-          {t(RC.tabs.build)}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-active={tab() === 'tokens' ? 'true' : 'false'}
-          onClick={() => switchTab('tokens')}
-        >
-          {t(RC.tabs.tokens)}
-        </button>
+        <For each={tabs}>
+          {item => (
+            <button
+              type="button"
+              role="tab"
+              aria-label={tabLabel(item.id)}
+              aria-selected={tab() === item.id ? 'true' : 'false'}
+              data-active={tab() === item.id ? 'true' : 'false'}
+              onClick={() => switchTab(item.id)}
+            >
+              <Show when={isV2()} fallback={tabLabel(item.id)}>
+                <span class="min-[520px]:hidden">{t(item.short)}</span>
+                <span class="hidden min-[520px]:inline">{tabLabel(item.id)}</span>
+              </Show>
+            </button>
+          )}
+        </For>
       </nav>
 
       <div ref={el => (panel = el)} class="mt-7">
@@ -399,47 +413,52 @@ export const RunPage: Component<Props> = props => {
 
         <Show when={tab() === 'axes'}>
           <Show
-            when={props.run.axes}
-            fallback={
-              <div class="rounded-[14px] bg-elevated p-6">
-                <p class="text-[13px] leading-[1.7] text-ink-2">{tr(COPY.run.unscoredNote)}</p>
-              </div>
-            }
+            when={!isV2()}
+            fallback={<RunScorePanel manifest={props.manifest} run={props.run} />}
           >
-            <div class="grid gap-4 lg:grid-cols-3">
-              <For each={GROUP_ORDER}>
-                {group => (
-                  <div class="rounded-[14px] bg-elevated p-5">
-                    <div class="flex items-baseline justify-between">
-                      <span class="text-[14px] text-ink">{tr(GROUP_LABEL[group])}</span>
-                      <span class="num text-[12px] text-ink-3">/{GROUP_MAX[group]}</span>
-                    </div>
-                    <div class="mt-3">
-                      <For each={axesByGroup().get(group) ?? []}>
-                        {axis => (
-                          <div class="hairline-b py-3.5 last:border-b-0" title={axis.description}>
-                            <div class="flex items-baseline justify-between gap-3">
-                              <span class="truncate text-[13px] text-ink">
-                                {tr(AXIS_LABEL[axis.key] ?? { zh: axis.key, en: axis.key })}
-                              </span>
-                              <span class="num shrink-0 text-[11px] text-ink-3">
-                                {Math.round(axis.weight * 100)}%
-                              </span>
+            <Show
+              when={props.run.axes}
+              fallback={
+                <div class="rounded-[14px] bg-elevated p-6">
+                  <p class="text-[13px] leading-[1.7] text-ink-2">{tr(COPY.run.unscoredNote)}</p>
+                </div>
+              }
+            >
+              <div class="grid gap-4 lg:grid-cols-3">
+                <For each={GROUP_ORDER}>
+                  {group => (
+                    <div class="rounded-[14px] bg-elevated p-5">
+                      <div class="flex items-baseline justify-between">
+                        <span class="text-[14px] text-ink">{tr(GROUP_LABEL[group])}</span>
+                        <span class="num text-[12px] text-ink-3">/{GROUP_MAX[group]}</span>
+                      </div>
+                      <div class="mt-3">
+                        <For each={axesByGroup().get(group) ?? []}>
+                          {axis => (
+                            <div class="hairline-b py-3.5 last:border-b-0" title={axis.description}>
+                              <div class="flex items-baseline justify-between gap-3">
+                                <span class="truncate text-[13px] text-ink">
+                                  {tr(AXIS_LABEL[axis.key] ?? { zh: axis.key, en: axis.key })}
+                                </span>
+                                <span class="num shrink-0 text-[11px] text-ink-3">
+                                  {Math.round(axis.weight * 100)}%
+                                </span>
+                              </div>
+                              <div class="mt-2.5 flex items-center justify-between gap-3">
+                                <DotBar value={axis.value} dots={12} label={`${Math.round(axis.value * 100)}%`} />
+                                <span class="num w-[24px] text-right text-[12.5px] text-ink">
+                                  {Math.round(axis.value * 100)}
+                                </span>
+                              </div>
                             </div>
-                            <div class="mt-2.5 flex items-center justify-between gap-3">
-                              <DotBar value={axis.value} dots={12} label={`${Math.round(axis.value * 100)}%`} />
-                              <span class="num w-[24px] text-right text-[12.5px] text-ink">
-                                {Math.round(axis.value * 100)}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                      </For>
+                          )}
+                        </For>
+                      </div>
                     </div>
-                  </div>
-                )}
-              </For>
-            </div>
+                  )}
+                </For>
+              </div>
+            </Show>
           </Show>
         </Show>
 
