@@ -6,7 +6,6 @@ standards share one definition of the observable quantities.
 
 from __future__ import annotations
 
-import collections
 import json
 import math
 from pathlib import Path
@@ -16,6 +15,63 @@ from .events import verified_events
 
 def clamp(v, lo=0.0, hi=1.0):
     return max(lo, min(hi, v))
+
+
+def radar_metrics(events, result):
+    """Raw radar inputs from verified events and a result.
+
+    This reads no files, so publication never re-opens private compose logs.
+    """
+    ok = [
+        event
+        for event in events
+        if event.get("kind") == "tool" and event.get("ok")
+    ]
+    plays = [event for event in ok if event.get("name") == "balatro_play_hand"]
+    rounds = max(result.get("rounds_played") or 0, 1)
+    depth = 9 if result.get("won") else max(result.get("max_ante") or 0, 1)
+    plays_n = len(plays)
+    disc_n = sum(1 for event in ok if event.get("name") == "balatro_discard_hand")
+    select_n = sum(1 for event in ok if event.get("name") == "balatro_select_blind")
+    skip_n = sum(1 for event in ok if event.get("name") == "balatro_skip_blind")
+    shop_n = sum(
+        1
+        for event in ok
+        if event.get("name")
+        in {
+            "balatro_buy_card",
+            "balatro_sell_card",
+            "balatro_reroll_shop",
+            "balatro_reroll_boss",
+            "balatro_buy_and_use",
+        }
+    )
+    wiki_n = sum(1 for event in ok if event.get("name") == "balatro_wiki_search")
+    cards = [
+        len(event.get("arguments", {}).get("card_ids", []))
+        for event in plays
+        if isinstance(event.get("arguments"), dict)
+    ]
+    hand_types = [
+        event["state"]["last_score"]["hand_type"]
+        for event in plays
+        if isinstance(event.get("state"), dict)
+        and isinstance(event["state"].get("last_score"), dict)
+        and int(event["state"].get("ante") or 0) >= 3
+        and event["state"]["last_score"].get("hand_type")
+    ]
+    counts = {}
+    for hand_type in hand_types:
+        counts[hand_type] = counts.get(hand_type, 0) + 1
+    focus = max(counts.values()) / len(hand_types) if hand_types else 0.0
+    return {
+        "discard_share": disc_n / max(plays_n + disc_n, 1),
+        "skip_rate": skip_n / max(select_n + skip_n, 1),
+        "shop_per_round": shop_n / rounds,
+        "wiki_per_ante": wiki_n / depth,
+        "focus": focus,
+        "cards_per_play": sum(cards) / len(cards) if cards else 0.0,
+    }
 
 
 def run_metrics(d):
@@ -28,11 +84,11 @@ def run_metrics(d):
     ev = verified_events(directory)
     if ev is None:
         raise ValueError(f"no verified event stream in {directory}")
-    ok = [e for e in ev if e["ok"] and e["kind"] == "tool"]
+    radar = radar_metrics(ev, r)
+    ok = [e for e in ev if e.get("ok") and e.get("kind") == "tool"]
     n = lambda name: sum(1 for e in ok if e["name"] == name)
     plays = [e for e in ok if e["name"] == "balatro_play_hand"]
     scores = [e["state"]["last_score"]["total"] for e in plays if e["state"].get("last_score")]
-    cards = [len(e["arguments"].get("card_ids", [])) for e in plays]
     depth = 9 if r["won"] else r["max_ante"]
     rounds = max(r["rounds_played"], 1)
     calls = max(r["tool_calls"], 1)
@@ -54,8 +110,7 @@ def run_metrics(d):
                 pass
             i += 8
     tokens_out = usage.get("completionTokens", 0)
-    plays_n, disc_n = n("balatro_play_hand"), n("balatro_discard_hand")
-    sel_n, skip_n = n("balatro_select_blind"), n("balatro_skip_blind")
+    plays_n = len(plays)
     shop = n("balatro_buy_card") + n("balatro_sell_card") + n("balatro_reroll_shop") + n("balatro_reroll_boss") + n("balatro_buy_and_use")
     # Guide-grounded indicators (Guide: General strategy / Guide: Scaling).
     early_holds, early_cash = 0, 0
@@ -68,8 +123,6 @@ def run_metrics(d):
         prev_dollars = e["state"]["dollars"]
     early_sel = sum(1 for e in ok if e["name"] in ("balatro_select_blind", "balatro_skip_blind") and e["state"]["ante"] <= 2)
     early_skip = sum(1 for e in ok if e["name"] == "balatro_skip_blind" and e["state"]["ante"] <= 2)
-    mid_types = [e["state"]["last_score"]["hand_type"] for e in plays if e["state"]["ante"] >= 3 and e["state"].get("last_score")]
-    focus = (max(collections.Counter(mid_types).values()) / len(mid_types)) if mid_types else 0
     by_ante = {}
     for e in plays:
         if e["state"].get("last_score"):
@@ -97,17 +150,17 @@ def run_metrics(d):
         "invalid_rate": r["invalid_tool_calls"] / calls,
         "calls_per_ante": calls / depth,
         "mean_hand": sum(scores) / len(scores) if scores else 0,
-        "cards_per_play": sum(cards) / len(cards) if cards else 0,
-        "discard_share": disc_n / max(plays_n + disc_n, 1),
+        "cards_per_play": radar["cards_per_play"],
+        "discard_share": radar["discard_share"],
         "plays_per_round": plays_n / rounds,
-        "shop_per_round": shop / rounds,
-        "wiki_per_ante": n("balatro_wiki_search") / depth,
-        "skip_rate": skip_n / max(sel_n + skip_n, 1),
+        "shop_per_round": radar["shop_per_round"],
+        "wiki_per_ante": radar["wiki_per_ante"],
+        "skip_rate": radar["skip_rate"],
         "tokens_out_per_round": tokens_out / rounds,
         "dollars": r.get("dollars", 0),
         "interest": early_holds / early_cash if early_cash else 0,
         "early_skip": early_skip / early_sel if early_sel else 0,
-        "focus": focus,
+        "focus": radar["focus"],
         "slope": slope,
         "hands_per_round": plays_n / rounds,
         "invest": (shop + n("balatro_use_consumable")) / depth,
