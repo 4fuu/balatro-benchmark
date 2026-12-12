@@ -129,7 +129,7 @@ A v1 record declares `standard: "v1"`, fills `group_scores` with the 3 group con
 
 A v2 record declares `standard: "v2"`, sets `group_scores` and `axes_mean` to `{}`, keeps `radar`, and adds `diagnostics`. `skipped[]` is empty. `runs[]` contains exactly 100 entries in panel order, with no repeats or omissions.
 
-For v2, `mean_ante` averages `min(max_ante, 8)` and `win_rate` is `wins / 100`; both use raw outcomes rather than rounded scores. Published scores are rounded half-up to one decimal only at display time, and model and leaderboard aggregates are computed from unrounded run scores.
+For v2, `mean_ante` averages 8 for each win and `min(max_ante, 8)` for each other outcome. The win rate is `wins / 100`. Model and leaderboard aggregates use unrounded run scores. Published scores use half-up rounding to one decimal.
 
 ## `learning`
 
