@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
 
-export type RouteName = 'home' | 'runs' | 'model' | 'run' | 'compare' | 'deck-preview';
+export type RouteName = 'home' | 'runs' | 'model' | 'run' | 'compare';
 
 export interface Route {
   name: RouteName;
@@ -20,7 +20,6 @@ function parse(hash: string): Route {
   if (segments.length === 0) return { name: 'home', param: '', path, query };
   if (segments[0] === 'runs') return { name: 'runs', param: '', path, query };
   if (segments[0] === 'compare') return { name: 'compare', param: '', path, query };
-  if (segments[0] === 'deck-preview') return { name: 'deck-preview', param: '', path, query };
   if (segments[0] === 'model' && segments[1]) {
     return { name: 'model', param: decodeURIComponent(segments[1]), path, query };
   }
