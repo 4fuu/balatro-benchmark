@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from datetime import datetime, timezone
 from collections import Counter
 from itertools import combinations, permutations
 import tempfile
@@ -66,26 +67,50 @@ def parse_listings(text: str) -> dict[str, list[tuple[int, str]]]:
 READ_RESOURCES = frozenset({"turn", "hand", "shop", "pack", "consumables", "jokers", "deck"})
 
 
-def build_id_timeline(run_dir: Path, events: Sequence[Mapping[str, Any]]) -> list[tuple[str, dict[str, list[tuple[int, str]]]]]:
-    """Anchor each parsed listing to the resource read that produced it.
+def _iso(ms: Any) -> str:
+    """pi stamps tool results in epoch milliseconds; the server uses ISO."""
+    try:
+        return datetime.fromtimestamp(float(ms) / 1000, tz=timezone.utc).isoformat()
+    except (TypeError, ValueError, OSError):
+        return ""
 
-    A script's output arrives after the script ends, so its timestamp lags the
-    reads and moves inside it; anchoring to the last read before the output
-    keeps the id map current at the moment each move was made.
-    """
+
+def _client_listings(run_dir: Path) -> list[tuple[str, str]]:
+    """(timestamp, text) of every tool result the agent saw, in any client format."""
     path = run_dir / "transcript.json"
     if not path.is_file():
         return []
     raw = json.loads(path.read_text(encoding="utf-8")).get("raw_events") or []
+    out: list[tuple[str, str]] = []
+    for e in raw:
+        if e.get("kind") == "tool_result":  # uat
+            out.append((str(e.get("at") or ""), str(e.get("output") or "")))
+        elif e.get("type") == "message_end":  # pi
+            message = e.get("message") or {}
+            if message.get("role") != "toolResult":
+                continue
+            text = "\n".join(
+                str(block.get("text") or "")
+                for block in message.get("content") or []
+                if block.get("type") == "text"
+            )
+            out.append((_iso(message.get("timestamp")), text))
+    return out
+
+
+def build_id_timeline(run_dir: Path, events: Sequence[Mapping[str, Any]]) -> list[tuple[str, dict[str, list[tuple[int, str]]]]]:
+    """Anchor each parsed listing to the resource read that produced it.
+
+    A result arrives after the move it describes, so its own timestamp lags the
+    reads and moves inside it; anchoring to the last read before the output
+    keeps the id map current at the moment each move was made.
+    """
     reads = [e["ts"] for e in events if e["kind"] == "resource" and e.get("name") in READ_RESOURCES]
     timeline = []
-    for e in raw:
-        if e.get("kind") != "tool_result":
-            continue
-        listings = parse_listings(str(e.get("output") or ""))
+    for at, text in _client_listings(run_dir):
+        listings = parse_listings(text)
         if not listings:
             continue
-        at = e.get("at") or ""
         anchor = max((t for t in reads if t < at), default=at)
         timeline.append((anchor, listings))
     timeline.sort(key=lambda x: x[0])
@@ -107,6 +132,9 @@ def translate(args, view, ident_map, label_map):
     def find(area, cid):
         lst = _replay_list(view, area)
         used = taken.setdefault(area, set())
+        bound = bind_global.get(cid)
+        if bound is not None:
+            return next((i for i, c in enumerate(lst) if i not in used and c.get("id") == bound), None)
         if cid in ident_map:
             want = ident_map[cid]
             return next((i for i, c in enumerate(lst) if i not in used and ident(c) == want), None)
@@ -352,6 +380,12 @@ def _oracle(server, tools, prefix, e, view, future=(), ident_map=None, label_map
 
 
 ident_map_global: dict[int, tuple] = {}
+#: Recorded card id -> the replay engine's card id, bound by list position.
+bind_global: dict[int, str] = {}
+
+
+def _face(label: str) -> str:
+    return label.replace(" · DEBUFFED", "").split(" · ")[0].strip()
 
 
 _TMP_DIRS: list[str] = []
@@ -379,6 +413,7 @@ def replay_run(run_dir: Path) -> dict[str, Any]:
     label_map: dict[int, tuple[str, str]] = {}
     ident_map = ident_map_global
     ident_map.clear()
+    bind_global.clear()
     cand: dict[int, set] = {}
     prefix: list[tuple[str, dict]] = []
     enriched: list[dict[str, Any]] = []
@@ -389,6 +424,13 @@ def replay_run(run_dir: Path) -> dict[str, Any]:
         out = dict(e)
         while tl < len(timeline) and timeline[tl][0] <= (e.get("ts") or ""):
             for area, entries in timeline[tl][1].items():
+                lst = _replay_list(server.engine.view(), area)
+                if len(lst) == len(entries) and all(
+                    _face(label) == _face(render.card_label(card, include_ability=False))
+                    for (_, label), card in zip(entries, lst)
+                ):
+                    for (cid, _label), card in zip(entries, lst):
+                        bind_global[int(cid)] = card["id"]
                 for cid, label in entries:
                     label_map[cid] = (area, label)
             tl += 1
@@ -427,6 +469,8 @@ def replay_run(run_dir: Path) -> dict[str, Any]:
                 break
             prefix.append((e["name"], args))
             # Pin recorded ids to physical cards from what the action removed.
+            # Constraints accumulate across steps: an id keeps its candidate set
+            # until it is resolved, so a later, unambiguous step can settle it.
             areas = PRIMARY_AREA.get(e["name"], ())
             if areas:
                 after = {area: [ident(c) for c in _replay_list(server.engine.view(), area)] for area in areas}
@@ -444,13 +488,17 @@ def replay_run(run_dir: Path) -> dict[str, Any]:
                 universe = set()
                 for area in areas:
                     universe |= set(before[area])
+                # An id listed in a result the agent saw before this step can
+                # only be a card that existed then; keep that bound.
                 for cid in primary:
                     cid = int(cid)
-                    cand[cid] = cand.get(cid, set(universe)) & universe
+                    known = cand.get(cid)
+                    cand[cid] = (known & universe) if known is not None else set(universe)
                 for cid in list(e["arguments"].get("target_ids") or []):
                     cid = int(cid)
                     uni = set(before["hand"]) | set(before["jokers"]) | set(before["consumables"])
-                    cand[cid] = cand.get(cid, set(uni)) & uni
+                    known = cand.get(cid)
+                    cand[cid] = (known & uni) if known is not None else uni
                 changed = True
                 while changed and pool:
                     changed = False
@@ -463,16 +511,16 @@ def replay_run(run_dir: Path) -> dict[str, Any]:
                             it = next(iter(opts))
                             ident_map[cid] = it
                             pool.remove(it)
-                            for other in primary:
-                                other = int(other)
-                                if other != cid and other in cand:
-                                    cand[other].discard(it)
+                            for other in cand:
+                                cand[other].discard(it)
                             changed = True
                     for it in list(pool):
                         owners = [int(c) for c in primary if int(c) not in ident_map and it in cand.get(int(c), set())]
                         if len(owners) == 1:
                             ident_map[owners[0]] = it
                             pool.remove(it)
+                            for other in cand:
+                                cand[other].discard(it)
                             changed = True
             applied += 1
             want = (e.get("state") or {}).get("state_hash")
