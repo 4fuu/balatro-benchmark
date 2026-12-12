@@ -136,10 +136,19 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
     },
     { lazy: true },
   );
-  const compareKeys = createMemo(() => {
+  const modelKeys = createMemo(() => new Set(leaderboard().models.map(m => m.key)));
+  const compareRequested = createMemo(() => {
     if (current().name !== 'compare') return [];
-    return [...new Set(listParam(current().query, 'm'))].slice(0, COMPARE_MAX);
+    return [...new Set(listParam(current().query, 'm'))];
   });
+  const compareKeys = createMemo(() =>
+    compareRequested()
+      .filter(key => modelKeys().has(key))
+      .slice(0, COMPARE_MAX),
+  );
+  const compareUnknown = createMemo(() =>
+    compareRequested().filter(key => !modelKeys().has(key)),
+  );
 
   return (
     <Switch fallback={<NotFound />}>
@@ -177,6 +186,7 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
               {_id => (
                 <ComparePage
                   keys={compareKeys()}
+                  unknownKeys={compareUnknown()}
                   leaderboard={leaderboard()}
                   manifest={manifest()}
                   base={props.site.bundle.base}

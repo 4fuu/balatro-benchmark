@@ -31,10 +31,10 @@ interface Props {
 }
 
 const W = 640;
-const PAD_L = 8;
-const PAD_R = 8;
-const PAD_T = 10;
-const PAD_B = 22;
+const PAD_L = 36;
+const PAD_R = 18;
+const PAD_T = 18;
+const PAD_B = 30;
 
 const niceMax = (values: number[]): number => {
   const max = Math.max(0, ...values);
@@ -84,7 +84,15 @@ export const LineChart: Component<Props> = props => {
   };
 
   const ticks = () => [0, 0.5, 1].map(k => Math.round(max() * k));
-  const showEvery = () => (props.labels.length > 12 ? 3 : props.labels.length > 6 ? 2 : 1);
+  const showEvery = () => (props.labels.length > 12 ? 3 : props.labels.length > 9 ? 2 : 1);
+  const showLabel = (i: number): boolean => {
+    const last = props.labels.length - 1;
+    if (last <= 9) return true;
+    if (i === 0 || i === last) return true;
+    if (i % showEvery() !== 0) return false;
+    const minGap = props.labels.length > 40 ? showEvery() * 2 : showEvery();
+    return last - i >= minGap;
+  };
 
   onSettled(() => {
     const el = host;
@@ -131,11 +139,12 @@ export const LineChart: Component<Props> = props => {
                   stroke-width="1"
                 />
                 <text
-                  x={PAD_L}
-                  y={yAt(tick) - 4}
+                  x={PAD_L - 7}
+                  y={yAt(tick)}
+                  text-anchor="end"
                   class="num fill-[#5E5B55]"
                   font-size={fontSize()}
-                  dominant-baseline="auto"
+                  dominant-baseline="middle"
                 >
                   {tick}
                 </text>
@@ -190,11 +199,13 @@ export const LineChart: Component<Props> = props => {
 
           <For each={props.labels}>
             {(label, i) => (
-              <Show when={i() % showEvery() === 0}>
+              <Show when={showLabel(i())}>
                 <text
                   x={xAt(i())}
-                  y={height() - 6}
-                  text-anchor="middle"
+                  y={height() - 8}
+                  text-anchor={
+                    i() === 0 ? 'start' : i() === props.labels.length - 1 ? 'end' : 'middle'
+                  }
                   class="num fill-[#5E5B55]"
                   font-size={fontSize()}
                 >

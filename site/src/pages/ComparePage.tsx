@@ -43,6 +43,7 @@ const V2_COPY = {
   },
   bestStages: { zh: '最高完成阶段', en: 'Best completed stages' },
   notCleared: { zh: '未通关', en: 'Not cleared' },
+  reachTitle: { zh: '各底注到达率', en: 'Reach by ante' },
   reachNote: {
     zh: '到达该底注或更深的对局占比。',
     en: 'Share of runs that reached this ante or deeper.',
@@ -77,8 +78,10 @@ const V2_COPY = {
 };
 
 interface Props {
-  /** Model keys from the URL; the selection signal is kept in step with it. */
+  /** Known model keys from the URL; the selection signal follows them. */
   keys: string[];
+  /** URL keys that name no model in this bundle; they never use a slot. */
+  unknownKeys: string[];
   leaderboard: Leaderboard;
   manifest: Manifest;
   base: string;
@@ -95,17 +98,22 @@ const groupMax = (manifest: Manifest, group: GroupKey): number =>
 
 const formatDelta = (n: number): string => `${n > 0 ? '+' : ''}${n.toFixed(1)}`;
 
-/** Index of the highest value, or -1 when there is nothing to compare. */
+/** Index of the sole highest value, or -1 when tied or empty. */
 function leader(values: Array<number | null>): number {
   let best = -1;
   let top = -Infinity;
+  let tied = false;
   values.forEach((v, i) => {
-    if (v !== null && v > top) {
+    if (v === null) return;
+    if (v > top) {
       top = v;
       best = i;
+      tied = false;
+    } else if (v === top) {
+      tied = true;
     }
   });
-  return best;
+  return tied ? -1 : best;
 }
 
 /** Best completed stages across a model's runs; a win means all eight. */
@@ -191,7 +199,7 @@ export const ComparePage: Component<Props> = props => {
       .map((model, slot) => ({ key: model.key, slot, model }));
   });
 
-  const unknown = createMemo(() => props.keys.filter(key => !modelNames().has(key)));
+  const unknown = createMemo(() => props.unknownKeys);
   const batches = createMemo(() => new Set(entries().flatMap(e => e.model.batch_ids)));
   const full = () => props.keys.length >= COMPARE_MAX;
 
@@ -397,7 +405,7 @@ export const ComparePage: Component<Props> = props => {
       },
       {
         label: t(COPY.record.worstDepth),
-        values: list.map(e => -e.model.worst_depth),
+        values: list.map(e => e.model.worst_depth),
         text: (e: Entry) => String(e.model.worst_depth),
       },
       {
@@ -580,9 +588,10 @@ export const ComparePage: Component<Props> = props => {
       </Show>
 
       <Show when={unknown().length > 0}>
-        <p class="mt-4 text-[12.5px] text-ink-3">
-          {t(COPY.compare.notFound)}
-          <span class="num ml-2 text-ink-2">{unknown().join(' · ')}</span>
+        <p class="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12.5px] text-ink-3">
+          <span>{t(COPY.compare.notFound)}</span>
+          <span class="num text-ink-2">{unknown().join(' · ')}</span>
+          <span>{t(COPY.compare.unknownIgnored)}</span>
         </p>
       </Show>
 
@@ -676,7 +685,7 @@ export const ComparePage: Component<Props> = props => {
             <div class="mt-5 grid gap-4 lg:grid-cols-2">
               <article class="bento-card">
                 <div class="flex items-baseline justify-between gap-3">
-                  <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(COPY.board.reach)}</h3>
+                  <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(V2_COPY.reachTitle)}</h3>
                   <span class="max-w-[220px] text-right text-[10.5px] leading-[1.5] text-ink-3">
                     {t(V2_COPY.reachNote)}
                   </span>
@@ -729,7 +738,7 @@ export const ComparePage: Component<Props> = props => {
                       {e => (
                         <th
                           scope="col"
-                          class="px-3 py-2.5 text-right text-[11.5px] font-normal text-ink-3"
+                          class="px-3 py-2.5 text-left text-[11.5px] font-normal text-ink-3"
                           style={{ color: toneOf(colorOf(e.slot)) }}
                         >
                           {e.model.name}

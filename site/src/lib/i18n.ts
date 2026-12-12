@@ -196,6 +196,10 @@ export const COPY = {
       en: 'These models come from different batches, so their scores are not directly comparable.',
     },
     notFound: { zh: '链接里的模型不存在', en: 'A model in this link does not exist' },
+    unknownIgnored: {
+      zh: '未知 key 已忽略，不占对比名额。',
+      en: 'Unknown keys are ignored and do not use a comparison slot.',
+    },
   },
   columns: {
     rank: { zh: '#', en: '#' },
