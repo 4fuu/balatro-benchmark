@@ -59,7 +59,9 @@ export const Hero: Component<Props> = props => {
           trigger: el,
           start: 'top top',
           end: 'bottom bottom',
-          scrub: 0.45,
+          // Lenis already smooths the scroll position; a scrubbed tween here
+          // would ease the hero a second time.
+          scrub: true,
         },
         onUpdate: () => render(scroll.progress),
       });

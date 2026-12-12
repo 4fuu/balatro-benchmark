@@ -279,7 +279,9 @@ export const BalatroStage3D: Component = () => {
             trigger: el.closest('.hero-runway') ?? document.documentElement,
             start: 'top top',
             end: 'bottom bottom',
-            scrub: 0.45,
+            // The page position is already smoothed by Lenis, so the stage
+            // follows it directly instead of easing it again.
+            scrub: true,
           },
         });
       }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -47,8 +48,12 @@ def fake_bin(tmp_path: Path) -> Path:
         directory / "pi",
         "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"$PI_DUMP\"\n",
     )
-    # The entrypoint only uses node to merge its own mcp.json entry.
-    _executable(directory / "node", "#!/usr/bin/env bash\nexit 0\n")
+    # The entrypoint merges JSON with node in the pi image. Link the host's
+    # node so the test exercises the real merge.
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is required by the pi entrypoint")
+    (directory / "node").symlink_to(node)
     return directory
 
 
@@ -59,11 +64,14 @@ def _run_entrypoint(
     model: str | None,
     provider: str | None = None,
     thinking: str | None = None,
-) -> tuple[list[str], str]:
+    settings: dict | None = None,
+) -> tuple[list[str], str, dict]:
     config = tmp_path / "config"
     config.mkdir()
     models_text = json.dumps(MODELS, indent=2) + "\n"
     (config / "models.json").write_text(models_text, encoding="utf-8")
+    if settings is not None:
+        (config / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     dump = tmp_path / "argv.txt"
@@ -95,13 +103,14 @@ def _run_entrypoint(
     args = dump.read_text(encoding="utf-8").splitlines()
     copied = (tmp_path / "agent" / "models.json").read_text(encoding="utf-8")
     assert copied == models_text
-    return args, copied
+    merged = json.loads((tmp_path / "agent" / "settings.json").read_text(encoding="utf-8"))
+    return args, copied, merged
 
 
 def test_entrypoint_forwards_a_private_catalog_alias_exactly(
     tmp_path: Path, fake_bin: Path
 ) -> None:
-    args, _ = _run_entrypoint(
+    args, _, _ = _run_entrypoint(
         tmp_path,
         fake_bin,
         model="temporary-alias-01",
@@ -117,7 +126,7 @@ def test_entrypoint_forwards_a_private_catalog_alias_exactly(
 def test_entrypoint_keeps_config_only_model_selection(
     tmp_path: Path, fake_bin: Path
 ) -> None:
-    args, copied = _run_entrypoint(tmp_path, fake_bin, model=None)
+    args, copied, merged = _run_entrypoint(tmp_path, fake_bin, model=None)
 
     assert "--provider" not in args
     assert "--model" not in args
@@ -127,3 +136,32 @@ def test_entrypoint_keeps_config_only_model_selection(
     assert model["id"] == "temporary-alias-01"
     assert model["reasoning"] is True
     assert model["thinkingLevelMap"]["high"] == "high"
+    # Without caller settings the entrypoint creates the retry budget.
+    assert merged == {"retry": {"enabled": True, "maxRetries": 30}}
+
+
+def test_entrypoint_merges_retry_budget_into_caller_settings(
+    tmp_path: Path, fake_bin: Path
+) -> None:
+    original = {
+        "theme": "dark",
+        "notifications": {"enabled": False},
+        "retry": {
+            "baseDelayMs": 500,
+            "provider": {"maxRetries": 0},
+        },
+    }
+    _, _, merged = _run_entrypoint(
+        tmp_path, fake_bin, model="temporary-alias-01", settings=original
+    )
+
+    assert merged["theme"] == "dark"
+    assert merged["notifications"] == {"enabled": False}
+    assert merged["retry"] == {
+        "enabled": True,
+        "maxRetries": 30,
+        "baseDelayMs": 500,
+        "provider": {"maxRetries": 0},
+    }
+    # The caller's directory is never written to.
+    assert json.loads((tmp_path / "config" / "settings.json").read_text()) == original

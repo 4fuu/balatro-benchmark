@@ -78,6 +78,27 @@ Without a config directory, pi runs in convenience mode driven by
 `_THINKING`. `run-bench.sh` maps `MODEL`, `BASE_URL`, `API_KEY`, `PROVIDER`,
 `API`, and `THINKING` onto those variables.
 
+#### Retry budget
+
+pi 1.10.0 retries transient model failures automatically at the agent layer.
+Both startup paths merge the same budget into the private agent directory's
+`settings.json`: `retry.enabled` is `true` and `retry.maxRetries` is `30`.
+Without caller settings the file is created; an existing `settings.json` is
+merged, so unrelated keys and other retry fields such as `baseDelayMs` and
+`retry.provider` survive. The caller's configuration directory is copied and
+never edited.
+
+The native retry covers transient provider failures: overloaded, rate-limit,
+server-unavailable, network, and timeout errors, including HTTP 429, 500, 502,
+503, 504, 520, 524, and 525. Quota, billing, and usage-limit errors are not
+retried, nor is context overflow. Provider-level retries are unchanged;
+pi's default for `retry.provider.maxRetries` is zero. Backoff starts at
+`retry.baseDelayMs` (2 s) and doubles per attempt, capped at
+`retry.maxAgentDelayMs` (60 s): 2, 4, 8, 16, 32, then 60 seconds. Thirty failed
+retries therefore take about 26 minutes before pi reports the provider error.
+That error is classified and handled by the existing rules; the run is not
+restarted and scoring is unchanged.
+
 #### Unlisted model aliases
 
 A private `models.json` may define any provider and model id, including one that
