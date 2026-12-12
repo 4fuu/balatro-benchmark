@@ -10,7 +10,7 @@ import { COPY, GROUP_LABEL, handName, t } from '../lib/i18n';
 import { attachHomeScroll } from '../lib/homeScroll';
 import { afterFlush, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
 import { flagParam, listParam, writeParam } from '../lib/query';
-import { navigate, route, setQuery, withBatch } from '../lib/router';
+import { navigate, route, scrollToId, setQuery, withBatch } from '../lib/router';
 import { rankByScore, roundScore, v2ScoreLadder } from '../lib/scoring';
 import { attachStickyHead } from '../lib/sticky';
 import type {
@@ -46,6 +46,9 @@ const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
 /** Columns off by default; the rest of the board is one toggle away. */
 const V1_OPTIONAL_COLUMNS: SortKey[] = ['outcome', 'strategy', 'execution', 'best_hand', 'tokens'];
 const V2_OPTIONAL_COLUMNS: SortKey[] = ['reach', 'floor', 'late', 'best_hand', 'tokens'];
+/** The overview keeps score, win rate, A8 reach, and floor; the rest are optional. */
+const V2_DEFAULT_HIDDEN: SortKey[] = ['late', 'best_hand', 'tokens'];
+const PAGE_SIZE = 10;
 const V1_SORT_KEYS: SortKey[] = [
   'score',
   'outcome',
@@ -72,8 +75,8 @@ function groupMax(manifest: Manifest, group: GroupKey): number {
 function buildColumns(manifest: Manifest): Column[] {
   if (manifest.standard === 'v2') {
     return [
-      { key: 'score', label: COPY.columns.score, width: 14 },
-      { key: 'record', label: COPY.columns.record, width: 13.5 },
+      { key: 'score', label: COPY.columns.score, width: 12 },
+      { key: 'record', label: COPY.columns.winRate, width: 13.5 },
       { key: 'reach', label: COPY.columns.reach, width: 11 },
       { key: 'floor', label: COPY.columns.floor, width: 9 },
       { key: 'late', label: COPY.columns.late, width: 9 },
@@ -204,8 +207,10 @@ const TH =
 const TH_LEFT =
   'px-3 py-3 text-left align-bottom text-[11.5px] leading-none font-normal tracking-[0.06em] whitespace-nowrap text-ink-3';
 const TD = 'px-3 py-[16px] text-right align-middle text-[13px] whitespace-nowrap';
+const PAGER_BUTTON =
+  'inline-flex h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[rgba(245,242,235,0.04)] px-1.5 text-[11px] leading-none whitespace-nowrap text-ink-2 transition-colors hover:bg-[rgba(245,242,235,0.08)] hover:text-ink focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-cobalt/60 disabled:cursor-default disabled:opacity-40 sm:h-7 sm:min-w-7 sm:px-3 sm:text-[12.5px]';
 
-function sortValue(m: LeaderboardModel, key: SortKey): number {
+function sortValue(m: LeaderboardModel, key: SortKey, v2: boolean): number {
   switch (key) {
     case 'score':
       // Sorting follows the displayed precision, so a one-decimal tie stays a tie.
@@ -217,7 +222,7 @@ function sortValue(m: LeaderboardModel, key: SortKey): number {
     case 'execution':
       return m.group_scores?.execution ?? 0;
     case 'record':
-      return m.mean_ante;
+      return v2 ? m.win_rate : m.mean_ante;
     case 'best_hand':
       return m.best_hand;
     case 'tokens':
@@ -294,16 +299,32 @@ export const Home: Component<Props> = props => {
     return sortKeys().includes(value as SortKey) ? (value as SortKey) : 'score';
   });
   const asc = createMemo(() => flagParam(query(), 'asc'));
-  const hidden = createMemo(() => listParam(query(), 'hide'));
+  const hidden = createMemo(() => {
+    // The v2 overview starts with its default columns. An explicit `hide`
+    // value, including an empty one, replaces that default so the columns stay
+    // a link.
+    if (query().get('hide') === null) return isV2() ? V2_DEFAULT_HIDDEN : [];
+    return listParam(query(), 'hide') as SortKey[];
+  });
 
   const columns = createMemo(() => buildColumns(props.manifest));
   const optionalColumns = createMemo(() => (isV2() ? V2_OPTIONAL_COLUMNS : V1_OPTIONAL_COLUMNS));
   const visibleColumns = createMemo(() =>
     columns().filter(col => col.key === 'score' || col.key === 'record' || !hidden().includes(col.key)),
   );
+  const customHidden = createMemo(() =>
+    hidden().filter(key => !isV2() || !V2_DEFAULT_HIDDEN.includes(key)),
+  );
   const colSpan = () => 2 + visibleColumns().length;
 
-  const update = (mutate: (params: URLSearchParams) => void) => setQuery(mutate, { replace: true });
+  const update = (mutate: (params: URLSearchParams) => void) =>
+    setQuery(
+      params => {
+        mutate(params);
+        params.delete('page');
+      },
+      { replace: true },
+    );
 
   const selectBatch = (value: string) => {
     setFiltersOpen(false);
@@ -311,9 +332,9 @@ export const Home: Component<Props> = props => {
     setQuery(params => {
       if (value) params.set('batch', value);
       else params.delete('batch');
-      // Sort and column keys differ between standards; a carried-over key
-      // would either be ignored or hide the wrong v2 column.
-      for (const key of ['sort', 'asc', 'hide']) params.delete(key);
+      // Sort, column, and page keys differ between standards; a carried-over
+      // key would either be ignored or hide the wrong v2 column.
+      for (const key of ['sort', 'asc', 'hide', 'page']) params.delete(key);
     }, { replace: true });
   };
 
@@ -346,8 +367,42 @@ export const Home: Component<Props> = props => {
     });
     const key = sortKey();
     const dir = asc() ? 1 : -1;
-    return [...filtered].sort((a, b) => (sortValue(a, key) - sortValue(b, key)) * dir);
+    return [...filtered].sort((a, b) => (sortValue(a, key, isV2()) - sortValue(b, key, isV2())) * dir);
   });
+
+  // Pagination only slices the finished result; ranks stay global.
+  const pageCount = createMemo(() => Math.max(1, Math.ceil(rows().length / PAGE_SIZE)));
+  const requestedPage = createMemo(() => {
+    const value = Number.parseInt(query().get('page') ?? '1', 10);
+    return Number.isInteger(value) && value > 0 ? value : 1;
+  });
+  const page = createMemo(() => Math.min(requestedPage(), pageCount()));
+  const pageRows = createMemo(() =>
+    isV2()
+      ? rows().slice((page() - 1) * PAGE_SIZE, page() * PAGE_SIZE)
+      : rows(),
+  );
+  const pageStart = createMemo(() => (rows().length === 0 ? 0 : (page() - 1) * PAGE_SIZE + 1));
+  const pageEnd = createMemo(() => Math.min(rows().length, page() * PAGE_SIZE));
+  const showPager = createMemo(() => isV2() && rows().length > PAGE_SIZE);
+  const pageItems = createMemo<Array<number | 'gap'>>(() => {
+    const total = pageCount();
+    const current = page();
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const picks = [...new Set([1, total, current - 1, current, current + 1])]
+      .filter(value => value >= 1 && value <= total)
+      .sort((a, b) => a - b);
+    const items: Array<number | 'gap'> = [];
+    let previous = 0;
+    for (const value of picks) {
+      if (previous > 0 && value - previous > 1) items.push('gap');
+      items.push(value);
+      previous = value;
+    }
+    return items;
+  });
+  const pageLabel = (value: number) =>
+    t({ zh: `第 ${value} 页`, en: `Page ${value}` });
 
   const ranks = createMemo(() => rankByScore(props.leaderboard.models));
   const tiedScores = createMemo(() => {
@@ -386,7 +441,19 @@ export const Home: Component<Props> = props => {
 
   const toggleColumn = (key: SortKey) => {
     const next = hidden().includes(key) ? hidden().filter(item => item !== key) : [...hidden(), key];
-    update(params => writeParam(params, 'hide', next));
+    setQuery(
+      params => {
+        if (isV2()) {
+          // An explicit empty value means "all optional columns on"; deleting
+          // the key would fall back to the compact overview defaults.
+          if (next.length > 0) params.set('hide', next.join(','));
+          else params.set('hide', '');
+          return;
+        }
+        writeParam(params, 'hide', next);
+      },
+      { replace: true },
+    );
   };
 
   const reset = () => {
@@ -415,15 +482,40 @@ export const Home: Component<Props> = props => {
     });
   };
 
+  const goPage = (next: number) => {
+    const target = Math.max(1, Math.min(pageCount(), next));
+    if (target === page()) return;
+    setQuery(
+      params => writeParam(params, 'page', target === 1 ? null : String(target)),
+      { replace: true },
+    );
+    afterFlush(() => {
+      animateRows();
+      scrollToId('leaderboard');
+    });
+  };
+
   const metaStrip = createMemo(() => {
     const runs = props.leaderboard.models.reduce((n, model) => n + model.runs_scored, 0);
-    const panel = isV2()
-      ? { value: String(props.manifest.sequences?.length ?? 0), label: t(COPY.meta.sequences) }
-      : { value: String(props.manifest.seeds.length), label: t(COPY.meta.seeds) };
+    const models = {
+      value: String(props.leaderboard.models.length),
+      label: t(COPY.meta.models),
+      lead: false,
+    };
+    if (isV2()) {
+      return [
+        { value: String(runs), label: t(COPY.meta.runs), lead: false },
+        {
+          value: String(props.manifest.sequences?.length ?? 0),
+          label: t(COPY.meta.sequences),
+          lead: false,
+        },
+      ];
+    }
     return [
-      { value: String(props.leaderboard.models.length), label: t(COPY.meta.models), lead: false },
+      models,
       { value: String(runs), label: t(COPY.meta.runs), lead: false },
-      { value: panel.value, label: panel.label, lead: false },
+      { value: String(props.manifest.seeds.length), label: t(COPY.meta.seeds), lead: false },
       { value: props.manifest.standard, label: t(COPY.meta.standard), lead: true },
     ];
   });
@@ -444,15 +536,8 @@ export const Home: Component<Props> = props => {
     if (manifest.thinking) {
       facts.push({ label: t(COPY.batch.thinking), value: manifest.thinking });
     }
-    facts.push({
-      label: t(COPY.batch.maxSteps),
-      value:
-        typeof manifest.max_steps === 'number'
-          ? String(manifest.max_steps)
-          : t(COPY.batch.noLimit),
-    });
-    if (manifest.history === true) {
-      facts.push({ label: t(COPY.batch.history), value: t(COPY.batch.historyOn) });
+    if (typeof manifest.max_steps === 'number') {
+      facts.push({ label: t(COPY.batch.maxSteps), value: String(manifest.max_steps) });
     }
     return facts;
   });
@@ -478,8 +563,18 @@ export const Home: Component<Props> = props => {
         return (
           <td class={TD}>
             <div class="flex items-center justify-end gap-3">
-              <DotBar value={m.score / 100} dots={14} label={`${m.score} / 100`} />
-              <ScoreNumber value={m.score} class="w-[44px] text-[15px] text-ink" />
+              <Show when={!isV2()}>
+                <DotBar value={m.score / 100} dots={14} label={`${m.score} / 100`} />
+              </Show>
+              <Show when={isV2()}>
+                <span class="hidden xl:inline-flex">
+                  <DotBar value={m.score / 100} dots={6} label={`${m.score} / 100`} />
+                </span>
+              </Show>
+              <ScoreNumber
+                value={m.score}
+                class={isV2() ? 'w-[52px] text-[16px] text-ink' : 'w-[44px] text-[15px] text-ink'}
+              />
             </div>
           </td>
         );
@@ -494,7 +589,12 @@ export const Home: Component<Props> = props => {
       case 'record':
         return (
           <td class={TD}>
-            <RecordCell model={m} />
+            <Show when={isV2()} fallback={<RecordCell model={m} />}>
+              <span class="num text-[14px] text-ink">{formatPercent(m.win_rate, 0)}</span>
+              <span class="num ml-1.5 text-[11px] text-ink-3">
+                {m.wins}/{m.runs_scored}
+              </span>
+            </Show>
           </td>
         );
       case 'reach':
@@ -709,7 +809,7 @@ export const Home: Component<Props> = props => {
             <button
               type="button"
               class="pill"
-              data-active={columnsOpen() || hidden().length > 0 ? 'true' : 'false'}
+              data-active={columnsOpen() || customHidden().length > 0 ? 'true' : 'false'}
               aria-expanded={columnsOpen() ? 'true' : 'false'}
               aria-haspopup="dialog"
               onClick={() => {
@@ -718,8 +818,8 @@ export const Home: Component<Props> = props => {
               }}
             >
               {t(COPY.board.columnsButton)}
-              <Show when={hidden().length > 0}>
-                <span class="num text-[10.5px] text-cobalt">{hidden().length}</span>
+              <Show when={customHidden().length > 0}>
+                <span class="num text-[10.5px] text-cobalt">{customHidden().length}</span>
               </Show>
             </button>
             </span>
@@ -833,7 +933,9 @@ export const Home: Component<Props> = props => {
                 </For>
               </div>
               <p class="mt-3 text-[11.5px] leading-[1.6] text-ink-3">
-                {t(COPY.columns.score)} · {t(COPY.columns.record)}
+                {isV2()
+                  ? t(COPY.board.columnsHint)
+                  : `${t(COPY.columns.score)} · ${t(COPY.columns.record)}`}
               </p>
             </FilterGroup>
           </FilterSheet>
@@ -842,8 +944,15 @@ export const Home: Component<Props> = props => {
               rest scrolls sideways, so a name is never lost. */}
           <div ref={el => (tableWrap = el)} class="lb-table lb-scroll mt-5 hidden md:block">
             <table
-              class="w-full min-w-[1000px] border-collapse"
-              style={{ 'table-layout': 'fixed' }}
+              class="w-full border-collapse"
+              style={{
+                'table-layout': 'fixed',
+                'min-width': !isV2()
+                  ? '1000px'
+                  : visibleColumns().length > 5
+                    ? '900px'
+                    : '100%',
+              }}
             >
               <thead>
                 <tr class="hairline-b">
@@ -880,7 +989,7 @@ export const Home: Component<Props> = props => {
               </thead>
               <tbody>
                 <For
-                  each={rows()}
+                  each={pageRows()}
                   fallback={
                     <tr>
                       <td colspan={colSpan()} class="px-4 py-12 text-center text-[13px] text-ink-3">
@@ -907,9 +1016,23 @@ export const Home: Component<Props> = props => {
                           </Show>
                         </td>
                         <td class="sticky-col px-3 py-[16px] align-middle">
-                          <div class="truncate text-[13.5px] leading-[1.3] text-ink" title={m.name}>
-                            {m.name}
-                          </div>
+                          <Show
+                            when={isV2()}
+                            fallback={
+                              <div class="truncate text-[13.5px] leading-[1.3] text-ink" title={m.name}>
+                                {m.name}
+                              </div>
+                            }
+                          >
+                            <a
+                              href={withBatch(`#/model/${m.key}`)}
+                              title={m.name}
+                              onClick={event => event.stopPropagation()}
+                              class="block max-w-full truncate rounded-[2px] text-[13.5px] leading-[1.3] text-ink underline decoration-transparent underline-offset-4 transition-colors hover:decoration-[rgba(245,242,235,0.32)] focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-cobalt/60"
+                            >
+                              {m.name}
+                            </a>
+                          </Show>
                           <div class="mt-1 truncate text-[12px] text-ink-3">{m.provider}</div>
                         </td>
                         <For each={visibleColumns()}>{col => cell(m, col.key)}</For>
@@ -923,7 +1046,9 @@ export const Home: Component<Props> = props => {
 
           {/* Phones: one card per model, sorted by the same key. */}
           <div class="mt-5 md:hidden">
-            <div class="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div class={isV2()
+              ? 'flex flex-wrap items-center gap-1.5 pb-1'
+              : 'flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}>
               <span class="dock-label shrink-0">{t(COPY.runs.sort)}</span>
               <For each={columns()}>
                 {col => (
@@ -939,136 +1064,211 @@ export const Home: Component<Props> = props => {
                 )}
               </For>
             </div>
-            <For
-              each={rows()}
-              fallback={<p class="py-10 text-center text-[13px] text-ink-3">{t(COPY.board.empty)}</p>}
-            >
-              {m => {
-                const rank = () => rankOf(m.key);
-                return (
-                  <article class="hairline-b py-4">
-                    <a href={withBatch(`#/model/${m.key}`)} class="block">
+            <Show when={isV2()}>
+              <For
+                each={pageRows()}
+                fallback={<p class="py-10 text-center text-[13px] text-ink-3">{t(COPY.board.empty)}</p>}
+              >
+                {m => {
+                  const rank = () => rankOf(m.key);
+                  return (
+                    <article class="hairline-b py-3.5">
                       <div class="flex items-start gap-3">
-                        <div class="min-w-0 flex-1">
-                          <div class="flex items-baseline gap-2">
-                            <span class={['num text-[12px]', rank() === 1 ? 'text-gold' : 'text-ink-3'].join(' ')}>
-                              {padRank(rank())}
+                        <div class="flex shrink-0 items-baseline gap-1 pt-[2px]">
+                          <span
+                            class={[
+                              'num text-[12px]',
+                              rank() === 1 ? 'text-gold' : 'text-ink-3',
+                            ].join(' ')}
+                          >
+                            {padRank(rank())}
+                          </span>
+                          <Show when={tied(m)}>
+                            <span class="text-[10px] text-ink-3" title={t(COPY.board.tie)}>
+                              =
                             </span>
-                            <Show when={tied(m)}>
-                              <span class="text-[10px] text-ink-3" title={t(COPY.board.tie)}>
-                                =
-                              </span>
-                            </Show>
-                            <span class="truncate text-[14px] leading-[1.3] text-ink">{m.name}</span>
-                          </div>
-                          <div class="mt-1 text-[12px] text-ink-3">{m.provider}</div>
+                          </Show>
                         </div>
-                        <span class="num shrink-0 text-[20px] leading-none text-ink">{m.score.toFixed(1)}</span>
+                        <div class="min-w-0 flex-1">
+                          <a
+                            href={withBatch(`#/model/${m.key}`)}
+                            title={m.name}
+                            class="block max-w-full truncate rounded-[2px] text-[14px] leading-[1.3] text-ink underline decoration-transparent underline-offset-4 transition-colors focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-cobalt/60"
+                          >
+                            {m.name}
+                          </a>
+                          <div class="mt-0.5 truncate text-[11.5px] text-ink-3">{m.provider}</div>
+                        </div>
+                        <span class="num shrink-0 text-[20px] leading-none text-ink">
+                          {m.score.toFixed(1)}
+                        </span>
                       </div>
-                      <div class="mt-3">
-                        <DotBar value={m.score / 100} dots={28} label={`${m.score} / 100`} />
-                      </div>
-                      <Show
-                        when={isV2()}
-                        fallback={
-                          <dl class="mt-3 grid grid-cols-3 gap-3">
-                            <div>
-                              <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.outcome)}</dt>
-                              <dd class="num mt-1 text-[13px] text-ink">
-                                {(m.group_scores?.outcome ?? 0).toFixed(1)}
-                              </dd>
+                      <dl class="mt-3 grid grid-cols-3 gap-2">
+                        <div>
+                          <dt class="text-[10.5px] text-ink-3">{t(COPY.columns.winRate)}</dt>
+                          <dd class="num mt-1 text-[13px] text-ink">
+                            {formatPercent(m.win_rate, 0)}
+                            <span class="ml-1 text-[10px] text-ink-3">
+                              {m.wins}/{m.runs_scored}
+                            </span>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt class="text-[10.5px] text-ink-3">{t(COPY.columns.reach)}</dt>
+                          <dd class="num mt-1 text-[13px] text-ink">
+                            {formatPercent(reachShare(m), 0)}
+                            <span class="ml-1 text-[10px] text-ink-3">
+                              {reachCount(m, 8)}/{m.runs_scored}
+                            </span>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt class="text-[10.5px] text-ink-3">{t(COPY.columns.floor)}</dt>
+                          <dd class="num mt-1 text-[13px] text-ink">
+                            {m.diagnostics ? m.diagnostics.floor_score.toFixed(1) : '—'}
+                          </dd>
+                        </div>
+                      </dl>
+                    </article>
+                  );
+                }}
+              </For>
+            </Show>
+
+            <Show when={!isV2()}>
+              <For
+                each={pageRows()}
+                fallback={<p class="py-10 text-center text-[13px] text-ink-3">{t(COPY.board.empty)}</p>}
+              >
+                {m => {
+                  const rank = () => rankOf(m.key);
+                  return (
+                    <article class="hairline-b py-4">
+                      <a href={withBatch(`#/model/${m.key}`)} class="block">
+                        <div class="flex items-start gap-3">
+                          <div class="min-w-0 flex-1">
+                            <div class="flex items-baseline gap-2">
+                              <span class={['num text-[12px]', rank() === 1 ? 'text-gold' : 'text-ink-3'].join(' ')}>
+                                {padRank(rank())}
+                              </span>
+                              <Show when={tied(m)}>
+                                <span class="text-[10px] text-ink-3" title={t(COPY.board.tie)}>
+                                  =
+                                </span>
+                              </Show>
+                              <span class="truncate text-[14px] leading-[1.3] text-ink">{m.name}</span>
                             </div>
-                            <div>
-                              <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.strategy)}</dt>
-                              <dd class="num mt-1 text-[13px] text-ink">
-                                {(m.group_scores?.strategy ?? 0).toFixed(1)}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.execution)}</dt>
-                              <dd class="num mt-1 text-[13px] text-ink">
-                                {(m.group_scores?.execution ?? 0).toFixed(1)}
-                              </dd>
-                            </div>
-                          </dl>
-                        }
-                      >
+                            <div class="mt-1 text-[12px] text-ink-3">{m.provider}</div>
+                          </div>
+                          <span class="num shrink-0 text-[20px] leading-none text-ink">{m.score.toFixed(1)}</span>
+                        </div>
+                        <div class="mt-3">
+                          <DotBar value={m.score / 100} dots={28} label={`${m.score} / 100`} />
+                        </div>
                         <dl class="mt-3 grid grid-cols-3 gap-3">
                           <div>
-                            <dt class="text-[11px] text-ink-3">{t(COPY.model.wins)}</dt>
+                            <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.outcome)}</dt>
                             <dd class="num mt-1 text-[13px] text-ink">
-                              {m.wins}/{m.runs_scored}
+                              {(m.group_scores?.outcome ?? 0).toFixed(1)}
                             </dd>
                           </div>
                           <div>
-                            <dt class="text-[11px] text-ink-3">{t(COPY.board.floor)}</dt>
+                            <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.strategy)}</dt>
                             <dd class="num mt-1 text-[13px] text-ink">
-                              {m.diagnostics ? m.diagnostics.floor_score.toFixed(1) : '—'}
+                              {(m.group_scores?.strategy ?? 0).toFixed(1)}
                             </dd>
                           </div>
                           <div>
-                            <dt class="text-[11px] text-ink-3">{t(COPY.board.late)}</dt>
+                            <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.execution)}</dt>
                             <dd class="num mt-1 text-[13px] text-ink">
-                              {lateRate(m) === null ? '' : formatPercent(lateRate(m)!, 0)}
-                              <Show when={lateRecord(m)}>
-                                <span class="ml-1 text-[10px] text-ink-3">{lateRecord(m)}</span>
-                              </Show>
+                              {(m.group_scores?.execution ?? 0).toFixed(1)}
                             </dd>
                           </div>
                         </dl>
-                      </Show>
-                      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-ink-3">
-                        <Show
-                          when={isV2()}
-                          fallback={
-                            <>
-                              <span>
-                                {t(COPY.model.wins)}{' '}
-                                <span class="num text-ink-2">
-                                  {m.wins}/{m.runs_scored}
-                                </span>
-                              </span>
-                              <span>
-                                {t(COPY.record.meanAnte)}{' '}
-                                <span class="num text-ink-2">{m.mean_ante.toFixed(2)}</span>
-                              </span>
-                              <span>
-                                {t(COPY.columns.bestHand)}{' '}
-                                <span class="num text-ink-2">{formatCompact(m.best_hand)}</span>
-                              </span>
-                            </>
-                          }
-                        >
+                        <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-ink-3">
                           <span>
-                            {t(COPY.board.reach)}{' '}
-                            <span class="num text-ink-2">{formatPercent(reachShare(m), 0)}</span>
-                          </span>
-                          <span>
-                            {t(COPY.board.finalBoss)}{' '}
+                            {t(COPY.model.wins)}{' '}
                             <span class="num text-ink-2">
-                              {m.diagnostics?.final_boss_count ?? 0}/{m.runs_scored}
+                              {m.wins}/{m.runs_scored}
                             </span>
                           </span>
                           <span>
-                            {t(COPY.board.early)}{' '}
-                            <span class="num text-ink-2">
-                              {earlyCount(m) ?? '—'}
-                              <Show when={earlyCount(m) !== null}> {t(COPY.batch.games)}</Show>
-                              <Show when={m.diagnostics}>
-                                <span class="ml-1">
-                                  {formatPercent(m.diagnostics!.early_failure_rate, 0)}
-                                </span>
-                              </Show>
-                            </span>
+                            {t(COPY.record.meanAnte)}{' '}
+                            <span class="num text-ink-2">{m.mean_ante.toFixed(2)}</span>
                           </span>
-                        </Show>
-                      </div>
-                    </a>
-                  </article>
-                );
-              }}
-            </For>
+                          <span>
+                            {t(COPY.columns.bestHand)}{' '}
+                            <span class="num text-ink-2">{formatCompact(m.best_hand)}</span>
+                          </span>
+                        </div>
+                      </a>
+                    </article>
+                  );
+                }}
+              </For>
+            </Show>
           </div>
+
+          <Show when={showPager()}>
+            <nav
+              aria-label={t(COPY.board.pagination)}
+              class="mt-4 flex flex-wrap items-center justify-between gap-3"
+            >
+              <p class="num text-[11.5px] text-ink-3" aria-live="polite">
+                {t(COPY.board.showing)}{' '}
+                <span class="text-ink-2">
+                  {pageStart()}–{pageEnd()}
+                </span>{' '}
+                / <span class="text-ink-2">{rows().length}</span> {t(COPY.meta.models)}
+              </p>
+              <div class="ml-auto flex max-w-full flex-wrap items-center gap-1 sm:gap-1.5">
+                <button
+                  type="button"
+                  class={PAGER_BUTTON}
+                  disabled={page() === 1}
+                  aria-label={t(COPY.board.previousPage)}
+                  onClick={() => goPage(page() - 1)}
+                >
+                  <span aria-hidden="true">←</span>
+                </button>
+                <For each={pageItems()}>
+                  {item =>
+                    item === 'gap' ? (
+                      <span class="num px-1 text-[11px] text-ink-3">…</span>
+                    ) : (
+                      <button
+                        type="button"
+                        class={`${PAGER_BUTTON} num`}
+                        data-active={item === page() ? 'true' : 'false'}
+                        style={
+                          item === page()
+                            ? {
+                                'background-color': 'rgba(78, 141, 245, 0.16)',
+                                color: 'var(--color-ink)',
+                              }
+                            : undefined
+                        }
+                        aria-label={pageLabel(item)}
+                        aria-current={item === page() ? 'page' : undefined}
+                        onClick={() => goPage(item)}
+                      >
+                        {item}
+                      </button>
+                    )
+                  }
+                </For>
+                <button
+                  type="button"
+                  class={PAGER_BUTTON}
+                  disabled={page() === pageCount()}
+                  aria-label={t(COPY.board.nextPage)}
+                  onClick={() => goPage(page() + 1)}
+                >
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </nav>
+          </Show>
         </section>
 
         <Show
