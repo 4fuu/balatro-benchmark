@@ -24,7 +24,7 @@ const LIST_SORTS: ListSort[] = ['panel', 'time', 'score', 'ante', 'hand'];
 /** Copy specific to the runs page, so v2 wording does not leak into other pages. */
 const RC = {
   matrixV2: { zh: '序列矩阵', en: 'Sequence matrix' },
-  panelOrder: { zh: '面板顺序', en: 'Panel order' },
+  panelOrder: { zh: '对局顺序', en: 'Play order' },
   sequence: { zh: '序列', en: 'Sequence' },
   position: { zh: '序列 / 局', en: 'Seq / game' },
   positionSeed: { zh: '序列 / 局 · 种子', en: 'Seq / game · seed' },
@@ -294,6 +294,8 @@ export const RunsPage: Component<Props> = props => {
     return n;
   });
 
+  const filtering = createMemo(() => activeFilters() > 0);
+
   const reset = () => {
     setModelQuery('');
     update(params => {
@@ -314,16 +316,19 @@ export const RunsPage: Component<Props> = props => {
 
   const matrixGroups = createMemo(() => {
     const sort = matrixSort();
+    const filtered = filtering();
     return panelGroups()
       .filter(group => sequenceFilter() === 0 || group.sequence === sequenceFilter())
       .map(group => {
-        const rows: MatrixRow[] = group.seeds.map(seed => {
-          const cells = columnKeys().map(key => ({ key, run: bySeed().get(seed.seed)?.get(key) }));
-          const present = cells.flatMap(cell => (cell.run ? [cell.run] : []));
-          const best = present.reduce((n, run) => Math.max(n, run.score ?? -1), -1);
-          const wins = present.filter(run => run.won).length;
-          return { ...seed, cells, best, wins };
-        });
+        const rows: MatrixRow[] = group.seeds
+          .map(seed => {
+            const cells = columnKeys().map(key => ({ key, run: bySeed().get(seed.seed)?.get(key) }));
+            const present = cells.flatMap(cell => (cell.run ? [cell.run] : []));
+            const best = present.reduce((n, run) => Math.max(n, run.score ?? -1), -1);
+            const wins = present.filter(run => run.won).length;
+            return { ...seed, cells, best, wins };
+          })
+          .filter(row => !filtered || row.cells.some(cell => cell.run));
 
         if (sort !== 'seed') {
           rows.sort((a, b) => {
@@ -331,8 +336,9 @@ export const RunsPage: Component<Props> = props => {
             return b.best - a.best || b.wins - a.wins || a.panel - b.panel;
           });
         }
-        return { sequence: group.sequence, rows };
-      });
+        return { sequence: group.sequence, total: group.seeds.length, rows };
+      })
+      .filter(group => !filtered || group.rows.length > 0);
   });
 
   const seedRowCount = createMemo(() =>
@@ -366,16 +372,21 @@ export const RunsPage: Component<Props> = props => {
     afterFlush(() => {
       const el = panel;
       if (!el) return;
-      const targets = gsap.utils.toArray<HTMLElement>('[data-row]', el);
+      // Hidden desktop/mobile variants are still in the DOM; animating them
+      // would delay the first visible row by the other layout's row count.
+      const targets = gsap.utils
+        .toArray<HTMLElement>('[data-row]', el)
+        .filter(target => target.getClientRects().length > 0);
       if (targets.length === 0) return;
       if (reducedMotion()) {
         gsap.set(targets, { opacity: 1, y: 0 });
         return;
       }
+      const stagger = Math.min(0.02, 0.35 / targets.length);
       gsap.fromTo(
         targets,
         { opacity: 0, y: 8 },
-        { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', stagger: 0.02, overwrite: true },
+        { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', stagger, overwrite: true },
       );
     });
   };
@@ -521,7 +532,12 @@ export const RunsPage: Component<Props> = props => {
           </Show>
         </button>
 
-        <div class="seg w-full overflow-x-auto sm:ml-auto sm:w-auto" role="group" aria-label={t(COPY.runs.sort)}>
+        <div
+          class="seg seg-wrap w-full sm:ml-auto sm:w-auto"
+          data-cols={view() === 'matrix' ? 3 : 2}
+          role="group"
+          aria-label={t(COPY.runs.sort)}
+        >
           <Show
             when={view() === 'matrix'}
             fallback={
@@ -682,6 +698,10 @@ export const RunsPage: Component<Props> = props => {
 
       <div ref={el => (panel = el)} class="mt-8">
         <Show when={view() === 'matrix'}>
+          <Show
+            when={seedRowCount() > 0}
+            fallback={<p class="py-10 text-center text-[13px] text-ink-3">{t(COPY.runs.empty)}</p>}
+          >
           {/* Wide screens: one row per seed, one column per model. V2 keeps
               each 20-game sequence as its own table body. */}
           <div class="lb-scroll hidden md:block">
@@ -708,7 +728,11 @@ export const RunsPage: Component<Props> = props => {
                         >
                           {sequenceLabel(group.sequence!)}
                           <span class="num ml-2 text-[10.5px] text-ink-3">
-                            · {group.rows.length} {t(COPY.batch.games)}
+                            ·{' '}
+                            {group.rows.length < group.total
+                              ? `${group.rows.length} / ${group.total}`
+                              : group.rows.length}{' '}
+                            {t(COPY.batch.games)}
                           </span>
                         </th>
                       </tr>
@@ -766,7 +790,11 @@ export const RunsPage: Component<Props> = props => {
                         {sequenceLabel(group.sequence!)}
                       </span>
                       <span class="num text-[10.5px] text-ink-3">
-                        · {group.rows.length} {t(COPY.batch.games)}
+                        ·{' '}
+                        {group.rows.length < group.total
+                          ? `${group.rows.length} / ${group.total}`
+                          : group.rows.length}{' '}
+                        {t(COPY.batch.games)}
                       </span>
                     </div>
                   </Show>
@@ -801,41 +829,50 @@ export const RunsPage: Component<Props> = props => {
                                 {run => (
                                   <button
                                     type="button"
-                                    class="flex w-full cursor-pointer items-center gap-3 px-1 py-2.5 text-left"
+                                    class="block w-full cursor-pointer px-1 py-3 text-left"
                                     onClick={() => navigate(withBatch(`#/run/${run().run_id}`))}
                                   >
-                                    <span class="w-[38%] shrink-0 truncate text-[12.5px] text-ink-2">
-                                      {props.modelNames.get(cell.key) ?? cell.key}
-                                    </span>
-                                    <span class="num w-[46px] shrink-0 text-right text-[13.5px] text-ink">
-                                      {run().score === null ? '—' : run().score!.toFixed(1)}
-                                    </span>
-                                    <span
-                                      class="flex shrink-0 items-center gap-[2px]"
-                                      title={t(isV2() ? RC.stages : COPY.columns.maxAnte)}
-                                    >
-                                      <For each={Array.from({ length: stageMax() }, (_, i) => i)}>
-                                        {i => (
-                                          <span
-                                            class="block h-[4px] w-[7px] rounded-full"
-                                            style={{
-                                              'background-color':
-                                                i < stagesOf(run())
-                                                  ? 'var(--color-cobalt)'
-                                                  : 'rgba(245, 242, 235, 0.1)',
-                                            }}
-                                          />
-                                        )}
-                                      </For>
-                                    </span>
-                                    <span
-                                      class={[
-                                        'ml-auto shrink-0 rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
-                                        run().won ? 'bg-gold/12 text-gold' : 'text-ink-3',
-                                      ].join(' ')}
-                                    >
-                                      {runOutcome(run())}
-                                    </span>
+                                    <div class="flex items-center justify-between gap-2">
+                                      <span class="min-w-0 truncate text-[12.5px] text-ink-2">
+                                        {props.modelNames.get(cell.key) ?? cell.key}
+                                      </span>
+                                      <span
+                                        class={[
+                                          'shrink-0 rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
+                                          run().won ? 'bg-gold/12 text-gold' : 'text-ink-3',
+                                        ].join(' ')}
+                                      >
+                                        {runOutcome(run())}
+                                      </span>
+                                    </div>
+                                    <div class="mt-2 flex items-center gap-3">
+                                      <span class="num w-[46px] shrink-0 text-[13.5px] text-ink">
+                                        {run().score === null ? '—' : run().score!.toFixed(1)}
+                                      </span>
+                                      <span
+                                        class="flex shrink-0 items-center gap-[2px]"
+                                        title={t(isV2() ? RC.stages : COPY.columns.maxAnte)}
+                                      >
+                                        <For each={Array.from({ length: stageMax() }, (_, i) => i)}>
+                                          {i => (
+                                            <span
+                                              class="block h-[4px] w-[7px] rounded-full"
+                                              style={{
+                                                'background-color':
+                                                  i < stagesOf(run())
+                                                    ? 'var(--color-cobalt)'
+                                                    : 'rgba(245, 242, 235, 0.1)',
+                                              }}
+                                            />
+                                          )}
+                                        </For>
+                                      </span>
+                                      <Show when={isV2()}>
+                                        <span class="num text-[10.5px] text-ink-3">
+                                          {stagesOf(run())}/{stageMax()}
+                                        </span>
+                                      </Show>
+                                    </div>
                                   </button>
                                 )}
                               </Show>
@@ -849,6 +886,7 @@ export const RunsPage: Component<Props> = props => {
               )}
             </For>
           </div>
+          </Show>
         </Show>
 
         <Show when={view() === 'list'}>
