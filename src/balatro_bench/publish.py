@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
+from .events import verified_events
 from .scoring import (
     STANDARD,
     STANDARD_NAME,
@@ -257,9 +258,10 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def _events_for(run_dir: Path) -> list[dict[str, Any]]:
-    enriched = run_dir / "events.enriched.jsonl"
-    if enriched.is_file():
-        return _read_jsonl(enriched)
+    """The authoritative event stream, falling back to raw events when unverified."""
+    events = verified_events(run_dir)
+    if events is not None:
+        return events
     return _read_jsonl(run_dir / "events.jsonl")
 
 

@@ -119,7 +119,7 @@ timeline[].ante, timeline[].round, timeline[].phase
 timeline[].dollars, timeline[].score_total, timeline[].hand_type
 ```
 
-`timeline` is a compact ordered view of tool calls, not the raw event stream. Enriched runs may add these optional fields to any timeline event:
+`timeline` is a compact ordered view of tool calls, not the raw event stream. Live-captured runs, and legacy runs enriched by replay, may add these optional fields to any timeline event:
 
 ```text
 blind_key, blind_name, blind_target   blind identity and chip target
@@ -148,10 +148,10 @@ The publisher takes only whitelisted fields from a run. It excludes:
 
 ## Publishing a new model batch
 
-The workflow is replay, merge, then validate.
+The workflow is capture (or legacy backfill), merge, then validate.
 
 ```bash
-# 1. Verify every run offline. Only a full hash match is scoreable.
+# 1. Backfill legacy runs only. Live-captured runs are already scoreable.
 .venv/bin/python -m balatro_bench.replay --runs-dir runs --labels YOUR_MODEL --since YYYYMMDD
 
 # 2. Publish a sanitized batch. --merge keeps previously published models.
@@ -164,7 +164,7 @@ The workflow is replay, merge, then validate.
 ```
 
 1. Finish every seed in the panel before publishing. Do not publish partial series or attempts you intend to withdraw.
-2. Replay the selected labels. A run without `events.enriched.jsonl` is recorded as `replay_verified: false` and `scored: false`; investigate a divergence and withdraw the run rather than publishing it.
+2. New runs are verified during play: a complete `replay` snapshot in `events.jsonl` on every successful game tool event is enough to score. For legacy runs, replay the selected labels; a run with neither a complete live snapshot set nor `events.enriched.jsonl` is recorded as `replay_verified: false` and `scored: false`. Investigate a divergence and withdraw the run rather than publishing it.
 3. Provide model metadata with `--model-meta`: a JSON mapping from run label to `name`, `provider`, and `model_id`. Known labels may come from the built-in catalog.
 4. Use `--merge` for every batch after the first. It adds or updates this model without dropping other models, so the leaderboard covers the whole public history.
 5. Run the validator. A missing `results/v1/manifest.json` passes by default with a message; `--allow-empty` states that intent explicitly, and `--require-data` makes missing data an error.

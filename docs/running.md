@@ -233,8 +233,7 @@ deltas. It stays local; the public bundle is described in
   seed's reconstruction, or the result path.
 - Compare `tool_calls` against the event log, and read `compose.log` for attempts
   to reach anything outside the game server.
-- Before scoring, replay each run offline and check every step against the
-  recorded state hash. See [Scoring Standard v1](scoring.md) for the replay gate.
+- Before scoring, confirm each run carries a complete live state snapshot set or a hash-verified legacy replay. See [Scoring Standard v1](scoring.md) for the verification gate.
 
 ## Adding a client
 

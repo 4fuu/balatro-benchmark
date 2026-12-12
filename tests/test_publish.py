@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import json
 import sqlite3
@@ -8,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from mcp import Client
 
 from balatro_bench.publish import (
     MAX_RUN_BYTES,
@@ -19,7 +21,10 @@ from balatro_bench.publish import (
     publish_results,
     resolve_model_meta,
 )
-from balatro_bench.scoring import axis_definitions, group_definitions
+from balatro_bench.replay import replay_run
+from balatro_bench.scoring import axis_definitions, evaluate_run, group_definitions
+from balatro_bench.server import BenchServer, Config
+from tests.e2e_bot import drive
 from tests.synthetic_runs import make_run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -989,3 +994,110 @@ def test_publish_cli_writes_a_valid_bundle(tmp_path: Path) -> None:
     assert completed.returncode == 0, completed.stderr
     assert "alpha-model" in completed.stdout
     assert VALIDATOR.validate(out, require_data=True) == []
+
+
+def test_live_capture_scores_and_publishes_without_replay(
+    tmp_path: Path,
+) -> None:
+    runs = tmp_path / "runs"
+    run_id = "20261212-000000Z-live-capture-BENCHMRK"
+    run_dir = runs / run_id
+    server = BenchServer(
+        Config(
+            seed="BENCHMRK",
+            run_dir=run_dir / "workspace",
+            result_path=run_dir / "server-result.json",
+            events_path=run_dir / "events.jsonl",
+        ),
+        wiki=None,
+    )
+
+    async def play():
+        async with Client(server.mcp) as client:
+            return await drive(client)
+
+    report = asyncio.run(play())
+    assert report.final_phase in ("game_over", "won")
+    assert report.errors == []
+
+    (run_dir / "transcript.json").write_text(
+        json.dumps(
+            {
+                "schema": "balatro-bench/transcript/1",
+                "client": "scripted",
+                "prompt": "play the night",
+                "final_text": "done",
+                "error": None,
+                "tool_calls": [],
+                "raw_events": [],
+                "usage": {
+                    "input": 1000,
+                    "output": 200,
+                    "cacheRead": 50,
+                    "cacheWrite": 0,
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    # Scoring works from these three files alone.
+    assert sorted(path.name for path in run_dir.iterdir() if path.is_file()) == [
+        "events.jsonl",
+        "server-result.json",
+        "transcript.json",
+    ]
+    assert not (run_dir / "events.enriched.jsonl").exists()
+
+    events = [
+        json.loads(line)
+        for line in (run_dir / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    names = {
+        event["name"]
+        for event in events
+        if event["kind"] == "tool" and event["ok"]
+    }
+    assert {
+        "balatro_play_hand",
+        "balatro_discard_hand",
+        "balatro_buy_card",
+        "balatro_cash_out",
+    } <= names
+    assert all(
+        event["replay"]["pre"]["played_labels"]
+        for event in events
+        if event["name"] == "balatro_discard_hand"
+    )
+
+    evaluated = evaluate_run(run_dir)
+    assert evaluated is not None
+    assert evaluated["best_hand"] > 0
+    assert evaluated["depth"] >= 1
+
+    out = tmp_path / "results" / "v1"
+    summary = publish_results(
+        runs, out=out, batch_id="live-capture", source_commit="deadbeef"
+    )
+    assert summary["runs_scored"] == 1
+    assert summary["skipped"] == []
+
+    record = json.loads(
+        (out / "runs" / f"{run_id}.json").read_text(encoding="utf-8")
+    )
+    timeline = record["timeline"]
+    assert any(frame.get("hand") for frame in timeline)
+    assert any(frame.get("played") for frame in timeline)
+    assert any(frame.get("jokers") for frame in timeline)
+    assert any(frame.get("shop") for frame in timeline)
+    assert record["final_board"]["jokers"]
+    assert record["final_board"]["hand_levels"]
+    assert VALIDATOR.validate(out, require_data=True) == []
+
+    # Replay is a no-op for a live-captured run.
+    replay_report = replay_run(run_dir)
+    assert replay_report["source"] == "live-capture"
+    assert replay_report["mismatches"] == []
+    assert replay_report["steps"] == len(timeline)
+    assert not (run_dir / "events.enriched.jsonl").exists()

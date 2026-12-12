@@ -1,11 +1,13 @@
 """Replay a recorded run through the engine to enrich its events with state.
 
-The recorded events carry the full ordered action log and a per-step state
-hash, and the seed fixes every random draw, so a run can be replayed offline
-with no model calls. Each replayed step is checked against the recorded hash;
-only matching runs get an enriched event stream (card faces and debuff flags,
-joker order, hand levels, shop offers, consumable names, tags). Runs whose
-replay diverges are reported and left untouched.
+Live-captured runs already carry a state snapshot on every successful game
+tool event, so they are accepted as-is. This module now backfills legacy runs,
+whose event log holds only the ordered action list and a per-step state hash.
+The seed fixes every random draw, so a run can be replayed offline with no
+model calls. Each replayed step is checked against the recorded hash; only
+matching runs get an enriched event stream (card faces and debuff flags, joker
+order, hand levels, shop offers, consumable names, tags). Runs whose replay
+diverges are reported and left untouched.
 """
 
 from __future__ import annotations
@@ -21,9 +23,9 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from . import render
+from .capture import GAME_TOOLS_SKIP, game_snapshot, pre_action
+from .events import is_game_tool_event, live_captured
 from .server import BenchServer, Config
-
-GAME_TOOLS_SKIP = frozenset({"balatro_wiki_search"})
 
 # Card ids are seeded per run by a view key that was never recorded, so recorded
 # ids cannot be reproduced. The agent's own resource reads list every id next to
@@ -211,38 +213,6 @@ PRIMARY_AREA = {
 }
 
 
-def _card(c: Mapping[str, Any]) -> dict[str, Any]:
-    return {k: c.get(k) for k in ("id", "rank", "suit", "key", "debuff", "edition", "seal", "face_down")}
-
-
-def _snapshot(server: BenchServer) -> dict[str, Any]:
-    v = server.engine.view()
-    game = v.get("game") or {}
-    return {
-        "phase": v.get("phase"),
-        "ante": game.get("ante"),
-        "round": (v.get("current_round") or {}).get("round"),
-        "dollars": game.get("dollars"),
-        "hand": [_card(c) for c in v.get("hand") or []],
-        "jokers": [
-            {k: j.get(k) for k in ("id", "key", "name", "edition", "stickers")}
-            for j in v.get("jokers") or []
-        ],
-        "consumables": [
-            {k: c.get(k) for k in ("id", "key", "name")} for c in v.get("consumables") or []
-        ],
-        "hand_levels": {t: h.get("level") for t, h in (v.get("hands") or {}).items()},
-        "vouchers": [
-            voucher if isinstance(voucher, str) else {k: voucher.get(k) for k in ("key", "name")}
-            for voucher in v.get("vouchers") or []
-        ],
-        "shop": v.get("shop"),
-        "tags": v.get("tags"),
-        "last_score": v.get("last_score"),
-        "blind": {k: (v.get("blind") or {}).get(k) for k in ("key", "name", "chips")},
-    }
-
-
 def _apply_unmapped(server, tools, f, view, future, prefix, ident_map, label_map):
     name = f["name"]
     want = (f.get("state") or {}).get("state_hash")
@@ -399,9 +369,22 @@ def _fresh(config, view_key=None):
     return BenchServer(Config(seed=config.seed, run_dir=Path(tmp), deck=config.deck, stake=config.stake), engine=engine, wiki=None)
 
 
-def replay_run(run_dir: Path) -> dict[str, Any]:
+def replay_run(run_dir: Path, *, force: bool = False) -> dict[str, Any]:
     result = json.loads((run_dir / "server-result.json").read_text(encoding="utf-8"))
     events = [json.loads(l) for l in (run_dir / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    if not force and live_captured(events):
+        report = {
+            "run": run_dir.name,
+            "steps": sum(1 for event in events if is_game_tool_event(event)),
+            "mismatches": [],
+            "error": "",
+            "final_match": {"max_ante": True, "best_hand": True, "won": True},
+            "source": "live-capture",
+        }
+        (run_dir / "replay-report.json").write_text(
+            json.dumps(report, indent=2) + "\n", encoding="utf-8"
+        )
+        return report
     with tempfile.TemporaryDirectory(prefix="balatro-replay-") as tmp:
         server = BenchServer(
             Config(seed=result["seed"], run_dir=Path(tmp), deck=result["deck"], stake=result["stake"]),
@@ -450,17 +433,7 @@ def replay_run(run_dir: Path) -> dict[str, Any]:
                         args = _oracle(server, tools, prefix, e, view, events[i + 1:], ident_map, label_map)
                         fn = None
                 if e["name"] in ("balatro_play_hand", "balatro_discard_hand"):
-                    ids = args.get("card_ids", [])
-                    pre = {
-                        "played_labels": [
-                            render.card_label(c, include_ability=False).split(" · ")[0]
-                            for c in view.get("hand") or [] if c["id"] in ids
-                        ],
-                        "debuffed_labels": [
-                            render.card_label(c, include_ability=False).split(" · ")[0]
-                            for c in view.get("hand") or [] if c.get("debuff")
-                        ],
-                    }
+                    pre = pre_action(e["name"], args, view)
                 if fn is not None:
                     fn(**args)
             except Exception as exc:
@@ -527,7 +500,7 @@ def replay_run(run_dir: Path) -> dict[str, Any]:
             got = server.engine.state_hash()
             if want != got:
                 mismatches.append(e["seq"])
-            snap = _snapshot(server)
+            snap = game_snapshot(server.engine.view())
             if pre is not None:
                 snap["pre"] = pre
             out["replay"] = snap
@@ -561,6 +534,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="python -m balatro_bench.replay",
         description="Replay recorded runs and write events.enriched.jsonl where the hash chain matches.",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-run engine replay even when the events already carry live snapshots.",
+    )
     parser.add_argument("--run", type=Path, action="append", default=[])
     parser.add_argument("--runs-dir", type=Path)
     parser.add_argument("--labels", default="")
@@ -580,7 +558,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             dirs.append(d)
     bad = 0
     for d in dirs:
-        r = replay_run(d)
+        r = replay_run(d, force=args.force)
         ok = not r["mismatches"] and all(r["final_match"].values())
         bad += 0 if ok else 1
         print(("OK  " if ok else "BAD "), d.name, "steps", r["steps"], "mismatches", len(r["mismatches"]))

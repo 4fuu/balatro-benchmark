@@ -6,7 +6,7 @@ authoritative result, so the agent's own claims never count.
 
 **Live leaderboard:** [4fuu.github.io/balatro-benchmark](https://4fuu.github.io/balatro-benchmark/)
 
-Each run gives one agent a fresh workspace, a self-contained `AGENTS.md`, and one seeded night. The agent plays through `balatro_*` tools and `balatro://` resources, and the engine records the outcome. Scores follow [Scoring Standard v1](docs/scoring.md): a 0-100 gameplay skill scale across 9 axes in 3 groups (Long-Horizon 56%, Adaptive Strategy 32%, Execution 12%), gated by hash-verified offline replay. Token usage is reported separately and never deducted from the skill score.
+Each run gives one agent a fresh workspace, a self-contained `AGENTS.md`, and one seeded night. The agent plays through `balatro_*` tools and `balatro://` resources, and the engine records the outcome. Scores follow [Scoring Standard v1](docs/scoring.md): a 0-100 gameplay skill scale across 9 axes in 3 groups (Long-Horizon 56%, Adaptive Strategy 32%, Execution 12%), gated by authoritative state captured in the live server. Token usage is reported separately and never deducted from the skill score.
 
 ## Quick Start
 
@@ -52,10 +52,10 @@ session databases, and failed attempts. Only sanitized batches under
 
 ## Documentation
 
-- [Model benchmark & data guide](docs/model-benchmark-guide.md): agent operator checklist for running comparable batches, preserving raw replay artifacts, handling mismatches, and publishing or re-exporting `results/v1/`.
+- [Model benchmark & data guide](docs/model-benchmark-guide.md): agent operator checklist for running comparable batches, preserving raw run artifacts, handling mismatches, and publishing or re-exporting `results/v1/`.
 - [Running the benchmark](docs/running.md): container runs, the pi client with
   its table extension, parallel series, history, exports, and integrity checks.
-- [Scoring Standard v1](docs/scoring.md): the 9 axes in 3 groups, replay verification, formulas, and the commands that score and publish a batch.
+- [Scoring Standard v1](docs/scoring.md): the 9 axes in 3 groups, state verification, formulas, and the commands that score and publish a batch.
 - [Public data format](docs/data-format.md): the `results/v1/` schema, the
   private/public boundary, and how to publish a new model batch.
 - [Balatro Wiki attribution](NOTICE.md): CC BY-NC-SA 3.0 attribution for the
@@ -68,7 +68,7 @@ session databases, and failed attempts. Only sanitized batches under
 .venv/bin/python tools/validate_results.py --require-data
 ```
 
-The test suite covers the engine, the MCP server, client adapters, replay,
+The test suite covers the engine, the MCP server, client adapters, live state capture, legacy replay,
 scoring, and publishing; the validator checks the published `results/v1/` bundle.
 
 ## License

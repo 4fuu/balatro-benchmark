@@ -25,6 +25,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 
 from . import render
+from .capture import GAME_TOOLS_SKIP, PRE_ACTION_TOOLS, game_snapshot, pre_action
 from .engine import ActionResult, Engine, build_action
 
 logger = logging.getLogger(__name__)
@@ -165,11 +166,16 @@ class BenchServer:
             with self._lock:
                 started = time.perf_counter()
                 try:
+                    pre = (
+                        pre_action(fn.__name__, kwargs, self.engine.view())
+                        if fn.__name__ in PRE_ACTION_TOOLS
+                        else None
+                    )
                     outcome = fn(*args, **kwargs)
                 except Exception as exc:
                     self._record_event(fn, kwargs, False, f"{type(exc).__name__}: {exc}", started)
                     raise
-                self._record_event(fn, kwargs, True, None, started)
+                self._record_event(fn, kwargs, True, None, started, pre)
                 return outcome
 
         return wrapper
@@ -190,6 +196,7 @@ class BenchServer:
         ok: bool,
         error: str | None,
         started: float,
+        pre: Mapping[str, Any] | None = None,
     ) -> None:
         """Append one authoritative record per call, outside the agent's reach."""
         path = self._events_path()
@@ -197,17 +204,24 @@ class BenchServer:
             return
         self._event_seq += 1
         name = fn.__name__
+        kind = "tool" if name.startswith("balatro_") else "resource"
+        view = self.engine.view()
         event = {
             "seq": self._event_seq,
             "ts": datetime.now(timezone.utc).isoformat(),
-            "kind": "tool" if name.startswith("balatro_") else "resource",
+            "kind": kind,
             "name": name,
             "arguments": dict(arguments),
             "ok": ok,
             "error": error,
             "duration_ms": round((time.perf_counter() - started) * 1000, 3),
-            "state": self._snapshot(),
+            "state": self._snapshot(view),
         }
+        if kind == "tool" and ok and name not in GAME_TOOLS_SKIP:
+            snapshot = game_snapshot(view)
+            if pre is not None:
+                snapshot["pre"] = dict(pre)
+            event["replay"] = snapshot
         line = json.dumps(event, ensure_ascii=False, default=str) + "\n"
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -218,8 +232,7 @@ class BenchServer:
         except OSError as exc:
             logger.warning("could not write the event log at %s: %s", path, exc)
 
-    def _snapshot(self) -> dict[str, Any]:
-        view = self.engine.view()
+    def _snapshot(self, view: Mapping[str, Any]) -> dict[str, Any]:
         game = view.get("game") or {}
         blind = view.get("blind") or {}
         run = view.get("run") or {}

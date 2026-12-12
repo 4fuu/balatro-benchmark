@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from jackdaw.engine import data as engine_data
 
+from balatro_bench.events import verified_events
 from balatro_bench.scoring import (
     GROUPS,
     GROUP_WEIGHTS,
@@ -473,6 +474,115 @@ def test_economy_clamps_negative_bankroll_at_zero(tmp_path: Path) -> None:
     debt_scored = evaluate_run(all_debt)
     assert debt_scored is not None
     assert debt_scored["axes"]["economy"] == pytest.approx(0.0)
+
+
+def _write_jsonl(path: Path, rows: list[dict]) -> None:
+    path.write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
+        encoding="utf-8",
+    )
+
+
+def _live_events(run: Path) -> list[dict]:
+    """The run's synthetic events with a replay frame on every game tool call."""
+    enriched = [
+        json.loads(line)
+        for line in (run / "events.enriched.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    frames = {event["seq"]: event.get("replay") for event in enriched}
+    events = [
+        json.loads(line)
+        for line in (run / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    for event in events:
+        if (
+            event["kind"] == "tool"
+            and event["ok"]
+            and event["name"] != "balatro_wiki_search"
+        ):
+            replay = frames.get(event["seq"])
+            event["replay"] = replay if isinstance(replay, dict) else {}
+    return events
+
+
+def test_a_live_events_stream_is_verified_and_scored(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs", "20261210-000090Z-alpha-SEED90", max_ante=2
+    )
+    events = _live_events(run)
+    (run / "events.enriched.jsonl").unlink()
+    _write_jsonl(run / "events.jsonl", events)
+
+    assert verified_events(run) == events
+    evaluated = evaluate_run(run)
+    assert evaluated is not None
+    assert 0.0 <= evaluated["axes"]["depth"] <= 1.0
+
+
+def test_verification_ignores_resource_wiki_and_failed_events(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs", "20261210-000091Z-alpha-SEED91", max_ante=1
+    )
+    events = _live_events(run)
+    (run / "events.enriched.jsonl").unlink()
+    events.insert(0, {"seq": 9001, "kind": "resource", "name": "turn", "ok": True})
+    events.insert(
+        1,
+        {
+            "seq": 9002,
+            "kind": "tool",
+            "name": "balatro_wiki_search",
+            "ok": True,
+            "state": {"ante": 1, "dollars": 4, "last_score": None},
+        },
+    )
+    events.insert(
+        2, {"seq": 9003, "kind": "tool", "name": "balatro_play_hand", "ok": False}
+    )
+    _write_jsonl(run / "events.jsonl", events)
+
+    assert verified_events(run) is not None
+    assert evaluate_run(run) is not None
+
+
+def test_a_partial_live_snapshot_set_stays_unverified(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs", "20261210-000092Z-alpha-SEED92", max_ante=2
+    )
+    events = _live_events(run)
+    (run / "events.enriched.jsonl").unlink()
+    victim = next(
+        event for event in events if event["name"] == "balatro_cash_out"
+    )
+    del victim["replay"]
+    _write_jsonl(run / "events.jsonl", events)
+
+    assert verified_events(run) is None
+    assert evaluate_run(run) is None
+
+
+def test_a_stream_without_successful_game_events_is_unverified(tmp_path: Path) -> None:
+    run = make_run(
+        tmp_path / "runs",
+        "20261210-000093Z-alpha-SEED93",
+        max_ante=1,
+        enriched=False,
+    )
+    _write_jsonl(
+        run / "events.jsonl",
+        [
+            {
+                "seq": 1,
+                "kind": "resource",
+                "name": "turn",
+                "ok": True,
+                "state": {"ante": 1, "round": 0},
+            }
+        ],
+    )
+
+    assert verified_events(run) is None
+    assert evaluate_run(run) is None
 
 
 def test_the_score_cli_discovers_labels_and_writes_its_output(tmp_path: Path) -> None:

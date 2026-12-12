@@ -1,7 +1,9 @@
 """Score recorded runs with the Balatro Benchmark Scoring Standard v1.
 
 Runs are discovered from actual run directories, never from a hardcoded model
-list or a fixed date. Only runs with ``events.enriched.jsonl`` are scored.
+list or a fixed date. Only runs with an authoritative event stream are scored:
+live ``replay`` snapshots in ``events.jsonl`` or a legacy
+``events.enriched.jsonl``.
 """
 
 from __future__ import annotations

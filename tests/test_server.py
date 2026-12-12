@@ -646,7 +646,28 @@ def test_event_log_records_every_call_with_authoritative_state(tmp_path: Path) -
     assert played[0]["arguments"]["card_ids"]
     assert played[0]["state"]["blind"] == "bl_small"
     assert played[0]["state"]["last_score"]["total"] > 0
+    assert played[0]["replay"]["pre"]["played_labels"]
+    assert set(played[0]["replay"]) == {
+        "phase",
+        "ante",
+        "round",
+        "dollars",
+        "hand",
+        "jokers",
+        "consumables",
+        "hand_levels",
+        "vouchers",
+        "shop",
+        "tags",
+        "last_score",
+        "blind",
+        "pre",
+    }
+    assert played[0]["replay"]["blind"]["key"] == "bl_small"
+    assert "replay" in next(event for event in events if event["name"] == "balatro_select_blind")
+    assert "replay" not in events[0]
     assert played[1]["ok"] is False
+    assert "replay" not in played[1]
     assert "999" in played[1]["error"]
     assert events[-1]["state"]["state_hash"] == server.engine.state_hash()
 

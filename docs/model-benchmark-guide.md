@@ -14,29 +14,29 @@ This guide tells an AI agent or operator how to run a comparable model batch, wh
 
 `runs/` is gitignored and stays on the benchmark host. Never delete raw run directories after publishing; archive completed batches off-repo as a tarball (for example `balatro-runs-YYYYMMDD.tar.gz`) so future scoring or replay-format updates can re-export `results/v1/` with zero model calls.
 
-Keep these six files inside every completed `runs/<run-id>/`:
+Keep these files inside every completed `runs/<run-id>/`:
 
 - `server-result.json`: authoritative engine outcome (`seed`, `deck`, `stake`, `won`, `ending`, `max_ante`, `best_hand`, `tool_calls`, `invalid_tool_calls`).
-- `events.jsonl`: ordered tool and resource call log with per-step `state_hash` values required for offline hash verification.
-- `transcript.json`: normalized per-run token usage and `raw_events` card-ID listings used by `balatro_bench.replay` to map ephemeral card IDs back to physical cards.
+- `events.jsonl`: ordered tool and resource call log. New runs carry the authoritative `replay` snapshot on every successful game tool event, including the pre-action `played_labels` and `debuffed_labels` for plays and discards, so scoring and publishing read this file directly.
+- `transcript.json`: normalized per-run token usage. Legacy replay also uses its `raw_events` card-ID listings to map ephemeral card IDs back to physical cards.
 - `agent-sessions.sqlite` (when created by the client): fallback source for single-run `reasoning` tokens. Keep it intact and do not merge sessions across unrelated runs; `publish.py` reads only the latest session by `updated_at desc, rowid desc`. The pi client writes JSONL sessions instead, so this file is absent for pi runs and `reasoning` comes from `transcript.json`.
-- `events.enriched.jsonl`: written by `balatro_bench.replay` when the hash chain matches. Holds per-step cards in hand, played and discarded cards, blinds, score breakdowns, jokers, consumables, and shop offers.
-- `replay-report.json`: hash-verification summary recording step count, mismatches, and final-state agreement.
+- `events.enriched.jsonl`: legacy backfill written by `balatro_bench.replay` for runs recorded before live capture. Holds per-step cards in hand, played and discarded cards, blinds, score breakdowns, jokers, consumables, and shop offers. New runs do not need it.
+- `replay-report.json` (when replay ran): verification summary. Live-captured runs record `source: live-capture`; legacy runs record step count, mismatches, and final-state agreement.
 
-If disk space is tight, `workspace/` (agent scratch files) and `compose.log` may be pruned only after `replay-report.json` and `events.enriched.jsonl` are verified. Never prune the six files above.
+If disk space is tight, `workspace/` (agent scratch files) and `compose.log` may be pruned only after the authoritative event stream and any `replay-report.json` are verified. Never prune the files above.
 
-## 3. Handling crashes, partial runs, and replay mismatches
+## 3. Handling crashes, partial runs, and verification mismatches
 
 - Inspect `server-result.json` across all 10 seeds before scoring. Separate infrastructure crashes (container error, auth failure, network timeout, zero tool calls) from legitimate game outcomes (`victory` or `game_over`).
 - Move withdrawn crash directories out of the selected range (or exclude them with `--since`, `--pattern`, or `--seeds`), rerun only the missing seeds in fresh directories, and verify you have exactly one clean attempt per seed in the panel.
-- Run offline replay verification immediately after the batch finishes:
+- New runs are verified while they play, so no offline step is required after the batch finishes. Run the backfill only for legacy runs recorded before live capture, or with `--force` to re-check a live run through the engine:
 
 ```bash
 .venv/bin/python -m balatro_bench.replay --runs-dir runs --labels YOUR_LABEL --since YYYYMMDD
 ```
 
-- Every matching run produces `events.enriched.jsonl` and becomes `replay_verified: true, scored: true`.
-- If a run diverges during replay (`mismatches` is non-empty), do not patch `events.enriched.jsonl` or force `scored: true`. Report the diverging `seq` and error from `replay-report.json`, and leave the run as `replay_verified: false, scored: false` (or fix the underlying replay bug and re-run `balatro_bench.replay`).
+- A live-captured run short-circuits with `source: live-capture` in `replay-report.json` and writes no `events.enriched.jsonl`. A legacy matching run produces `events.enriched.jsonl` and becomes `replay_verified: true, scored: true`.
+- If a legacy run diverges during replay (`mismatches` is non-empty), do not patch `events.enriched.jsonl` or force `scored: true`. Report the diverging `seq` and error from `replay-report.json`, and leave the run as `replay_verified: false, scored: false` (or fix the underlying replay bug and re-run `balatro_bench.replay`).
 
 ## 4. What goes into `results/v1/` vs. what stays private
 
@@ -90,6 +90,6 @@ Review `git status` and `git diff --stat results/v1/` to confirm no private file
 When `publish.py`, the scoring formula, or the public replay schema changes on `main`, re-export preserved local batches without re-running any model:
 
 1. Pull the latest `main` on the host holding `runs/`.
-2. Confirm `events.enriched.jsonl` and `agent-sessions.sqlite` (or `transcript.json`) are present in each run directory. Re-run `balatro_bench.replay` first only if `replay.py` itself changed or `events.enriched.jsonl` is missing.
+2. Confirm `events.jsonl` and `agent-sessions.sqlite` (or `transcript.json`) are present in each run directory. Live-captured runs need no replay. Re-run `balatro_bench.replay` only for legacy runs that lack `events.enriched.jsonl`, or with `--force` when replay itself changed and you want to re-check a live run through the engine.
 3. Re-run `tools/publish_results.py` across the preserved labels with `--source-commit "$(git rev-parse HEAD)"` (use `--merge` when updating a subset of models, or omit `--merge` when regenerating the entire bundle from all raw batches).
 4. Run `tools/validate_results.py --require-data`, `pytest -q`, and `cd site && npm run build`, then commit and push `results/v1/`.

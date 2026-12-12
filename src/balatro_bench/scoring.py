@@ -5,8 +5,11 @@ Nine axes in three groups, weights summing to 1.00. Long-horizon reasoning
 decisions, and execution (0.12) covers efficiency and validity. Token usage is
 reported separately and never deducted from the skill score.
 
-Only runs with an ``events.enriched.jsonl`` replay stream are scored. A run
-without one is skipped and reported, never scored on partial data.
+Only runs with an authoritative event stream are scored: a live-captured
+``events.jsonl`` whose successful game tool calls each carry a ``replay``
+snapshot, or a legacy ``events.enriched.jsonl`` written by
+:mod:`balatro_bench.replay`. A run with neither is skipped and reported, never
+scored on partial data.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
+from .events import read_jsonl, verified_events
 from .metrics import clamp, run_metrics
 
 STANDARD = "v1"
@@ -92,12 +96,6 @@ if _joker_path.is_file():
         _JOKERS = json.loads(_joker_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         _JOKERS = {}
-
-
-def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    """Read a JSONL file, ignoring blank lines."""
-    with Path(path).open(encoding="utf-8") as handle:
-        return [json.loads(line) for line in handle if line.strip()]
 
 
 def read_result(run_dir: Path) -> dict[str, Any]:
@@ -414,13 +412,12 @@ def _radar(metrics: Mapping[str, Any]) -> dict[str, float]:
 
 
 def evaluate_run(run_dir: Path) -> dict[str, Any] | None:
-    """Score one replay-verified run, or return None when it has no enriched stream."""
+    """Score one replay-verified run, or return None when it has no verified stream."""
     directory = Path(run_dir)
-    enriched_path = directory / "events.enriched.jsonl"
-    if not enriched_path.is_file():
+    events = verified_events(directory)
+    if events is None:
         return None
 
-    events = read_jsonl(enriched_path)
     result = read_result(directory)
     metrics = run_metrics(directory)
     ok = [

@@ -70,12 +70,14 @@ run_scores[]   {run_id, seed, score, max_ante, won} in run_id order
 
 With one scored run, both means equal that score and `delta` is `0.0`; with no scored runs, both means and `delta` are `0.0`. A positive `delta` means later runs, after notes accumulated, scored higher; a negative `delta` means the notes or context accumulation hurt performance.
 
-## Replay verification
+## State verification
 
-A run is scored only after hash-verified offline replay through `balatro_bench.replay`. Replay re-executes the recorded actions against the engine, where the seed fixes every draw, and checks each step against the recorded state hash.
+A run is scored only when its event stream carries authoritative engine state. New runs are captured live: `BenchServer` attaches a full `replay` snapshot, and the pre-action card labels for plays and discards, to every successful game tool event in `events.jsonl`. The shared loader in `balatro_bench.events` accepts that stream as `replay_verified: true` when it contains at least one successful game tool event and every successful game tool event except `balatro_wiki_search` carries a snapshot.
 
-- A full match writes `events.enriched.jsonl`; the run gets `replay_verified: true` and `scored: true`.
-- A diverging or unreplayable run gets `replay_verified: false` and `scored: false`. It is listed as skipped and excluded from model averages. It is never scored from partial data.
+Legacy runs recorded before live capture are enriched by `balatro_bench.replay`, which re-executes the recorded actions against the engine, where the seed fixes every draw, and checks each step against the recorded state hash. A full match writes `events.enriched.jsonl`, which the loader reads ahead of `events.jsonl`. Replay short-circuits a live-captured directory with `source: live-capture`; pass `--force` to re-run engine replay anyway.
+
+- A verified run gets `replay_verified: true` and `scored: true`.
+- A run with no verified stream, or with a live snapshot missing from any successful game tool event, gets `replay_verified: false` and `scored: false`. It is listed as skipped and excluded from model averages. It is never scored from partial data.
 
 ## Efficiency reporting
 
@@ -97,7 +99,7 @@ Six values in `[0, 1]` are reported for diagnosis but not scored:
 ## Commands
 
 ```bash
-# Verify every recorded run offline and write enriched event streams.
+# Backfill legacy runs. Live-captured runs are already scoreable and short-circuit.
 .venv/bin/python -m balatro_bench.replay --runs-dir runs --labels YOUR_MODEL --since YYYYMMDD
 
 # Rebuild the mechanics tables from the committed wiki snapshot.

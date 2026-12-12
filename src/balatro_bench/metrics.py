@@ -11,14 +11,11 @@ import json
 import math
 from pathlib import Path
 
+from .events import verified_events
+
 
 def clamp(v, lo=0.0, hi=1.0):
     return max(lo, min(hi, v))
-
-
-def _read_jsonl(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as handle:
-        return [json.loads(line) for line in handle if line.strip()]
 
 
 def run_metrics(d):
@@ -28,10 +25,9 @@ def run_metrics(d):
         result_path = directory / "result.json"
     with result_path.open(encoding="utf-8") as handle:
         r = json.load(handle)
-    events_path = directory / "events.enriched.jsonl"
-    if not events_path.is_file():
-        events_path = directory / "events.jsonl"
-    ev = _read_jsonl(events_path)
+    ev = verified_events(directory)
+    if ev is None:
+        raise ValueError(f"no verified event stream in {directory}")
     ok = [e for e in ev if e["ok"] and e["kind"] == "tool"]
     n = lambda name: sum(1 for e in ok if e["name"] == name)
     plays = [e for e in ok if e["name"] == "balatro_play_hand"]
