@@ -170,6 +170,7 @@ export const RunPage: Component<Props> = props => {
   );
 
   const tools = createMemo(() => Object.entries(props.run.tool_counts).sort((a, b) => b[1] - a[1]));
+  const totalCalls = createMemo(() => tools().reduce((sum, [, n]) => sum + n, 0));
   const maxTool = createMemo(() => Math.max(1, ...tools().map(([, n]) => n)));
 
   const bestContext = createMemo(() => {
@@ -515,64 +516,57 @@ export const RunPage: Component<Props> = props => {
         </Show>
 
         <Show when={tab() === 'tokens'}>
-          <div class="grid items-stretch gap-4 lg:grid-cols-2">
-            <div class="flex h-full flex-col rounded-[14px] bg-elevated p-5">
-              <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.tools)}</h3>
-              <div class="mt-3 flex-1">
+          <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
+            <div class="rounded-[14px] bg-elevated p-4 sm:p-5">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.tools)}</h3>
+                <span class="num text-[18px] leading-none text-ink">
+                  {formatInt(totalCalls())}
+                </span>
+              </div>
+              <p class="mt-1.5 text-[11px] text-ink-3">
+                <Show when={totalCalls() !== props.run.outcome.tool_calls}>
+                  {t(RC.tokens.actions)} <span class="num text-ink-2">{formatInt(props.run.outcome.tool_calls)}</span> ·{' '}
+                </Show>
+                {t(RC.tokens.invalidActionRate)}{' '}
+                <span class="num text-ink-2">
+                  {props.run.outcome.tool_calls > 0
+                    ? `${((props.run.outcome.invalid_tool_calls / props.run.outcome.tool_calls) * 100).toFixed(1)}%`
+                    : '—'}
+                </span>
+              </p>
+              <div class="mt-3 grid grid-cols-1 gap-x-5 sm:grid-cols-2">
                 <For each={tools()}>
                   {([name, n]) => (
-                    <div class="hairline-b py-2.5">
-                      <div class="flex items-baseline justify-between gap-3">
-                        <span class="text-[13px] text-ink-2">{toolLabel(name)}</span>
-                        <span class="num text-[13px] text-ink">{n}</span>
-                      </div>
-                      <div class="mt-2 h-[2px] w-full bg-[rgba(245,242,235,0.06)]">
-                        <div class="h-[2px] bg-cobalt" style={{ width: `${Math.max(2, (n / maxTool()) * 100)}%` }} />
-                      </div>
+                    <div class="flex min-w-0 items-center gap-2 border-b border-hairline py-[7px] last:border-b-0">
+                      <span class="min-w-0 flex-1 text-[12px] leading-[1.25] text-ink-2">{toolLabel(name)}</span>
+                      <span class="h-[3px] w-16 shrink-0 overflow-hidden rounded-full bg-[rgba(245,242,235,0.06)]" aria-hidden="true">
+                        <span
+                          class="block h-full rounded-full bg-cobalt"
+                          style={{ width: `${(n / maxTool()) * 100}%` }}
+                        />
+                      </span>
+                      <span class="num w-7 shrink-0 text-right text-[12px] leading-none text-ink">{n}</span>
                     </div>
                   )}
                 </For>
               </div>
-              <div class="mt-4 grid grid-cols-2 gap-4">
-                <div>
-                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.calls)}</div>
-                  <div class="num mt-1.5 text-[14px] text-ink">{formatInt(props.run.outcome.tool_calls)}</div>
-                </div>
-                <div>
-                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.invalidRate)}</div>
-                  <div class="num mt-1.5 text-[14px] text-ink">
-                    {props.run.outcome.tool_calls > 0
-                      ? `${((props.run.outcome.invalid_tool_calls / props.run.outcome.tool_calls) * 100).toFixed(1)}%`
-                      : '—'}
-                  </div>
-                </div>
-              </div>
             </div>
 
-            <div class="flex h-full flex-col rounded-[14px] bg-elevated p-5">
+            <div class="rounded-[14px] bg-elevated p-4 sm:p-5">
               <div class="flex items-baseline justify-between gap-3">
                 <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.total)}</h3>
                 <span class="num text-[18px] leading-none text-ink">{formatInt(totalTokens(props.run.usage))}</span>
               </div>
               <p class="mt-2 text-[11px] text-ink-3">{t(RC.tokens.formula)}</p>
-              <div class="mt-3 flex-1">
+              <div class="mt-3">
                 <TokenUsage usage={props.run.usage} />
               </div>
-              <div class="mt-4 grid grid-cols-2 gap-4">
-                <div>
-                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.wallTime)}</div>
-                  <div class="num mt-1.5 text-[14px] text-ink">
-                    {formatDuration(props.run.outcome.wall_time_seconds)}
-                  </div>
-                </div>
-                <div>
-                  <div class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.invalidRate)}</div>
-                  <div class="num mt-1.5 text-[14px] text-ink">
-                    {props.run.outcome.tool_calls > 0
-                      ? `${((props.run.outcome.invalid_tool_calls / props.run.outcome.tool_calls) * 100).toFixed(1)}%`
-                      : '—'}
-                  </div>
-                </div>
+              <div class="mt-4 flex items-baseline justify-between gap-3 border-t border-hairline pt-3">
+                <span class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.wallTime)}</span>
+                <span class="num text-[14px] text-ink">
+                  {formatDuration(props.run.outcome.wall_time_seconds)}
+                </span>
               </div>
             </div>
           </div>
