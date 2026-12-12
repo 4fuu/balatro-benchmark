@@ -8,8 +8,11 @@ is what the model calls, and it reaches the server tools underneath.
 
 A caller-supplied configuration directory (``--client-config``) is copied into
 a private agent directory; ``models.json`` is never read or rewritten. The
-adapter only merges the ``balatro`` entry into ``mcp.json``, because
-wiring pi to the game server is the adapter's job, not the caller's.
+adapter merges the ``balatro`` entry into ``mcp.json``, because wiring pi to the
+game server is the adapter's job, not the caller's, and merges the retry budget
+into ``settings.json``: ``retry.enabled`` is ``true`` and ``retry.maxRetries`` is
+``30`` instead of pi's default three. Other settings, including other retry
+fields, are preserved.
 
 Without a supplied configuration, a one-model catalog is generated from the
 environment:
@@ -423,6 +426,28 @@ def _write_models_json(agent_dir: Path) -> None:
     (agent_dir / "models.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
 
 
+def _write_retry_settings(agent_dir: Path) -> None:
+    """Raise pi's native agent retry budget in the private copy.
+
+    The caller's settings are already copied, so unrelated keys survive. Only
+    the two retry keys that set the budget are replaced.
+    """
+    settings_path = agent_dir / "settings.json"
+    settings: dict[str, Any] = {}
+    if settings_path.exists():
+        loaded = json.loads(settings_path.read_text(encoding="utf-8"))
+        if not isinstance(loaded, dict):
+            raise ValueError("settings.json must contain a JSON object")
+        settings = loaded
+    retry = settings.get("retry")
+    if not isinstance(retry, dict):
+        retry = {}
+    retry["enabled"] = True
+    retry["maxRetries"] = 30
+    settings["retry"] = retry
+    settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+
+
 def _prepare_agent_dir(
     root: Path,
     supplied: Path | None,
@@ -433,9 +458,10 @@ def _prepare_agent_dir(
     """Build pi's private agent directory for one run.
 
     A supplied configuration is copied in untouched, so pi never writes into
-    the caller's directory. The only file the adapter edits is ``mcp.json``:
-    the ``balatro`` entry is merged in, keeping any other servers the
-    caller configured.
+    the caller's directory. The adapter edits only two files in its own copy:
+    ``mcp.json`` gets the ``balatro`` entry merged in, keeping any other servers
+    the caller configured, and ``settings.json`` gets the benchmark's retry
+    budget merged in, keeping every other setting.
     """
     agent_dir = root / "pi-agent"
     if supplied is not None:
@@ -443,6 +469,8 @@ def _prepare_agent_dir(
     else:
         agent_dir.mkdir(parents=True)
         _write_models_json(agent_dir)
+
+    _write_retry_settings(agent_dir)
 
     # In the container setup the game server is a separate service reached by
     # URL, so nothing about how it was launched reaches the agent.

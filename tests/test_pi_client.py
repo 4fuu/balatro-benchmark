@@ -54,6 +54,9 @@ def test_supplied_config_is_copied_and_wired(fake_pi: Path, tmp_path: Path) -> N
     assert transcript.final_text == "done"
     dump = json.loads(fake_pi.read_text())
     assert dump["files"]["models.json"] == models
+    assert json.loads(dump["files"]["settings.json"]) == {
+        "retry": {"enabled": True, "maxRetries": 30}
+    }
     mcp = json.loads(dump["files"]["mcp.json"])
     assert mcp["mcpServers"]["other"] == {"url": "http://other"}
     bench = mcp["mcpServers"]["balatro"]
@@ -65,6 +68,38 @@ def test_supplied_config_is_copied_and_wired(fake_pi: Path, tmp_path: Path) -> N
     # The caller's directory is never written to.
     assert json.loads((config / "mcp.json").read_text()) == other
     assert sorted(p.name for p in config.iterdir()) == ["mcp.json", "models.json"]
+
+
+def test_supplied_settings_keep_unrelated_keys_and_gain_retry_budget(
+    fake_pi: Path, tmp_path: Path
+) -> None:
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "models.json").write_text("{}")
+    original = {
+        "theme": "dark",
+        "notifications": {"enabled": False},
+        "retry": {
+            "baseDelayMs": 500,
+            "provider": {"maxRetries": 0},
+        },
+    }
+    (config / "settings.json").write_text(json.dumps(original))
+
+    transcript = PiClient().run(SERVER_COMMAND, SERVER_ENV, tmp_path, "play", client_config=config)
+
+    assert transcript.error is None
+    dump = json.loads(fake_pi.read_text())
+    settings = json.loads(dump["files"]["settings.json"])
+    assert settings["theme"] == "dark"
+    assert settings["notifications"] == {"enabled": False}
+    assert settings["retry"] == {
+        "enabled": True,
+        "maxRetries": 30,
+        "baseDelayMs": 500,
+        "provider": {"maxRetries": 0},
+    }
+    assert json.loads((config / "settings.json").read_text()) == original
 
 
 def test_server_url_replaces_the_stdio_entry(fake_pi: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -93,6 +128,9 @@ def test_convenience_mode_installs_the_shipped_catalog(fake_pi: Path, tmp_path: 
 
     assert transcript.error is None
     dump = json.loads(fake_pi.read_text())
+    assert json.loads(dump["files"]["settings.json"]) == {
+        "retry": {"enabled": True, "maxRetries": 30}
+    }
     catalog = json.loads(dump["files"]["models.json"])
     bench = catalog["providers"]["bench"]
     assert bench["apiKey"] == "$BALATRO_BENCH_PI_API_KEY"

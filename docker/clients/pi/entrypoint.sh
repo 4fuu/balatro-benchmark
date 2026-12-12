@@ -21,8 +21,9 @@ set -euo pipefail
 cd "$BALATRO_BENCH_RUN_DIR"
 
 # pi's private config directory lives outside the agent's working directory.
-# The caller's config is copied in, never written to; the adapter only adds the
-# balatro MCP entry, and a caller-supplied models.json stays as written.
+# The caller's config is copied in, never written to; the adapter only merges
+# the balatro MCP entry and the retry budget into its own copy, and a
+# caller-supplied models.json stays as written.
 agent_dir="${BALATRO_BENCH_PI_AGENT_DIR:-/run/pi-agent}"
 mkdir -p "$agent_dir"
 
@@ -30,6 +31,29 @@ config_dir="${BALATRO_BENCH_CLIENT_CONFIG:-}"
 if [ -n "$config_dir" ] && [ -d "$config_dir" ] && [ -n "$(ls -A "$config_dir" 2>/dev/null)" ]; then
   cp -a "$config_dir"/. "$agent_dir"/
 fi
+
+# pi retries transient model failures at the agent layer. The benchmark uses
+# thirty retries instead of the default three; every other setting in the
+# caller's settings.json is preserved.
+node -e '
+const fs = require("fs");
+const path = require("path");
+const [agentDir] = process.argv.slice(1);
+const settingsPath = path.join(agentDir, "settings.json");
+let settings = {};
+if (fs.existsSync(settingsPath)) {
+  settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+  if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
+    throw new Error("settings.json must contain a JSON object");
+  }
+}
+const retry =
+  typeof settings.retry === "object" && settings.retry !== null && !Array.isArray(settings.retry)
+    ? settings.retry
+    : {};
+settings.retry = { ...retry, enabled: true, maxRetries: 30 };
+fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n");
+' "$agent_dir"
 
 if [ ! -f "$agent_dir/models.json" ]; then
   : "${BALATRO_BENCH_PI_MODEL:?no models.json in the config; set BALATRO_BENCH_PI_MODEL or mount a pi config directory}"

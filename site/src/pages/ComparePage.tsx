@@ -19,6 +19,7 @@ interface Props {
   keys: string[];
   leaderboard: Leaderboard;
   manifest: Manifest;
+  base: string;
 }
 
 interface Entry {
@@ -72,7 +73,7 @@ export const ComparePage: Component<Props> = props => {
 
   const details = createMemo(() => {
     const known = modelNames();
-    const loaded = props.keys.filter(key => known.has(key)).map(key => fetchModelCached(key));
+    const loaded = props.keys.filter(key => known.has(key)).map(key => fetchModelCached(key, props.base));
     return Promise.all(loaded);
   });
 

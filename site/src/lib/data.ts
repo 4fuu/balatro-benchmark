@@ -93,27 +93,25 @@ export function resolveBatchSelection(
 
 const bundleCache = new Map<string, Promise<BundleData>>();
 const siteCache = new Map<string, SiteData>();
-const manifestBases = new WeakMap<Manifest, string>();
 const [activeBase, setActiveBase] = createSignal(RESULTS_ROOT);
 const [resolvedBatchId, setResolvedBatchId] = createSignal<string | null>(null);
 const [resolvedStandard, setResolvedStandard] = createSignal<string | null>(null);
 export { resolvedBatchId, resolvedStandard };
 
-function rememberSite(site: SiteData): SiteData {
-  siteCache.set(site.selection.id, site);
-  activateBundle(site.bundle.base);
+/**
+ * Applies the bundle a rendered page belongs to. This must run from an effect,
+ * never from the memo that loads the data: a synchronous cache hit would
+ * otherwise write reactive state inside an owned computation.
+ */
+export function activateSite(site: SiteData): void {
+  setActiveBase(site.bundle.base);
   setResolvedBatchId(site.selection.id);
   setResolvedStandard(site.bundle.manifest.standard);
-  return site;
 }
 
-function activateBundle(base: string): void {
-  if (activeBase() === base) return;
-  setActiveBase(base);
-  // Progress belongs to the bundle currently being loaded, never the previous
-  // one. Resolved run-index caches stay keyed by base and remain reusable.
-  setRunsLoad(null);
-  setRunsOrigin(null);
+function cacheSite(site: SiteData): SiteData {
+  siteCache.set(site.selection.id, site);
+  return site;
 }
 
 /** Loads one complete bundle; every fetch below shares this exact prefix. */
@@ -130,7 +128,6 @@ export function fetchBundleData(id: string): Promise<BundleData> {
       if (manifest.standard !== leaderboard.standard) {
         throw new Error(`${key} · manifest and leaderboard disagree on the standard`);
       }
-      manifestBases.set(manifest, base);
       return { id: key, base, manifest, leaderboard };
     })();
     bundleCache.set(key, pending);
@@ -139,44 +136,40 @@ export function fetchBundleData(id: string): Promise<BundleData> {
   return pending;
 }
 
-let latestSiteRequest = 0;
-
 /**
  * Batch index, selection, and the selected bundle. A resolved id returns its
  * cached site synchronously, so canonicalizing the URL or navigating within a
  * bundle never remounts the page or flashes a loading state.
  */
 export function loadSiteData(requested: string | null): SiteData | Promise<SiteData> {
-  const request = ++latestSiteRequest;
   const wanted = requested?.trim() || null;
   const cached = wanted ? siteCache.get(wanted) : undefined;
   if (cached) {
-    return rememberSite({
+    return {
       ...cached,
       selection: { id: cached.selection.id, requested: wanted, fallback: false },
-    });
+    };
   }
-  return loadSiteDataAsync(requested, request);
+  return loadSiteDataAsync(requested);
 }
 
-async function loadSiteDataAsync(requested: string | null, request: number): Promise<SiteData> {
+async function loadSiteDataAsync(requested: string | null): Promise<SiteData> {
   const batches = await fetchBatchIndex();
   const selection = resolveBatchSelection(requested, batches);
   const bundle = await fetchBundleData(selection.id);
-  const site = { batches, selection, bundle };
-  return request === latestSiteRequest ? rememberSite(site) : site;
+  return cacheSite({ batches, selection, bundle });
 }
 
-export const fetchModel = (key: string, base: string = activeBase()) =>
+export const fetchModel = (key: string, base: string) =>
   getJSON<ModelDetail>(base, `models/${encodeURIComponent(key)}.json`);
 
-export const fetchRun = (id: string, base: string = activeBase()) =>
+export const fetchRun = (id: string, base: string) =>
   getJSON<RunDetail>(base, `runs/${encodeURIComponent(id)}.json`);
 
 const modelCache = new Map<string, Promise<ModelDetail>>();
 
 /** A model record is fetched once per bundle; the compare page reads it repeatedly. */
-export function fetchModelCached(key: string, base: string = activeBase()): Promise<ModelDetail> {
+export function fetchModelCached(key: string, base: string): Promise<ModelDetail> {
   const cacheKey = `${base}\u0000${key}`;
   let pending = modelCache.get(cacheKey);
   if (!pending) {
@@ -227,9 +220,45 @@ export interface RunsOrigin {
   bytes: number;
 }
 
-const [runsLoad, setRunsLoad] = createSignal<RunsLoad | null>(null);
-const [runsOrigin, setRunsOrigin] = createSignal<RunsOrigin | null>(null);
-export { runsLoad, runsOrigin };
+interface RunIndexState {
+  resolved?: RunIndexEntry[];
+  pending?: Promise<RunIndexEntry[]>;
+  origin?: RunsOrigin;
+  load?: RunsLoad | null;
+}
+
+const runIndexes = new Map<string, RunIndexState>();
+const [runsStateVersion, setRunsStateVersion] = createSignal(0);
+
+function runIndexState(base: string): RunIndexState {
+  let state = runIndexes.get(base);
+  if (!state) {
+    state = {};
+    runIndexes.set(base, state);
+  }
+  return state;
+}
+
+function bumpRunsState(): void {
+  setRunsStateVersion(version => version + 1);
+}
+
+function setRunsLoad(base: string, load: RunsLoad | null): void {
+  runIndexState(base).load = load;
+  bumpRunsState();
+}
+
+/** Progress for the bundle currently rendered, never another bundle's. */
+export const runsLoad = (): RunsLoad | null => {
+  runsStateVersion();
+  return runIndexes.get(activeBase())?.load ?? null;
+};
+
+/** Where the rendered bundle's rows came from, including a cached index. */
+export const runsOrigin = (): RunsOrigin | null => {
+  runsStateVersion();
+  return runIndexes.get(activeBase())?.origin ?? null;
+};
 
 const isGzip = (bytes: Uint8Array): boolean => bytes[0] === 0x1f && bytes[1] === 0x8b;
 
@@ -259,7 +288,7 @@ async function fetchRunsBundle(base: string): Promise<BundleResult | null> {
   if (!res.ok || !res.body) return null;
 
   const total = Number(res.headers.get('content-length') ?? 0);
-  setRunsLoad({ source: 'bundle', loaded: 0, total });
+  setRunsLoad(base, { source: 'bundle', loaded: 0, total });
 
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -269,7 +298,7 @@ async function fetchRunsBundle(base: string): Promise<BundleResult | null> {
     if (done) break;
     chunks.push(value);
     loaded += value.byteLength;
-    setRunsLoad({ source: 'bundle', loaded, total });
+    setRunsLoad(base, { source: 'bundle', loaded, total });
   }
 
   try {
@@ -294,7 +323,7 @@ function concat(chunks: Uint8Array[], length: number): Uint8Array<ArrayBuffer> {
 }
 
 async function fetchFiles(base: string, ids: string[], into: Map<string, RunDetail>): Promise<void> {
-  setRunsLoad({ source: 'files', loaded: 0, total: ids.length });
+  setRunsLoad(base, { source: 'files', loaded: 0, total: ids.length });
   let next = 0;
   let loaded = 0;
   const worker = async () => {
@@ -302,24 +331,22 @@ async function fetchFiles(base: string, ids: string[], into: Map<string, RunDeta
       const id = ids[next++];
       into.set(id, await fetchRun(id, base));
       loaded += 1;
-      setRunsLoad({ source: 'files', loaded, total: ids.length });
+      setRunsLoad(base, { source: 'files', loaded, total: ids.length });
     }
   };
   await Promise.all(Array.from({ length: Math.min(FILE_CONCURRENCY, ids.length) }, worker));
 }
 
-interface RunIndexState {
-  resolved?: RunIndexEntry[];
-  pending?: Promise<RunIndexEntry[]>;
-}
-
-const runIndexes = new Map<string, RunIndexState>();
-
 function manifestRunIds(manifest: Manifest): string[] {
   return (manifest.batches ?? []).flatMap(batch => (Array.isArray(batch.runs) ? batch.runs : []));
 }
 
-async function loadRunIndex(manifest: Manifest, base: string): Promise<RunIndexEntry[]> {
+interface RunIndexResult {
+  rows: RunIndexEntry[];
+  origin: RunsOrigin;
+}
+
+async function loadRunIndex(manifest: Manifest, base: string): Promise<RunIndexResult> {
   const records = new Map<string, RunDetail>();
   const bundled = await fetchRunsBundle(base);
 
@@ -340,17 +367,20 @@ async function loadRunIndex(manifest: Manifest, base: string): Promise<RunIndexE
 
   const missing = ids.filter(id => !records.has(id));
   if (missing.length > 0) await fetchFiles(base, missing, records);
-  setRunsLoad(null);
-  setRunsOrigin({
-    source: fromBundle === 0 ? 'files' : missing.length === 0 ? 'bundle' : 'mixed',
-    bytes: bundled?.bytes ?? 0,
-  });
 
-  return ids
+  const rows = ids
     .map(id => records.get(id))
     .filter((run): run is RunDetail => run !== undefined)
     .map(toRunIndex)
     .sort((a, b) => (a.run_id < b.run_id ? 1 : a.run_id > b.run_id ? -1 : 0));
+
+  return {
+    rows,
+    origin: {
+      source: fromBundle === 0 ? 'files' : missing.length === 0 ? 'bundle' : 'mixed',
+      bytes: bundled?.bytes ?? 0,
+    },
+  };
 }
 
 /**
@@ -358,17 +388,18 @@ async function loadRunIndex(manifest: Manifest, base: string): Promise<RunIndexE
  * first and per-run files are the fallback. Results are kept per bundle, so
  * switching standards never returns rows from the other one.
  */
-export function fetchRunIndex(manifest: Manifest): RunIndexEntry[] | Promise<RunIndexEntry[]> {
-  const base = manifestBases.get(manifest) ?? activeBase();
-  let state = runIndexes.get(base);
-  if (!state) {
-    state = {};
-    runIndexes.set(base, state);
-  }
+export function fetchRunIndex(
+  manifest: Manifest,
+  base: string,
+): RunIndexEntry[] | Promise<RunIndexEntry[]> {
+  const state = runIndexState(base);
   if (state.resolved) return state.resolved;
-  state.pending ??= loadRunIndex(manifest, base).then(rows => {
-    state.resolved = rows;
-    return rows;
+  state.pending ??= loadRunIndex(manifest, base).then(result => {
+    state.resolved = result.rows;
+    state.origin = result.origin;
+    state.load = null;
+    bumpRunsState();
+    return result.rows;
   });
   return state.pending;
 }

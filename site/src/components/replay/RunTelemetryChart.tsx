@@ -36,6 +36,7 @@ export const RunTelemetryChart: Component<Props> = props => {
 
   const logBounds = createMemo(() => {
     const scores = plays().map(p => Math.max(1, p.score));
+    if (scores.length === 0) return { lo: 0, hi: 1 };
     const max = Math.max(...scores, 10);
     const min = Math.max(1, Math.min(...scores));
     const hi = Math.ceil(Math.log10(max));
