@@ -172,12 +172,12 @@ export const COPY = {
     },
     empty: { zh: '还没有选择模型', en: 'No models selected yet' },
     emptyHint: {
-      zh: '在总榜里勾选模型，或在下面直接添加。最多 4 个。',
-      en: 'Tick models on the leaderboard, or add them below. Up to 4.',
+      zh: '在下方搜索并直接添加模型，最多 5 个。',
+      en: 'Search and add models below. Up to 5.',
     },
     add: { zh: '添加模型', en: 'Add a model' },
     addPlaceholder: { zh: '搜索并添加模型', en: 'Search to add a model' },
-    full: { zh: '已选满 4 个', en: '4 of 4 selected' },
+    full: { zh: '已选满 5 个', en: '5 of 5 selected' },
     remove: { zh: '移除', en: 'Remove' },
     score: { zh: '总分', en: 'Score' },
     record: { zh: '牌局战绩', en: 'Record' },
@@ -210,7 +210,11 @@ export const COPY = {
       zh: '这些模型不在同一批次，分数不能直接比较。',
       en: 'These models come from different batches, so their scores are not directly comparable.',
     },
-    notFound: { zh: '链接里的模型不存在', en: 'A model in this link does not exist' },
+    notFound: { zh: '已跳过本批次找不到的模型：', en: 'Skipped models not found in this batch:' },
+    unknownIgnored: {
+      zh: '不占对比名额。',
+      en: 'They do not use a comparison slot.',
+    },
   },
   columns: {
     rank: { zh: '#', en: '#' },
