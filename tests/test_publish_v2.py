@@ -554,6 +554,184 @@ def _set_result(run: Path, mutate: Callable[[dict[str, Any]], None]) -> None:
     _write_events(run, events)
 
 
+_MISSING = object()
+
+
+def _set_terminal_verdict(
+    run: Path,
+    *,
+    won: bool,
+    ended: str,
+    result_phase: str | None,
+    state_phase: str | None,
+    replay_phase: Any = _MISSING,
+) -> None:
+    result = _read_json(run / "server-result.json")
+    result.update(won=won, ended=ended)
+    if result_phase is None:
+        result.pop("phase", None)
+    else:
+        result["phase"] = result_phase
+    _write_json(run / "server-result.json", result)
+    events = _read_events(run)
+    events[-1]["result"] = result
+    state = events[-1]["state"]
+    state["won"] = won
+    if state_phase is None:
+        state.pop("phase", None)
+    else:
+        state["phase"] = state_phase
+    replay = events[-1].get("replay")
+    if isinstance(replay, dict):
+        replay["phase"] = state_phase if replay_phase is _MISSING else replay_phase
+    _write_events(run, events)
+
+
+def _published_records(out: Path, run_ids: list[str]) -> list[dict[str, Any]]:
+    return [_read_json(out / "runs" / f"{run_id}.json") for run_id in run_ids]
+
+
+def _learning_means(records: list[dict[str, Any]]) -> tuple[float, float, float]:
+    scores = [
+        run_score(record["outcome"]["max_ante"], record["outcome"]["won"])
+        for record in records
+    ]
+    mid = len(scores) // 2
+    early = sum(scores[:mid]) / mid
+    late = sum(scores[mid:]) / (len(scores) - mid)
+    return _half_up(early), _half_up(late), _half_up(late - early)
+
+
+def test_publish_v2_corrects_a_verified_final_boss_loss(
+    batch: SimpleNamespace, tmp_path: Path
+) -> None:
+    cloned = _clone_batch(batch, tmp_path)
+    run_id = cloned.run_ids[2]
+    run = cloned.runs / run_id
+    _set_terminal_verdict(
+        run,
+        won=True,
+        ended="won",
+        result_phase="game_over",
+        state_phase="game_over",
+    )
+    before = {
+        name: (run / name).read_bytes()
+        for name in ("server-result.json", "events.jsonl", "transcript.json")
+    }
+    assert _read_json(run / "server-result.json")["won"] is True
+
+    out = _out(tmp_path)
+    _publish(cloned, out)
+
+    for name, content in before.items():
+        assert (run / name).read_bytes() == content
+    record = _read_json(out / "runs" / f"{run_id}.json")
+    assert record["outcome"]["won"] is False
+    assert record["outcome"]["ending"] == "game_over"
+    assert record["outcome"]["max_ante"] == 8
+    assert record["outcome"]["depth"] == 8
+    assert record["score"] == _half_up(run_score(8, False))
+    assert record["score"] != 100.0
+
+    model = _read_json(out / "models" / f"{CUSTOM_KEY}.json")
+    assert model["wins"] == 1
+    assert model["win_rate"] == 0.01
+    summary = next(item for item in model["runs"] if item["run_id"] == run_id)
+    assert summary["won"] is False
+    assert summary["depth"] == 8
+    assert summary["score"] == _half_up(run_score(8, False))
+
+    records = _published_records(out, cloned.run_ids)
+    expected = summarize(records)
+    assert model["score"] == expected["score"]
+    assert model["diagnostics"] == expected["diagnostics"]
+    early, late, delta = _learning_means(records)
+    assert model["learning"]["early_mean"] == early
+    assert model["learning"]["late_mean"] == late
+    assert model["learning"]["delta"] == delta
+    learning = next(
+        item for item in model["learning"]["run_scores"] if item["run_id"] == run_id
+    )
+    assert learning["won"] is False
+    assert learning["max_ante"] == 8
+    assert learning["score"] == _half_up(run_score(8, False))
+
+
+def test_publish_v2_keeps_a_true_win_recorded_at_ante_eight(
+    batch: SimpleNamespace, tmp_path: Path
+) -> None:
+    cloned = _clone_batch(batch, tmp_path)
+    run_id = cloned.run_ids[2]
+    run = cloned.runs / run_id
+    _set_terminal_verdict(
+        run,
+        won=True,
+        ended="won",
+        result_phase="round_eval",
+        state_phase="round_eval",
+    )
+
+    out = _out(tmp_path)
+    _publish(cloned, out)
+
+    record = _read_json(out / "runs" / f"{run_id}.json")
+    assert record["outcome"]["won"] is True
+    assert record["outcome"]["ending"] == "won"
+    assert record["outcome"]["max_ante"] == 8
+    assert record["outcome"]["depth"] == 9
+    assert record["outcome"]["dollars"] == 4
+    assert record["score"] == 100.0
+    model = _read_json(out / "models" / f"{CUSTOM_KEY}.json")
+    assert model["wins"] == 2
+
+
+@pytest.mark.parametrize(
+    ("result_phase", "state_phase"),
+    [
+        ("game_over", "round_eval"),
+        ("round_eval", "game_over"),
+        ("game_over", None),
+    ],
+)
+def test_publish_v2_rejects_conflicting_terminal_evidence(
+    batch: SimpleNamespace,
+    tmp_path: Path,
+    result_phase: str,
+    state_phase: str | None,
+) -> None:
+    cloned = _clone_batch(batch, tmp_path)
+    _set_terminal_verdict(
+        cloned.runs / cloned.run_ids[2],
+        won=True,
+        ended="won",
+        result_phase=result_phase,
+        state_phase=state_phase,
+    )
+
+    with pytest.raises(ValueError, match="contradictory terminal evidence"):
+        _publish(cloned, _out(tmp_path))
+    assert not _out(tmp_path).exists()
+
+
+def test_publish_v2_rejects_a_conflicting_final_replay_phase(
+    batch: SimpleNamespace, tmp_path: Path
+) -> None:
+    cloned = _clone_batch(batch, tmp_path)
+    _set_terminal_verdict(
+        cloned.runs / cloned.run_ids[2],
+        won=True,
+        ended="won",
+        result_phase="game_over",
+        state_phase="game_over",
+        replay_phase="round_eval",
+    )
+
+    with pytest.raises(ValueError, match="contradictory terminal evidence"):
+        _publish(cloned, _out(tmp_path))
+    assert not _out(tmp_path).exists()
+
+
 @pytest.mark.parametrize(
     "mutate",
     [

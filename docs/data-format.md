@@ -180,6 +180,8 @@ timeline[].dollars, timeline[].score_total, timeline[].hand_type
 
 In a v2 batch, every run is `replay_verified: true` and `scored: true`, and `axes` is `null`. `score` is `100 * (B / 8) ** (4 / 3)`, rounded half-up to one decimal, where `B = 8` for an engine-confirmed win and otherwise `B = min(7, max(0, max_ante - 1))`. `outcome.won` is true only for an engine-confirmed win. Accepted endings are `won`, `game_over`, `agent_exit`, and `step_budget`; a verified voluntary exit or exhausted budget scores the progress reached. A missing or incomplete authoritative event stream is a verification failure, not a zero.
 
+Publication settles a claimed win from the verified terminal phase, never from `max_ante` or money. jackdaw 1.3.0 sets its win flag before checking whether an Ante 8 Boss was cleared, so a final-Boss loss can arrive as `ended=won, won=true` with `phase=game_over`. When the result and the final lifecycle state both show `game_over`, and any final replay phase agrees, the published copy records `ending=game_over` and `won=false`, and every score, summary, and learning value is recomputed from that copy. The raw run files stay untouched. If those terminal frames disagree, or a non-`game_over` phase is paired with a `game_over` claim, publication rejects the batch instead of choosing a verdict.
+
 `timeline` is a compact ordered view of tool calls, not the raw event stream. Live-captured runs, and legacy runs enriched by replay, may add these optional fields to any timeline event:
 
 ```text

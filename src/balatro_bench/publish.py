@@ -687,6 +687,55 @@ def _live_events(run_dir: Path) -> list[dict[str, Any]]:
     return events
 
 
+def _settle_verified_verdict(
+    run_dir: Path, result: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Publish a verified win as a loss when the terminal phase says so.
+
+    jackdaw 1.3.0 sets its win flag on an Ante 8 Boss before checking whether
+    the blind was cleared, so a final-Boss loss can arrive as ``ended=won``,
+    ``won=true`` with a ``game_over`` phase. The raw run is never edited; this
+    returns the copy used for publication once the final state frame confirms
+    the same loss. A disagreement about terminal phase rejects the run rather
+    than guessing, and a non-terminal Ante 8 result stays a win.
+    """
+    settled = dict(result)
+    if settled.get("won") is not True:
+        return settled
+    result_phase = settled.get("phase")
+    events = _live_events(run_dir)
+    final = events[-1]
+    final_state = final.get("state")
+    state_phase = (
+        final_state.get("phase") if isinstance(final_state, Mapping) else None
+    )
+    final_replay = final.get("replay")
+    replay_phase = (
+        final_replay.get("phase") if isinstance(final_replay, Mapping) else None
+    )
+    if result_phase != "game_over" and state_phase != "game_over":
+        if replay_phase == "game_over":
+            raise ValueError(
+                f"run {run_dir.name}: contradictory terminal evidence "
+                f"(result phase {result_phase!r}, final state phase "
+                f"{state_phase!r}, final replay phase {replay_phase!r})"
+            )
+        return settled
+    if result_phase != state_phase or (
+        isinstance(replay_phase, str)
+        and replay_phase
+        and replay_phase != "game_over"
+    ):
+        raise ValueError(
+            f"run {run_dir.name}: contradictory terminal evidence "
+            f"(result phase {result_phase!r}, final state phase "
+            f"{state_phase!r}, final replay phase {replay_phase!r})"
+        )
+    settled["won"] = False
+    settled["ended"] = "game_over"
+    return settled
+
+
 def _validate_panel_run(
     panel: Panel,
     key: str,
@@ -708,6 +757,7 @@ def _validate_panel_run(
     stake = result.get("stake")
     if isinstance(stake, bool) or not isinstance(stake, int) or stake != 1:
         raise ValueError(f"{prefix}: stake must be 1")
+    result = _settle_verified_verdict(run_dir, result)
     if result.get("ended") not in PANEL_ENDINGS:
         raise ValueError(f"{prefix}: unexpected ending {result.get('ended')!r}")
     transcript = _transcript(run_dir)
