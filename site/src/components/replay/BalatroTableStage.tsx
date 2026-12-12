@@ -13,6 +13,8 @@ import { createMemo, For, Show } from 'solid-js';
 import { handName, t, toolLabel } from '../../lib/i18n';
 import { formatInt } from '../../lib/format';
 import { CardRow } from './PlayingCard';
+import { ReplayArt } from './ReplayArt';
+import { jokerArtPath, shopArtPath } from './replayArt';
 import { blindLabel, blindName, itemName, phaseText, RC } from './replayI18n';
 import { parseCardTokens, type ReplayFrame, type ReplayShopItem } from './replayState';
 
@@ -22,22 +24,11 @@ interface Props {
   next?: ReplayFrame;
 }
 
-/** Only these exact ids have art in `public/jokers`; everything else stays text. */
-const JOKER_ART: Record<string, string> = {
-  j_joker: 'joker',
-  j_blueprint: 'blueprint',
-  j_triboulet: 'triboulet',
-  j_perkeo: 'perkeo',
-};
-
-const jokerLayerUrl = (sprite: string, layer: 'bg' | 'fg'): string =>
-  `${import.meta.env.BASE_URL}jokers/${sprite}-${layer}.png`;
-
 const JokerTile: Component<{
   joker: { key: string; name?: string; edition?: string };
   added: boolean;
 }> = props => {
-  const sprite = () => JOKER_ART[props.joker.key];
+  const art = () => jokerArtPath(props.joker.key, props.joker.edition);
 
   return (
     <div
@@ -48,34 +39,13 @@ const JokerTile: Component<{
           : 'bg-[#0E1118] shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)]',
       ]}
     >
-      <Show
-        when={sprite()}
+      <ReplayArt
+        path={art()}
+        class="block h-[52px] w-[39px] shrink-0 rounded-[3px] bg-[#070910] object-contain [image-rendering:pixelated] max-[359px]:h-[46px] max-[359px]:w-[34px] sm:h-[48px] sm:w-[36px] xl:h-[52px] xl:w-[39px]"
         fallback={
           <span class="block h-[5px] w-[5px] shrink-0 rotate-45 bg-gold/70" aria-hidden="true" />
         }
-      >
-        {id => (
-          <span
-            class="relative block h-[52px] w-[39px] shrink-0 overflow-hidden rounded-[3px] bg-[#070910] max-[359px]:h-[46px] max-[359px]:w-[34px] sm:h-[48px] sm:w-[36px] xl:h-[52px] xl:w-[39px]"
-            aria-hidden="true"
-          >
-            <img
-              src={jokerLayerUrl(id(), 'bg')}
-              alt=""
-              width="142"
-              height="190"
-              class="absolute inset-0 h-full w-full object-contain [image-rendering:pixelated]"
-            />
-            <img
-              src={jokerLayerUrl(id(), 'fg')}
-              alt=""
-              width="142"
-              height="190"
-              class="absolute inset-0 h-full w-full object-contain [image-rendering:pixelated]"
-            />
-          </span>
-        )}
-      </Show>
+      />
       <span class="flex min-w-0 flex-1 flex-col gap-1">
         <span class="line-clamp-2 break-words text-[12px] leading-[1.2] text-ink">
           {itemName(props.joker.key, props.joker.name)}
@@ -90,6 +60,27 @@ const JokerTile: Component<{
   );
 };
 
+const ShopItem: Component<{ item: ReplayShopItem }> = props => {
+  const art = () => shopArtPath(props.item);
+
+  return (
+    <div class="flex h-[42px] max-w-full items-center gap-1.5 rounded-[8px] bg-[#0B0D14] px-1.5 py-1 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)] sm:h-[52px] sm:gap-2 sm:px-2 sm:py-1.5">
+      <ReplayArt
+        path={art()}
+        class="block h-[32px] w-[24px] shrink-0 rounded-[3px] bg-[#070910] object-contain [image-rendering:pixelated] sm:h-[40px] sm:w-[30px]"
+      />
+      <span class="min-w-0 flex-1 break-words text-[12px] leading-tight text-ink">
+        {itemName(props.item.k, props.item.n)}
+      </span>
+      <Show when={typeof props.item.cost === 'number'}>
+        <span class="num shrink-0 rounded-full bg-gold/14 px-1.5 py-[1px] text-[11px] text-gold">
+          ${props.item.cost}
+        </span>
+      </Show>
+    </div>
+  );
+};
+
 const ShopRow: Component<{ title: string; items: ReplayShopItem[] }> = props => (
   <div>
     <div class="text-[10.5px] tracking-[0.08em] text-ink-3">{props.title}</div>
@@ -97,19 +88,8 @@ const ShopRow: Component<{ title: string; items: ReplayShopItem[] }> = props => 
       when={props.items.length > 0}
       fallback={<div class="mt-1.5 text-[11.5px] text-ink-3">{t(RC.table.shopEmpty)}</div>}
     >
-      <div class="mt-1.5 flex flex-wrap gap-2">
-        <For each={props.items}>
-          {item => (
-            <div class="flex items-center gap-2 rounded-[8px] bg-[#0B0D14] px-2.5 py-1.5 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)]">
-              <span class="text-[12px] text-ink">{itemName(item.k, item.n)}</span>
-              <Show when={typeof item.cost === 'number'}>
-                <span class="num rounded-full bg-gold/14 px-1.5 py-[1px] text-[11px] text-gold">
-                  ${item.cost}
-                </span>
-              </Show>
-            </div>
-          )}
-        </For>
+      <div class="mt-1 flex flex-wrap gap-2 sm:mt-1.5">
+        <For each={props.items}>{item => <ShopItem item={item} />}</For>
       </div>
     </Show>
   </div>
@@ -422,9 +402,9 @@ export const BalatroTableStage: Component<Props> = props => {
               </Show>
 
               <Show when={isShop()}>
-                <div class="flex flex-col gap-3">
+                <div class="flex flex-col gap-2 sm:gap-3">
                   <div class="text-[11px] tracking-[0.08em] text-ink-3">{t(RC.table.shopTitle)}</div>
-                  <div class="grid gap-3 sm:grid-cols-3">
+                  <div class="grid gap-1.5 sm:grid-cols-3 sm:gap-3">
                     <ShopRow title={t(RC.table.shopCards)} items={f().shop?.cards ?? []} />
                     <ShopRow title={t(RC.table.shopBoosters)} items={f().shop?.boosters ?? []} />
                     <ShopRow title={t(RC.table.shopVouchers)} items={f().shop?.vouchers ?? []} />
