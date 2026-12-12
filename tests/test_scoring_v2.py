@@ -54,6 +54,38 @@ def _select(ante: int, key: str, *, ok: bool = True) -> dict:
     }
 
 
+def _public_record(
+    model_key: str,
+    seed: str,
+    run_id: str,
+    *,
+    won: bool,
+    max_ante: int,
+) -> dict:
+    return {
+        **_record(won, max_ante, run_id=run_id, seed=seed),
+        "model_key": model_key,
+    }
+
+
+def _write_bundle(
+    root: Path,
+    seeds: list[str],
+    records: list[dict],
+    models: dict[str, dict],
+) -> Path:
+    def write(path: Path, data: dict) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+    write(root / "manifest.json", {"standard": "v2", "seeds": seeds})
+    for key, meta in models.items():
+        write(root / "models" / f"{key}.json", {"key": key, **meta})
+    for record in records:
+        write(root / "runs" / f"{record['run_id']}.json", record)
+    return root
+
+
 def test_run_score_follows_the_fixed_power_curve() -> None:
     expected = {
         0: 0.0,
@@ -393,3 +425,196 @@ def test_the_score_cli_skips_unverified_runs(tmp_path: Path) -> None:
     assert beta["skipped"] == [skipped_id]
     assert "score" not in beta
     assert "diagnostics" not in beta
+
+
+def test_the_score_cli_reproduces_a_v2_bundle_in_panel_order(
+    tmp_path: Path,
+) -> None:
+    seeds = [f"S{index:02d}" for index in range(1, 13)]
+    outcomes = [
+        (True, 9),
+        (False, 2),
+        (True, 9),
+        (False, 2),
+        (True, 9),
+        (False, 2),
+        (True, 9),
+        (True, 9),
+        (True, 9),
+        (True, 9),
+        (True, 9),
+        (False, 2),
+    ]
+    records = [
+        _public_record(
+            "custom-key",
+            seed,
+            f"run-{12 - index:03d}",
+            won=won,
+            max_ante=max_ante,
+        )
+        for index, (seed, (won, max_ante)) in enumerate(zip(seeds, outcomes))
+    ]
+    records.append(
+        _public_record(
+            "deepseek-flash",
+            "S01",
+            "run-000",
+            won=False,
+            max_ante=4,
+        )
+    )
+    bundle = _write_bundle(
+        tmp_path / "bundle",
+        seeds,
+        records,
+        {
+            "custom-key": {
+                "name": "Custom Model",
+                "provider": "Custom Provider",
+                "model_id": "vendor/custom-1",
+            },
+            "deepseek-flash": {
+                "name": "DeepSeek Override",
+                "provider": "DeepSeek Labs",
+                "model_id": "deepseek/flash-override",
+            },
+        },
+    )
+    out = tmp_path / "bundle-score.json"
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "tools" / "score.py"),
+            "--results-dir",
+            str(bundle),
+            "--sequence-length",
+            "6",
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    models = json.loads(out.read_text(encoding="utf-8"))["models"]
+    custom = models["custom-key"]
+    assert custom["key"] == "custom-key"
+    assert custom["name"] == "Custom Model"
+    assert custom["provider"] == "Custom Provider"
+    assert custom["model_id"] == "vendor/custom-1"
+    assert custom["score"] == 68.8
+    assert custom["mean_ante"] == 6.0
+    assert custom["diagnostics"]["sequence_scores"] == [53.1, 84.4]
+    assert custom["diagnostics"]["history_scores"] == [81.3, 6.3]
+    assert [run["seed"] for run in custom["runs"]] == seeds
+
+    override = models["deepseek-flash"]
+    assert override["name"] == "DeepSeek Override"
+    assert override["provider"] == "DeepSeek Labs"
+    assert override["model_id"] == "deepseek/flash-override"
+
+
+def test_the_score_cli_keeps_published_order_for_filtered_v2_runs(
+    tmp_path: Path,
+) -> None:
+    seeds = ["S01", "S02", "S03", "S04", "S05"]
+    outcomes = [
+        (True, 9),
+        (True, 9),
+        (False, 2),
+        (False, 2),
+        (True, 9),
+    ]
+    records = [
+        _public_record(
+            "custom-key",
+            seed,
+            f"run-{5 - index:02d}",
+            won=won,
+            max_ante=max_ante,
+        )
+        for index, (seed, (won, max_ante)) in enumerate(zip(seeds, outcomes))
+    ]
+    bundle = _write_bundle(
+        tmp_path / "bundle",
+        seeds,
+        records,
+        {"custom-key": {"name": "Custom Model"}},
+    )
+    out = tmp_path / "filtered-score.json"
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "tools" / "score.py"),
+            "--results-dir",
+            str(bundle),
+            "--seeds",
+            "S04,S01,S02",
+            "--sequence-length",
+            "2",
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    custom = json.loads(out.read_text(encoding="utf-8"))["models"]["custom-key"]
+    assert custom["runs_total"] == 3
+    assert [run["seed"] for run in custom["runs"]] == ["S01", "S02", "S04"]
+    assert custom["diagnostics"]["sequence_scores"] == [100.0, 6.3]
+
+
+def test_the_score_cli_keeps_bare_run_record_directories_working(
+    tmp_path: Path,
+) -> None:
+    records_dir = tmp_path / "records"
+    records = [
+        _public_record(
+            "legacy-model",
+            "Z-SEED",
+            "a-run",
+            won=True,
+            max_ante=9,
+        ),
+        _public_record(
+            "legacy-model",
+            "A-SEED",
+            "z-run",
+            won=False,
+            max_ante=2,
+        ),
+    ]
+    for record in records:
+        path = records_dir / f"{record['run_id']}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(record), encoding="utf-8")
+    out = tmp_path / "bare-score.json"
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "tools" / "score.py"),
+            "--results-dir",
+            str(records_dir),
+            "--sequence-length",
+            "1",
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    model = json.loads(out.read_text(encoding="utf-8"))["models"]["legacy-model"]
+    assert [run["run_id"] for run in model["runs"]] == ["a-run", "z-run"]
+    assert model["diagnostics"]["sequence_scores"] == [100.0, 6.3]

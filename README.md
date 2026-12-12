@@ -6,7 +6,7 @@ authoritative result, so the agent's own claims never count.
 
 **Live leaderboard:** [4fuu.github.io/balatro-benchmark](https://4fuu.github.io/balatro-benchmark/)
 
-Each run gives one agent a fresh workspace, a self-contained `AGENTS.md`, and one seeded night. The agent plays through `balatro_*` tools and `balatro://` resources, and the engine records the outcome. Scores follow [Scoring Standard v1](docs/scoring.md): a 0-100 gameplay skill scale across 9 axes in 3 groups (Long-Horizon 56%, Adaptive Strategy 32%, Execution 12%), gated by authoritative state captured in the live server. Token usage is reported separately and never deducted from the skill score.
+Official v2 batches give each model five independent 20-game sequences. Each sequence starts from a fresh workspace and session store, then runs with history on, so notes and sessions persist across its 20 games. The agent plays through `balatro_*` tools and `balatro://` resources, and the engine records the outcome. [Scoring Standard v2](docs/scoring.md) scores a run as `100 * (B / 8) ** (4 / 3)`, where `B` is the highest engine-confirmed stage and a win is `8`; the batch score is the equal-weight mean over all planned runs. Official batches use `pi 1.10.0` at max thinking, a Red deck, and White stake. Token usage, wall time, and style are reported separately and never change the score.
 
 ## Quick Start
 
@@ -31,15 +31,18 @@ CLIENT=pi MODEL=YOUR_MODEL BASE_URL=https://api.example.com/v1 API_KEY=YOUR_API_
 ```
 
 Replace the model, endpoint, and key placeholders. The first run builds the
-images and takes a few minutes. See [Running the benchmark](docs/running.md) for
-credentials, other clients, parallel seed series, and exports.
+images and takes a few minutes. This single seed is a smoke test; official v2
+batches follow the five-sequence protocol in
+[Scoring Standard v2](docs/scoring.md). See [Running the benchmark](docs/running.md)
+for credentials, other clients, parallel seed series, and exports.
 
 ## Repository Layout
 
 ```text
 src/balatro_bench/   engine, MCP server, runner, replay, client adapters
 data/                committed wiki snapshots and curated mechanics tables
-results/v1/          public, sanitized records and the model leaderboard
+results/v1/          public, sanitized records: v1 archive at the root;
+                     v2 batches will live under batches/<id>/
 site/                static GitHub Pages leaderboard (SolidJS 2.0 + Three.js)
 docs/                running, scoring, and public data-format guides
 tools/               wiki, mechanics, scoring, publishing, and validation tools
@@ -55,9 +58,10 @@ session databases, and failed attempts. Only sanitized batches under
 - [Model benchmark & data guide](docs/model-benchmark-guide.md): agent operator checklist for running comparable batches, preserving raw run artifacts, handling mismatches, and publishing or re-exporting `results/v1/`.
 - [Running the benchmark](docs/running.md): container runs, the pi client with
   its table extension, parallel series, history, exports, and integrity checks.
-- [Scoring Standard v1](docs/scoring.md): the 9 axes in 3 groups, state verification, formulas, and the commands that score and publish a batch.
-- [Public data format](docs/data-format.md): the `results/v1/` schema, the
-  private/public boundary, and how to publish a new model batch.
+- [Scoring Standard v2](docs/scoring.md): the progress curve, five-sequence protocol, calibration, diagnostics, and v2 batch layout.
+- [Scoring Standard v1](docs/scoring-v1.md): the legacy 9-axis standard retained for the `results/v1/` archive.
+- [Public data format](docs/data-format.md): the current `results/v1/` bundle
+  schema, the private/public boundary, and how to publish a model batch.
 - [Balatro Wiki attribution](NOTICE.md): CC BY-NC-SA 3.0 attribution for the
   offline wiki snapshot and the trademark disclaimer.
 

@@ -454,6 +454,24 @@ body {
   }
 }
 
+/* The replay table keeps its outer frame fixed and scrolls a slot only when
+   an unusually long event exceeds it. */
+.replay-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 242, 235, 0.18) transparent;
+  overscroll-behavior: contain;
+}
+
+.replay-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.replay-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(245, 242, 235, 0.18);
+}
+
 /* Table surface and pinned columns.
    The pinned cells must be fully opaque so scrolling columns never show
    through, and the row hover has to land on the same colour everywhere. */
