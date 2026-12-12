@@ -42,7 +42,7 @@ const JokerTile: Component<{
   return (
     <div
       class={[
-        'relative flex h-[64px] w-[calc(50%-4px)] min-w-0 items-center gap-2 overflow-hidden rounded-[9px] px-2 py-1.5 transition-colors duration-300 max-[359px]:gap-1.5 max-[359px]:px-1.5 sm:w-[152px]',
+        'relative flex h-[64px] w-[calc(50%-4px)] min-w-0 items-center gap-2 overflow-hidden rounded-[9px] px-2 py-1.5 transition-colors duration-300 max-[359px]:gap-1.5 max-[359px]:px-1.5 sm:h-[60px] sm:w-[152px] xl:h-[64px]',
         props.added
           ? 'bg-[#17130A] shadow-[inset_0_0_0_1px_rgba(230,194,122,0.55)]'
           : 'bg-[#0E1118] shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)]',
@@ -56,7 +56,7 @@ const JokerTile: Component<{
       >
         {id => (
           <span
-            class="relative block h-[52px] w-[39px] shrink-0 overflow-hidden rounded-[3px] bg-[#070910] max-[359px]:h-[46px] max-[359px]:w-[34px]"
+            class="relative block h-[52px] w-[39px] shrink-0 overflow-hidden rounded-[3px] bg-[#070910] max-[359px]:h-[46px] max-[359px]:w-[34px] sm:h-[48px] sm:w-[36px] xl:h-[52px] xl:w-[39px]"
             aria-hidden="true"
           >
             <img
@@ -309,7 +309,7 @@ export const BalatroTableStage: Component<Props> = props => {
           }}
         >
           {/* Tier 1: joker shelf */}
-          <div class="replay-scroll h-[246px] shrink-0 overflow-y-auto rounded-[12px] bg-[#0B0D14]/80 p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)] sm:h-[168px] xl:h-[140px]">
+          <div class="replay-scroll h-[246px] shrink-0 overflow-y-auto rounded-[12px] bg-[#0B0D14]/80 p-3 shadow-[inset_0_0_0_1px_rgba(245,242,235,0.07)] max-[639px]:p-2 sm:h-[168px] sm:p-2 xl:h-[140px] xl:p-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-[10.5px] tracking-[0.08em] text-ink-3">{t(RC.table.jokers)}</span>
               <div class="flex flex-wrap items-center gap-2">
@@ -334,7 +334,7 @@ export const BalatroTableStage: Component<Props> = props => {
               when={jokerList().length > 0}
               fallback={<div class="mt-2 text-[12px] text-ink-3">{t(RC.table.noJokers)}</div>}
             >
-              <div class="mt-2.5 flex flex-wrap gap-2">
+              <div class="mt-2.5 flex flex-wrap gap-2 max-[639px]:mt-1.5 max-[639px]:gap-1.5 sm:mt-2 sm:gap-1.5 xl:mt-2.5 xl:gap-2">
                 <For each={jokerList()}>
                   {j => <JokerTile joker={j} added={f().justAddedJokers.includes(j.key)} />}
                 </For>
