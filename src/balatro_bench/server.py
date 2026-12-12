@@ -329,7 +329,6 @@ class BenchServer:
     def _snapshot(self, view: Mapping[str, Any]) -> dict[str, Any]:
         game = view.get("game") or {}
         blind = view.get("blind") or {}
-        run = view.get("run") or {}
         ante = game.get("ante")
         if isinstance(ante, int) and not isinstance(ante, bool):
             self._highest_ante = max(self._highest_ante, ante)
@@ -343,7 +342,7 @@ class BenchServer:
             "unused_discards": game.get("unused_discards"),
             "blind": blind.get("key"),
             "blind_target": blind.get("chips"),
-            "won": run.get("won"),
+            "won": self.engine.won,
             "steps": self.engine.steps,
             "last_score": view.get("last_score"),
             "state_hash": self.engine.state_hash(),
@@ -1039,8 +1038,7 @@ class BenchServer:
         if self._ended:
             return
         if self.engine.finished:
-            result = self.engine.result()
-            self.ended_reason = "won" if result["won"] or result["max_ante"] > 8 else "game_over"
+            self.ended_reason = "won" if self.engine.won else "game_over"
         elif self.config.max_steps is not None and self.tool_calls >= self.config.max_steps:
             self.ended_reason = "step_budget"
         else:
@@ -1085,14 +1083,13 @@ class BenchServer:
 
     def _payload(self) -> dict[str, Any]:
         result = self.engine.result()
-        won = bool(result["won"] or int(result["max_ante"]) > 8)
         return {
             "schema": SCHEMA,
             "seed": result["seed"],
             "deck": result["deck"],
             "stake": result["stake"],
             "ended": self.ended_reason,
-            "won": won,
+            "won": result["won"],
             "phase": result["phase"],
             "max_ante": max(int(result["max_ante"]), self._highest_ante),
             "rounds_played": result["rounds_played"],

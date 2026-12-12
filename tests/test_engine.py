@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import itertools
 
+import pytest
+from jackdaw.core import GameBuilder
+
 from balatro_bench.engine import (
     ACTION_NAMES,
     FORBIDDEN_ENGINE_METHODS,
@@ -116,6 +119,32 @@ def test_build_action_rejects_unknown_and_debug_actions() -> None:
         raise AssertionError(f"{name} should not build")
 
 
+@pytest.mark.parametrize("fraction,saved", [(0.24, False), (0.25, True)])
+def test_final_boss_respects_mr_bones_save(fraction: float, saved: bool) -> None:
+    engine = Engine("TERMINAL8", view_key=1)
+    engine._game = (
+        GameBuilder("b_red", stake=1, seed=engine.seed)
+        .ante(8)
+        .boss("bl_hook")
+        .select_blind()
+        .joker("j_mr_bones")
+        .build()
+    )
+    engine._max_ante = 8
+    target = engine.view()["blind"]["chips"]
+    engine._game.debug_set(chips=target * fraction, hands=1)
+
+    result = engine.apply(build_action("PlayHand", card_indices=(0,)))
+
+    assert result.ok
+    assert engine.finished
+    assert engine._game.chips < target
+    assert engine.phase == ("round_eval" if saved else "game_over")
+    assert (engine.view()["jokers"] == []) is saved
+    assert engine.result()["won"] is saved
+    assert engine.view()["run"]["won"] is saved
+
+
 def test_win_settles_at_the_ante_boundary_even_in_endless_phase() -> None:
     engine = Engine("BENCHMRK", view_key=1)
     assert not engine.finished
@@ -124,4 +153,5 @@ def test_win_settles_at_the_ante_boundary_even_in_endless_phase() -> None:
     engine._max_ante = 9
     assert engine.phase not in ("game_over", "won")
     assert engine.finished
+    assert engine.won is True
     assert engine.result()["max_ante"] == 9

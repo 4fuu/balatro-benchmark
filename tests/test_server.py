@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from jackdaw.core import GameBuilder
 from mcp import Client
 from starlette.testclient import TestClient
 
@@ -316,6 +317,60 @@ def test_game_over_writes_the_engine_summary(tmp_path: Path) -> None:
     assert payload["hands_played"] > 0
     assert payload["best_hand"] > 0
     assert re.fullmatch(r"[0-9a-f]{64}", payload["state_hash"])
+
+
+@pytest.mark.parametrize(
+    "won,ending,phase,ante,label",
+    [(False, "game_over", "game_over", 8, "no"), (True, "won", "round_eval", 9, "yes")],
+)
+def test_final_boss_verdict_matches_replay_and_player_view(
+    tmp_path: Path, won: bool, ending: str, phase: str, ante: int, label: str
+) -> None:
+    engine = Engine("TERMINAL8", view_key=1)
+    engine._game = (
+        GameBuilder("b_red", stake=1, seed=engine.seed)
+        .ante(8)
+        .boss("bl_hook")
+        .select_blind()
+        .build()
+    )
+    engine._max_ante = 8
+    target = engine.view()["blind"]["chips"]
+    engine._game.debug_set(chips=target - 1 if won else 0, hands=1)
+    server = BenchServer(
+        Config(seed=engine.seed, run_dir=tmp_path / "run", result_path=tmp_path / "result.json"),
+        engine=engine,
+        wiki=None,
+    )
+
+    async def scenario() -> tuple[str, str]:
+        async with Client(server.mcp) as client:
+            card_id = engine.view()["hand"][0]["id"]
+            result = await call(client, "balatro_play_hand", {"card_ids": [card_id]})
+            assert not result.is_error
+            turn = await read(client, "balatro://turn")
+            run_info = await read(client, "balatro://run")
+            return turn, run_info
+
+    turn, run_info = asyncio.run(scenario())
+
+    assert server.ended
+    payload = verify_run(tmp_path)
+    assert payload["ended"] == ending
+    assert payload["won"] is won
+    assert payload["phase"] == phase
+    assert payload["max_ante"] == ante
+    assert server.final_result == payload
+    assert f"Ended: {ending} · won: {label}" in turn
+    assert f"Won: {label}" in run_info
+
+    events = event_stream.verified_events(tmp_path)
+    assert events is not None
+    assert events[-1]["result"] == payload
+    assert events[-1]["state"]["won"] is won
+    assert events[-1]["state"]["phase"] == phase
+    assert events[-1]["replay"]["phase"] == phase
+    assert events[-1]["replay"]["ante"] == ante
 
 
 async def enter_shop(client: Client, server: BenchServer) -> None:
