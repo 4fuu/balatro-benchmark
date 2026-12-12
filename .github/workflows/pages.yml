@@ -15,10 +15,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      REPLAY_ART: >-
+        ${{ github.repository == '4fuu/balatro-benchmark' &&
+            github.ref == 'refs/heads/main' &&
+            secrets.BALATRO_ASSETS_DEPLOY_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -27,6 +37,29 @@ jobs:
       - name: Install
         working-directory: site
         run: npm ci
+      - name: Check out private replay assets
+        if: env.REPLAY_ART == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: 4fuu/balatro-benchmark-assets
+          ref: 970f2a44b31cb9f5d29e6d5d169ac591ed1450a2
+          path: .private-assets
+          ssh-key: ${{ secrets.BALATRO_ASSETS_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Stage replay assets
+        if: env.REPLAY_ART == 'true'
+        working-directory: .private-assets/assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$GITHUB_WORKSPACE/site/replay-assets"
+          mkdir "$dest"
+          find playing-cards jokers negative-jokers tarot spectral planet vouchers booster-packs \
+            -maxdepth 1 -type f -name '*.png' ! -name '*(Old).png' \
+            ! -name 'Locked *' ! -name 'Undiscovered *' ! -name 'Booster Pack (empty*' \
+            -exec cp --parents -t "$dest" {} +
+          cp --parents 'decks/Red Deck.png' 'card-modifiers/Stone Card.png' "$dest"
+          test "$(find "$dest/playing-cards" -name '*.png' | wc -l)" -eq 52
       - name: Build
         working-directory: site
         run: npm run build
@@ -34,13 +67,5 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
