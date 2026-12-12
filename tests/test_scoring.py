@@ -585,7 +585,7 @@ def test_a_stream_without_successful_game_events_is_unverified(tmp_path: Path) -
     assert evaluate_run(run) is None
 
 
-def test_the_score_cli_discovers_labels_and_writes_its_output(tmp_path: Path) -> None:
+def test_the_v1_score_cli_discovers_labels_and_writes_its_output(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
     make_run(runs, "20261210-000080Z-alpha-model-AAAAAA", seed="AAAAAA", max_ante=3)
     make_run(
@@ -601,6 +601,8 @@ def test_the_score_cli_discovers_labels_and_writes_its_output(tmp_path: Path) ->
         [
             sys.executable,
             str(ROOT / "tools" / "score.py"),
+            "--standard",
+            "v1",
             "--runs-dir",
             str(runs),
             "--out",
