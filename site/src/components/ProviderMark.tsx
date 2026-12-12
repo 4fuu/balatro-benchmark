@@ -14,7 +14,7 @@ export const ProviderMark: Component<{ provider?: string | null }> = props => {
           <img
             src={`${import.meta.env.BASE_URL}provider-marks/${mark()}.svg`}
             alt=""
-            class="h-4 w-4 shrink-0"
+            class="h-4 w-4 shrink-0 -translate-y-px"
           />
         </Show>
         <span class="truncate text-[12.5px] text-ink-3">{name()}</span>
