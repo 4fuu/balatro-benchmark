@@ -22,6 +22,74 @@ interface Props {
   next?: ReplayFrame;
 }
 
+/** Only these exact ids have art in `public/jokers`; everything else stays text. */
+const JOKER_ART: Record<string, string> = {
+  j_joker: 'joker',
+  j_blueprint: 'blueprint',
+  j_triboulet: 'triboulet',
+  j_perkeo: 'perkeo',
+};
+
+const jokerLayerUrl = (sprite: string, layer: 'bg' | 'fg'): string =>
+  `${import.meta.env.BASE_URL}jokers/${sprite}-${layer}.png`;
+
+const JokerTile: Component<{
+  joker: { key: string; name?: string; edition?: string };
+  added: boolean;
+}> = props => {
+  const sprite = () => JOKER_ART[props.joker.key];
+
+  return (
+    <div
+      class={[
+        'relative flex h-[64px] w-[calc(50%-4px)] min-w-0 items-center gap-2 overflow-hidden rounded-[9px] px-2 py-1.5 transition-colors duration-300 max-[359px]:gap-1.5 max-[359px]:px-1.5 sm:w-[152px]',
+        props.added
+          ? 'bg-[#17130A] shadow-[inset_0_0_0_1px_rgba(230,194,122,0.55)]'
+          : 'bg-[#0E1118] shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)]',
+      ]}
+    >
+      <Show
+        when={sprite()}
+        fallback={
+          <span class="block h-[5px] w-[5px] shrink-0 rotate-45 bg-gold/70" aria-hidden="true" />
+        }
+      >
+        {id => (
+          <span
+            class="relative block h-[52px] w-[39px] shrink-0 overflow-hidden rounded-[3px] bg-[#070910] max-[359px]:h-[46px] max-[359px]:w-[34px]"
+            aria-hidden="true"
+          >
+            <img
+              src={jokerLayerUrl(id(), 'bg')}
+              alt=""
+              width="142"
+              height="190"
+              class="absolute inset-0 h-full w-full object-contain [image-rendering:pixelated]"
+            />
+            <img
+              src={jokerLayerUrl(id(), 'fg')}
+              alt=""
+              width="142"
+              height="190"
+              class="absolute inset-0 h-full w-full object-contain [image-rendering:pixelated]"
+            />
+          </span>
+        )}
+      </Show>
+      <span class="flex min-w-0 flex-1 flex-col gap-1">
+        <span class="line-clamp-2 break-words text-[12px] leading-[1.2] text-ink">
+          {itemName(props.joker.key, props.joker.name)}
+        </span>
+        <Show when={props.added}>
+          <span class="self-start rounded-full bg-gold/16 px-1.5 py-[2px] text-[9.5px] leading-none text-gold">
+            {t(RC.table.added)}
+          </span>
+        </Show>
+      </span>
+    </div>
+  );
+};
+
 const ShopRow: Component<{ title: string; items: ReplayShopItem[] }> = props => (
   <div>
     <div class="text-[10.5px] tracking-[0.08em] text-ink-3">{props.title}</div>
@@ -268,24 +336,7 @@ export const BalatroTableStage: Component<Props> = props => {
             >
               <div class="mt-2.5 flex flex-wrap gap-2">
                 <For each={jokerList()}>
-                  {j => (
-                    <div
-                      class={[
-                        'relative flex min-w-[104px] flex-col gap-3 rounded-[9px] px-2.5 py-2 transition-colors duration-300',
-                        f().justAddedJokers.includes(j.key)
-                          ? 'bg-[#17130A] shadow-[inset_0_0_0_1px_rgba(230,194,122,0.55)]'
-                          : 'bg-[#0E1118] shadow-[inset_0_0_0_1px_rgba(245,242,235,0.08)]',
-                      ]}
-                    >
-                      <span class="block h-[5px] w-[5px] rotate-45 bg-gold/70" />
-                      <span class="text-[12.5px] leading-tight text-ink">{itemName(j.key, j.name)}</span>
-                      <Show when={f().justAddedJokers.includes(j.key)}>
-                        <span class="absolute top-2 right-2 rounded-full bg-gold/16 px-1.5 py-[2px] text-[9.5px] leading-none text-gold">
-                          {t(RC.table.added)}
-                        </span>
-                      </Show>
-                    </div>
-                  )}
+                  {j => <JokerTile joker={j} added={f().justAddedJokers.includes(j.key)} />}
                 </For>
               </div>
             </Show>
