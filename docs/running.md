@@ -225,15 +225,14 @@ deltas. It stays local; the public bundle is described in
 
 ## Integrity checks
 
-- Every real move must appear in `events.jsonl`. A game whose agent stopped early
-  has no terminal result and must not be scored.
+- Every real move must appear in `events.jsonl`. Count a voluntary stop only when the server confirms progress and the client finished cleanly. Never infer a loss from missing results.
 - Agents may write helper scripts: a local rules model, odds arithmetic, a state
   tracker. The briefing says so. That is strategy aid, not a bypass. A bypass
   would be moves that never reach the MCP server, or reads of the engine, the
   seed's reconstruction, or the result path.
 - Compare `tool_calls` against the event log, and read `compose.log` for attempts
   to reach anything outside the game server.
-- Before scoring, confirm each run carries a complete live state snapshot set or a hash-verified legacy replay. See [Scoring Standard v1](scoring.md) for the verification gate.
+- Before scoring, confirm each run carries a complete live state snapshot set or a hash-verified legacy replay. See [Scoring Standard v2](scoring.md) for the verification rules.
 
 ## Adding a client
 
