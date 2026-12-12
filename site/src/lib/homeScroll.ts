@@ -3,14 +3,14 @@ import { gsap, reducedMotion } from './motion';
 const SCROLLBAR_CLASS = 'home-scroll-hidden';
 /** The assisted move has one duration regardless of distance or wheel size. */
 const TRANSITION_SECONDS = 0.65;
-/** One intercepted notch still moves immediately and stops on its own. */
-const NUDGE_SECONDS = 0.16;
 /** Pulses older than this do not belong to the same downward gesture. */
 const PULSE_WINDOW_MS = 250;
-/** A trackpad stream arrives near the frame rate; wheel notches do not. */
-const PULSE_GAP_MS = 32;
+/** Only events delivered in one input batch are collapsed as duplicates. */
+const PULSE_GAP_MS = 8;
 /** A one-line notch can be small, but not as small as a trackpad tick. */
 const MIN_PULSE_PX = 32;
+/** Chrome's one-line wheel sends 33.333px, so equal subpixel sizes are valid. */
+const NOTCH_EPSILON_PX = 0.6;
 /** A full-page wheel event keeps its native page step. */
 const MAX_PULSE_FRACTION = 0.6;
 /** Near the board, native scrolling is enough; never pull the user back. */
@@ -22,8 +22,6 @@ interface Pulse {
   at: number;
   size: number;
 }
-
-type Mode = 'idle' | 'nudge' | 'board';
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), max);
@@ -41,29 +39,36 @@ function landingForLeaderboard(): number | null {
 
 /**
  * A pulse must look like a discrete mouse notch, not one sample of a trackpad
- * stream: vertical, substantial, whole-pixel, and not a page-sized step.
- * Trackpads send fractional, closely spaced deltas; page and line modes keep
- * their native stepping because this code never guesses their pixel size.
+ * stream: vertical, substantial, and not a page-sized step. Small trackpad
+ * ticks stay below the threshold; page and line modes keep their native
+ * stepping because this code never guesses their pixel size.
  */
 function notchSize(event: WheelEvent): number | null {
   if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return null;
   if (event.deltaY < MIN_PULSE_PX) return null;
   if (event.deltaY > window.innerHeight * MAX_PULSE_FRACTION) return null;
   if (Math.abs(event.deltaX) > Math.abs(event.deltaY) * 0.3) return null;
-  return Math.abs(event.deltaY - Math.round(event.deltaY)) < 0.01 ? event.deltaY : null;
+  return event.deltaY;
+}
+
+/** A wheel setting repeats its notch size; trackpad inertia drifts. */
+function sameNotchSize(a: number, b: number): boolean {
+  return Math.abs(a - b) <= NOTCH_EPSILON_PX;
 }
 
 /**
  * Wheel input stays native over dialogs, inside the board, and inside any
  * vertical child scroller (including its native chaining at the edges).
  */
-function keepNativeTarget(event: WheelEvent): boolean {
+function keepNativeTarget(event: WheelEvent, pending: boolean): boolean {
   if (document.querySelector('[role="dialog"][aria-modal="true"]')) return true;
 
   for (const node of event.composedPath()) {
     if (!(node instanceof HTMLElement)) continue;
     if (node === document.body || node === document.documentElement) break;
-    if (node.id === 'leaderboard') return true;
+    // The page can move the board under a still pointer between two notches;
+    // only a new gesture that starts over the board should be native.
+    if (node.id === 'leaderboard' && !pending) return true;
     if (node.tagName === 'INPUT' || node.tagName === 'TEXTAREA' || node.tagName === 'SELECT') {
       return true;
     }
@@ -83,7 +88,7 @@ export function attachHomeScroll(): () => void {
   root.style.setProperty('--home-scrollbar-gutter', `${gutter}px`);
   root.classList.add(SCROLLBAR_CLASS);
 
-  let mode: Mode = 'idle';
+  let boardActive = false;
   let lastPulse: Pulse | null = null;
   let lastWheelAt = -Infinity;
   let target = 0;
@@ -111,27 +116,34 @@ export function attachHomeScroll(): () => void {
 
   const stop = () => {
     clearMotion();
-    mode = 'idle';
+    boardActive = false;
     lastPulse = null;
   };
 
-  const animateTo = (to: number, seconds: number, done: () => void) => {
+  const finishBoard = () => {
+    boardActive = false;
+    target = 0;
+    lastPulse = null;
+  };
+
+  const beginBoard = (landing: number) => {
     clearMotion();
+    boardActive = true;
+    target = landing;
     const id = runId;
-    target = to;
     startFrame = requestAnimationFrame(() => {
       startFrame = 0;
-      if (id !== runId) return;
+      if (id !== runId || !boardActive) return;
       state.y = window.scrollY;
-      if (Math.abs(target - state.y) < 0.5) {
+      if (target - state.y < 0.5) {
         state.y = target;
         write();
-        done();
+        finishBoard();
         return;
       }
       tween = gsap.to(state, {
         y: target,
-        duration: seconds,
+        duration: TRANSITION_SECONDS,
         ease: 'power2.out',
         overwrite: true,
         onUpdate: write,
@@ -140,20 +152,15 @@ export function attachHomeScroll(): () => void {
           tween = null;
           state.y = target;
           write();
-          done();
+          finishBoard();
         },
       });
     });
   };
 
-  const nudge = (size: number) => {
-    const from = window.scrollY;
-    const to = clamp(from + size, 0, maxScroll());
-    if (to <= from) return;
-    mode = 'nudge';
-    animateTo(to, NUDGE_SECONDS, () => {
-      if (mode === 'nudge') mode = 'idle';
-    });
+  /** The first notch has to land before a same-frame second event is read. */
+  const moveNow = (size: number) => {
+    window.scrollBy({ top: size, behavior: 'instant' as ScrollBehavior });
   };
 
   const onWheel = (event: WheelEvent) => {
@@ -163,24 +170,26 @@ export function attachHomeScroll(): () => void {
     const dense = now - lastWheelAt < PULSE_GAP_MS;
     lastWheelAt = now;
 
+    if (lastPulse && now - lastPulse.at > PULSE_WINDOW_MS) lastPulse = null;
+
     if (event.defaultPrevented) return;
 
-    if (mode === 'board') {
+    if (boardActive) {
+      // A non-cancelable event has already won; stop writing over it.
       if (
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
         event.shiftKey ||
         event.deltaY <= 0 ||
-        Math.abs(event.deltaX) > Math.abs(event.deltaY) * 0.3
+        Math.abs(event.deltaX) > Math.abs(event.deltaY) * 0.3 ||
+        !event.cancelable
       ) {
         stop();
         return;
       }
       // A continued downward gesture neither restarts nor extends the move.
-      // The page moving under a still pointer must not count as entering the
-      // board; only a new gesture after the move does.
-      if (event.cancelable) event.preventDefault();
+      event.preventDefault();
       return;
     }
 
@@ -191,44 +200,37 @@ export function attachHomeScroll(): () => void {
       event.metaKey ||
       event.altKey ||
       event.shiftKey ||
-      keepNativeTarget(event)
+      keepNativeTarget(event, lastPulse !== null)
     ) {
       stop();
       return;
     }
 
-    if (reducedMotion()) return;
-    if (!event.cancelable) return;
+    if (reducedMotion() || !event.cancelable) {
+      stop();
+      return;
+    }
 
     const size = notchSize(event);
     if (size === null) {
-      if (mode === 'nudge') stop();
-      lastPulse = null;
+      stop();
       return;
     }
 
-    // Fine-grained streams never count, even if a light touch emits many
-    // events. The notch already followed the input; a stream ends the gesture.
+    // A trackpad stream arrives in one batch; do not add resistance to it.
     if (dense) {
-      if (mode === 'nudge') stop();
-      lastPulse = null;
+      stop();
       return;
     }
 
-    if (lastPulse && now - lastPulse.at > PULSE_WINDOW_MS) lastPulse = null;
-
-    if (lastPulse && lastPulse.size === size) {
+    if (lastPulse && sameNotchSize(lastPulse.size, size)) {
       const landing = landingForLeaderboard();
       if (landing !== null && landing - window.scrollY >= MIN_REMAINING_PX) {
-        // The first notch already followed the wheel. The second one confirms
-        // continuous intent, so take over from the current position without a
-        // pause and cover the remaining distance in one fixed-duration move.
+        // The first notch already moved exactly. The second matching notch
+        // confirms intent, so cover the remaining distance in one fixed move.
         event.preventDefault();
-        mode = 'board';
         lastPulse = null;
-        animateTo(landing, TRANSITION_SECONDS, () => {
-          if (mode === 'board') mode = 'idle';
-        });
+        beginBoard(landing);
         return;
       }
     }
@@ -238,12 +240,11 @@ export function attachHomeScroll(): () => void {
       return;
     }
 
-    // Chrome stops making notches in a gesture cancelable once native
-    // scrolling begins, so replay this first notch here; only a notch-shaped
-    // event is taken, and it still moves its exact distance and stops.
+    // Chrome makes later notches non-cancelable once a native scroll starts,
+    // so the first notch is taken here; it moves immediately and stops.
     event.preventDefault();
+    moveNow(size);
     lastPulse = { at: now, size };
-    nudge(size);
   };
 
   const onInterrupt = () => stop();
