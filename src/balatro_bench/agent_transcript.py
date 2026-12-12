@@ -78,6 +78,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         logs = pi_segments.segment_paths(args.log)
+        if len(logs) == 1 and pi_segments.has_recovery_evidence(args.log.parent):
+            raise pi_segments.RecoveryError(
+                "the archive is missing a resume segment"
+            )
     except pi_segments.RecoveryError as exc:
         print(f"agent transcript: {exc}", file=sys.stderr)
         return 2

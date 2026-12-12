@@ -106,7 +106,29 @@ def test_recovery_accepts_crash_after_a_completed_tool_call(tmp_path: Path, caps
     assert err == ""
 
 
-def test_recovery_accepts_zero_exit_without_a_response(tmp_path: Path, capsys) -> None:
+def test_recovery_rejects_zero_exit_with_only_a_header(tmp_path: Path, capsys) -> None:
+    events = [
+        {
+            "type": "session",
+            "version": 3,
+            "id": "01a26974-0000-7000-8000-000000000077",
+            "timestamp": "2026-12-12T10:00:00.000Z",
+            "cwd": "/run/agent",
+        },
+    ]
+    write_prefix(tmp_path, [start_event()])
+    write_log(tmp_path / "agent.log", events)
+    (tmp_path / "agent.log.exit").write_text("0\n", encoding="utf-8")
+
+    code, out, err = run_recovery(tmp_path, capsys)
+
+    assert code != 0
+    assert out == ""
+
+
+def test_recovery_accepts_an_explicit_provider_failure_without_a_response(
+    tmp_path: Path, capsys
+) -> None:
     events = [
         {
             "type": "session",
@@ -116,6 +138,7 @@ def test_recovery_accepts_zero_exit_without_a_response(tmp_path: Path, capsys) -
             "cwd": "/run/agent",
         },
         {"type": "agent_start"},
+        {"type": "auto_retry_end", "success": False, "attempt": 30},
         {"type": "agent_settled", "aborted": False},
     ]
     write_prefix(tmp_path, [start_event()])
@@ -127,6 +150,22 @@ def test_recovery_accepts_zero_exit_without_a_response(tmp_path: Path, capsys) -
     assert code == 0
     assert out == "01a26974-0000-7000-8000-000000000077\n"
     assert err == ""
+
+
+@pytest.mark.parametrize(
+    "fixture_name",
+    ["resumed.jsonl", "length.jsonl", "aborted.jsonl"],
+)
+def test_recovery_rejects_signal_exits_with_explicit_stop_evidence(
+    tmp_path: Path, capsys, fixture_name: str
+) -> None:
+    write_prefix(tmp_path, [start_event()])
+    write_segment(tmp_path, "agent.log", fixture_name, 137)
+
+    code, out, err = run_recovery(tmp_path, capsys)
+
+    assert code != 0
+    assert out == ""
 
 
 @pytest.mark.parametrize(
@@ -394,6 +433,279 @@ def test_recovered_archive_rejects_a_missing_exit_file(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="exit code"):
         verify_run(run_dir, run_token=TOKEN, require_live=True)
+
+
+
+def terminal_run(
+    actions: int, names: list[str] | None = None
+) -> tuple[list[dict], dict]:
+    result = terminal_result(seed=SEED)
+    result.update(steps=actions, tool_calls=actions, state_hash="final-hash")
+    names = names or ["play_hand"] * actions
+    events = [start_event()]
+    for number, name in enumerate(names, start=1):
+        event = action_event(card_ids=[1, 2])
+        event["name"] = f"balatro_{name}"
+        event["seq"] = number + 1
+        event["state"] = {
+            "phase": "game_over" if number == actions else "selecting_hand",
+            "steps": number,
+            "state_hash": result["state_hash"] if number == actions else f"action-{number}",
+        }
+        events.append(event)
+    run = {"seed": SEED, "deck": "b_red", "stake": 1, "token": TOKEN}
+    events.append(
+        {
+            "seq": actions + 2,
+            "ts": "2026-12-12T00:00:02Z",
+            "kind": "lifecycle",
+            "name": "result",
+            "arguments": {},
+            "ok": True,
+            "error": None,
+            "duration_ms": 0.0,
+            "state": {
+                "phase": "game_over",
+                "ante": result["max_ante"],
+                "steps": actions,
+                "state_hash": result["state_hash"],
+                "won": False,
+            },
+            "replay": {"phase": "game_over", "ante": result["max_ante"]},
+            "result": dict(result),
+            "run": run,
+        }
+    )
+    return events, result
+
+
+def test_recovery_rejects_a_fourth_restart(tmp_path: Path, capsys) -> None:
+    write_prefix(tmp_path, [start_event()])
+    write_segment(tmp_path, "agent.log", "crashed.jsonl", 137)
+    for number in range(1, 4):
+        write_segment(tmp_path, f"agent.resume-{number}.log", "crashed.jsonl", 137)
+
+    code, out, err = run_recovery(tmp_path, capsys)
+
+    assert code != 0
+    assert out == ""
+    assert "three pi restarts" in err
+
+
+
+def resumed_with_action(name: str) -> list[dict]:
+    events = fixture("resumed.jsonl")
+    final_index = next(
+        index
+        for index, event in enumerate(events)
+        if event.get("type") == "message_end"
+        and event.get("message", {}).get("role") == "assistant"
+    )
+    assistant = {
+        "role": "assistant",
+        "content": [
+            {"type": "toolCall", "id": "call-play-1", "name": name, "arguments": {"card_ids": [1, 2]}}
+        ],
+        "stopReason": "toolUse",
+        "usage": {
+            "input": 10,
+            "output": 2,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 12,
+        },
+    }
+    inserted = [
+        {"type": "turn_start"},
+        {"type": "message_end", "message": assistant},
+        {
+            "type": "tool_execution_start",
+            "toolCallId": "call-play-1",
+            "toolName": name,
+            "args": {"card_ids": [1, 2]},
+        },
+        {
+            "type": "tool_execution_end",
+            "toolCallId": "call-play-1",
+            "toolName": name,
+            "result": {"content": [{"type": "text", "text": "OK"}], "details": {"ok": True}},
+            "isError": False,
+        },
+        {
+            "type": "message_end",
+            "message": {
+                "role": "toolResult",
+                "toolCallId": "call-play-1",
+                "toolName": name,
+                "content": [{"type": "text", "text": "OK"}],
+                "isError": False,
+            },
+        },
+        {"type": "turn_end", "message": assistant, "toolResults": []},
+    ]
+    events[final_index:final_index] = inserted
+    return events
+
+
+def test_two_segments_with_different_actions_reuse_the_same_id(
+    tmp_path: Path,
+) -> None:
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    events, result = terminal_run(2, names=["play_hand", "discard_hand"])
+    write_prefix(run_dir, events)
+    (run_dir / "server-result.json").write_text(
+        json.dumps(result) + "\n", encoding="utf-8"
+    )
+    write_segment(run_dir, "agent.log", "crashed.jsonl", 137)
+    write_log(run_dir / "agent.resume-1.log", resumed_with_action("discard_hand"))
+    (run_dir / "agent.resume-1.log.exit").write_text("0\n", encoding="utf-8")
+    build_transcript(run_dir)
+
+    transcript = json.loads((run_dir / "transcript.json").read_text(encoding="utf-8"))
+    assert [call["name"] for call in transcript["tool_calls"]] == [
+        "play_hand",
+        "discard_hand",
+    ]
+    assert transcript["usage"]["requests"] == 3
+    assert verify_run(run_dir, run_token=TOKEN, require_live=True) == result
+
+
+def test_recovered_archive_allows_three_restarts_and_reused_ids(
+    tmp_path: Path,
+) -> None:
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    events, result = terminal_run(3)
+    write_prefix(run_dir, events)
+    (run_dir / "server-result.json").write_text(
+        json.dumps(result) + "\n", encoding="utf-8"
+    )
+    write_segment(run_dir, "agent.log", "crashed.jsonl", 137)
+    write_segment(run_dir, "agent.resume-1.log", "crashed.jsonl", 137)
+    write_segment(run_dir, "agent.resume-2.log", "crashed.jsonl", 137)
+    write_segment(run_dir, "agent.resume-3.log", "resumed.jsonl", 0)
+    build_transcript(run_dir)
+
+    transcript = json.loads((run_dir / "transcript.json").read_text(encoding="utf-8"))
+    assert [call["name"] for call in transcript["tool_calls"]] == [
+        "play_hand",
+        "play_hand",
+        "play_hand",
+    ]
+    assert transcript["usage"]["requests"] == 4
+    assert transcript["usage"]["input"] == 40
+    assert transcript["usage"]["output"] == 8
+    assert len(transcript["segments"]) == 4
+    assert verify_run(run_dir, run_token=TOKEN, require_live=True) == result
+
+
+def test_collect_keeps_segment_order_and_reused_ids_across_processes() -> None:
+    first = fixture("crashed.jsonl")
+    second = fixture("crashed.jsonl")
+    assistant = None
+    for event in second:
+        if event.get("type") != "message_end":
+            continue
+        message = event.get("message")
+        if not isinstance(message, dict) or message.get("role") != "assistant":
+            continue
+        message["content"] = [
+            {"type": "toolCall", "id": "call-play-1", "name": "discard_hand", "arguments": {"card_ids": [3, 4]}}
+        ]
+        assistant = message
+    assert assistant is not None
+    second.append({"type": "agent_end", "messages": [assistant], "willRetry": False})
+
+    _, tool_calls, usage = pi_client._collect(first + second)
+
+    assert [call["name"] for call in tool_calls] == ["play_hand", "discard_hand"]
+    assert usage["requests"] == 2
+
+
+def test_recovered_archive_rejects_a_missing_resume_log_with_its_exit(
+    tmp_path: Path,
+) -> None:
+    run_dir, _ = recovered_run(tmp_path)
+    build_transcript(run_dir)
+    (run_dir / "agent.resume-1.log").unlink()
+
+    with pytest.raises(RuntimeError, match="no segment log"):
+        verify_run(run_dir, run_token=TOKEN, require_live=True)
+
+
+def test_recovered_archive_rejects_missing_logs_but_kept_transcript_segments(
+    tmp_path: Path,
+) -> None:
+    run_dir, _ = recovered_run(tmp_path)
+    build_transcript(run_dir)
+    (run_dir / "agent.resume-1.log").unlink()
+    (run_dir / "agent.resume-1.log.exit").unlink()
+
+    with pytest.raises(RuntimeError, match="no resume segment"):
+        verify_run(run_dir, run_token=TOKEN, require_live=True)
+
+
+def test_recovered_archive_rejects_a_concatenated_agent_log(
+    tmp_path: Path,
+) -> None:
+    run_dir, _ = recovered_run(tmp_path)
+    build_transcript(run_dir)
+    write_log(
+        run_dir / "agent.log",
+        fixture("crashed.jsonl") + fixture("resumed.jsonl"),
+    )
+    (run_dir / "agent.resume-1.log").unlink()
+    (run_dir / "agent.resume-1.log.exit").unlink()
+
+    with pytest.raises(RuntimeError, match="exactly one pi session header"):
+        verify_run(run_dir, run_token=TOKEN, require_live=True)
+
+
+def test_transcript_refuses_an_orphan_resume_exit(tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    write_segment(run_dir, "agent.log", "crashed.jsonl", 137)
+    (run_dir / "agent.resume-1.log.exit").write_text("0\n", encoding="utf-8")
+
+    ret = transcript_main(
+        [
+            "--log",
+            str(run_dir / "agent.log"),
+            "--out",
+            str(run_dir / "transcript.json"),
+            "--exit-code",
+            "137",
+            "--require-agent-exit",
+        ]
+    )
+
+    assert ret == 2
+
+
+def test_transcript_refuses_recovery_metadata_without_logs(tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    write_segment(run_dir, "agent.log", "crashed.jsonl", 137)
+    (run_dir / "transcript.json").write_text(
+        json.dumps({"segments": [{"log": "agent.log"}, {"log": "agent.resume-1.log"}]}),
+        encoding="utf-8",
+    )
+
+    ret = transcript_main(
+        [
+            "--log",
+            str(run_dir / "agent.log"),
+            "--out",
+            str(run_dir / "transcript.json"),
+            "--exit-code",
+            "137",
+            "--require-agent-exit",
+        ]
+    )
+
+    assert ret == 2
 
 
 def test_crash_and_resume_count_each_request_and_action_once(tmp_path: Path) -> None:

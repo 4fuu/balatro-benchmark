@@ -88,35 +88,83 @@ class Archive:
         return len(self.segments) - 1
 
 
-def _error(message: str) -> RecoveryError:
-    return RecoveryError(message)
-
-
 def _session_header(events: Sequence[Mapping[str, Any]]) -> Mapping[str, Any]:
     positions = [
         index for index, event in enumerate(events) if event.get("type") == "session"
     ]
     if positions != [0]:
-        raise _error("a segment does not start with exactly one pi session header")
+        raise RecoveryError("a segment does not start with exactly one pi session header")
     header = events[0]
     session_id = header.get("id")
     if not isinstance(session_id, str) or not _SESSION_ID.fullmatch(session_id):
-        raise _error("a segment has no valid pi session id")
+        raise RecoveryError("a segment has no valid pi session id")
     cwd = header.get("cwd")
     timestamp = header.get("timestamp")
     if not isinstance(cwd, str) or not cwd:
-        raise _error("a segment has no session working directory")
+        raise RecoveryError("a segment has no session working directory")
     if not isinstance(timestamp, str) or not timestamp:
-        raise _error("a segment has no session timestamp")
+        raise RecoveryError("a segment has no session timestamp")
     return header
+
+
+def reject_orphan_resume_exits(directory: Path) -> None:
+    """Reject an exit-code file whose resume log is missing."""
+    for path in Path(directory).iterdir():
+        if (
+            path.is_file()
+            and path.name.startswith("agent.resume-")
+            and path.name.endswith(".log.exit")
+        ):
+            log = path.with_name(path.name[:-5])
+            if not log.is_file():
+                raise RecoveryError("a resume exit code has no segment log")
+
+
+def has_recovery_evidence(directory: Path) -> bool:
+    """True when any artifact proves this run used more than one pi process.
+
+    The check is deliberately broader than the resume logs: a leftover exit
+    file, transcript segment list, session id, or a second session header in
+    ``agent.log`` must not let a damaged archive pass as a single segment.
+    """
+    directory = Path(directory)
+    reject_orphan_resume_exits(directory)
+    for path in directory.iterdir():
+        if (
+            path.is_file()
+            and path.name.startswith("agent.resume-")
+            and path.name.endswith(".log")
+        ):
+            return True
+
+    transcript_path = directory / "transcript.json"
+    if transcript_path.is_file():
+        try:
+            transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return True
+        if isinstance(transcript, dict):
+            segments = transcript.get("segments")
+            if isinstance(segments, list) and len(segments) > 1:
+                return True
+            if transcript.get("session_id"):
+                return True
+
+    log = directory / "agent.log"
+    if log.is_file():
+        events = pi_client._events(log.read_text(encoding="utf-8", errors="replace"))
+        if sum(1 for event in events if event.get("type") == "session") > 1:
+            return True
+    return False
 
 
 def segment_paths(first_log: Path) -> list[Path]:
     first = Path(first_log)
     if not first.is_file():
-        raise _error("the initial agent log is missing")
+        raise RecoveryError("the initial agent log is missing")
     if first.name != "agent.log":
         return [first]
+    reject_orphan_resume_exits(first.parent)
 
     resumes: list[tuple[int, Path]] = []
     for path in sorted(first.parent.iterdir()):
@@ -126,14 +174,14 @@ def segment_paths(first_log: Path) -> list[Path]:
             continue
         match = _SEGMENT_NAME.fullmatch(path.name)
         if match is None or path.name != f"agent.resume-{int(match.group(1))}.log":
-            raise _error("the archive has an unrecognized resume segment")
+            raise RecoveryError("the archive has an unrecognized resume segment")
         resumes.append((int(match.group(1)), path))
     resumes.sort()
     numbers = [number for number, _ in resumes]
     if numbers != list(range(1, len(numbers) + 1)):
-        raise _error("the archive is missing a resume segment")
+        raise RecoveryError("the archive is missing a resume segment")
     if len(resumes) > MAX_RESUMES:
-        raise _error("the game used more than three pi restarts")
+        raise RecoveryError("the game used more than three pi restarts")
     return [first, *(path for _, path in resumes)]
 
 
@@ -144,17 +192,17 @@ def exit_path(log: Path) -> Path:
 def read_exit_code(path: Path, fallback: int | None) -> int:
     if not path.is_file():
         if fallback is None:
-            raise _error(f"the exit code for {path.name} is missing")
+            raise RecoveryError(f"the exit code for {path.name} is missing")
         return fallback
     try:
         text = path.read_text(encoding="utf-8").strip()
     except OSError as exc:
-        raise _error(f"could not read the exit code for {path.name}") from exc
+        raise RecoveryError(f"could not read the exit code for {path.name}") from exc
     if not _EXIT_CODE.fullmatch(text):
-        raise _error(f"the exit code for {path.name} is not an integer")
+        raise RecoveryError(f"the exit code for {path.name} is not an integer")
     value = int(text)
     if not 0 <= value <= 255:
-        raise _error(f"the exit code for {path.name} is out of range")
+        raise RecoveryError(f"the exit code for {path.name} is out of range")
     return value
 
 
@@ -189,7 +237,7 @@ def _tool_state(
         if kind == "message_end":
             message = event.get("message")
             if not isinstance(message, Mapping):
-                raise _error("a pi message event has no message")
+                raise RecoveryError("a pi message event has no message")
             role = message.get("role")
             if role == "assistant":
                 content = message.get("content")
@@ -201,13 +249,13 @@ def _tool_state(
                         name = block.get("name")
                         arguments = block.get("arguments")
                         if not isinstance(identity, str) or not identity:
-                            raise _error("a pi tool call has no id")
+                            raise RecoveryError("a pi tool call has no id")
                         if not isinstance(name, str) or not name:
-                            raise _error("a pi tool call has no name")
+                            raise RecoveryError("a pi tool call has no name")
                         if not isinstance(arguments, Mapping):
-                            raise _error("a pi tool call has no argument object")
+                            raise RecoveryError("a pi tool call has no argument object")
                         if identity in seen:
-                            raise _error("a pi tool call id appears twice")
+                            raise RecoveryError("a pi tool call id appears twice")
                         seen.add(identity)
                         calls.append((identity, name, dict(arguments)))
             elif role == "toolResult":
@@ -225,27 +273,27 @@ def _tool_state(
         elif kind == "tool_execution_start":
             identity = event.get("toolCallId")
             if not isinstance(identity, str) or not identity:
-                raise _error("a pi tool execution has no id")
+                raise RecoveryError("a pi tool execution has no id")
             if identity in starts or identity in ends:
-                raise _error("a pi tool execution id appears twice")
+                raise RecoveryError("a pi tool execution id appears twice")
             starts[identity] = index
         elif kind == "tool_execution_end":
             identity = event.get("toolCallId")
             if not isinstance(identity, str) or not identity:
-                raise _error("a pi tool execution has no id")
+                raise RecoveryError("a pi tool execution has no id")
             if identity in starts:
                 if starts[identity] >= index:
-                    raise _error("a pi tool execution ended before it started")
+                    raise RecoveryError("a pi tool execution ended before it started")
             elif identity in ends:
-                raise _error("a pi tool execution id appears twice")
+                raise RecoveryError("a pi tool execution id appears twice")
             else:
-                raise _error("a pi tool execution ended without starting")
+                raise RecoveryError("a pi tool execution ended without starting")
             ends.add(identity)
 
     if set(starts) != ends:
-        raise _error("a pi tool call was still running when the process ended")
+        raise RecoveryError("a pi tool call was still running when the process ended")
     if any(identity not in results for identity, _, _ in calls):
-        raise _error("a pi tool call has no result")
+        raise RecoveryError("a pi tool call has no result")
     return calls
 
 
@@ -273,30 +321,39 @@ def _event_actions(events: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
             continue
         arguments = event.get("arguments")
         if not isinstance(arguments, Mapping):
-            raise _error("a game action event has no argument object")
+            raise RecoveryError("a game action event has no argument object")
         actions.append({"name": action, "arguments": dict(arguments)})
     return actions
 
 
-def _no_response(events: Sequence[Mapping[str, Any]]) -> bool:
-    """True for a zero-exit pi run that produced a session but no response."""
-    if _aborted(events):
-        return False
+def _final_stop_reason(events: Sequence[Mapping[str, Any]]) -> str | None:
+    for event in reversed(events):
+        if event.get("type") != "message_end":
+            continue
+        message = event.get("message")
+        if isinstance(message, Mapping) and message.get("role") == "assistant":
+            reason = message.get("stopReason")
+            return reason if isinstance(reason, str) else None
+    return None
+
+
+def _explicit_provider_failure(events: Sequence[Mapping[str, Any]]) -> bool:
+    """True only when pi recorded an explicit failed provider attempt."""
     for event in events:
-        kind = event.get("type")
-        if kind == "message_end":
-            message = event.get("message")
-            if isinstance(message, Mapping) and message.get("role") == "assistant":
-                return False
-        if kind in {"tool_execution_start", "tool_execution_end"}:
-            return False
-        if kind == "agent_end":
+        if event.get("type") == "auto_retry_end" and event.get("success") is False:
+            return True
+        if event.get("type") == "agent_end":
             messages = event.get("messages")
-            if isinstance(messages, list):
-                for message in messages:
-                    if isinstance(message, Mapping) and message.get("role") == "assistant":
-                        return False
-    return True
+            if not isinstance(messages, list):
+                continue
+            for message in messages:
+                if (
+                    isinstance(message, Mapping)
+                    and message.get("role") == "assistant"
+                    and message.get("stopReason") == "error"
+                ):
+                    return True
+    return False
 
 
 def _classify_segment(
@@ -309,15 +366,22 @@ def _classify_segment(
         return ending, False, pi_client.AGENT_EXIT
     if _aborted(events):
         return ending, False, pi_client.ABORTED
+    stop = _final_stop_reason(events)
+    if stop == "length":
+        return ending, False, pi_client.LENGTH
+    if stop == "aborted":
+        return ending, False, pi_client.ABORTED
+    if stop == "stop":
+        return ending, False, pi_client.INCOMPLETE
     try:
         _tool_state(events)
     except RecoveryError:
         return ending, False, ending.status
     if exit_code == 0:
-        if ending.status == pi_client.TRUNCATED and _no_response(events):
+        if ending.status == pi_client.TRUNCATED and _explicit_provider_failure(events):
             return ending, True, pi_client.PROVIDER_ERROR
         return ending, False, ending.status
-    if exit_code not in _ABNORMAL_EXITS or ending.status == pi_client.LENGTH:
+    if exit_code not in _ABNORMAL_EXITS:
         return ending, False, ending.status
     return ending, True, pi_client.CRASHED
 
@@ -326,10 +390,10 @@ def _load_segment(log: Path, exit_code: int) -> Segment:
     try:
         text = log.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        raise _error(f"could not read {log.name}") from exc
+        raise RecoveryError(f"could not read {log.name}") from exc
     events = pi_client._events(text)
     if not events:
-        raise _error(f"{log.name} has no pi event stream")
+        raise RecoveryError(f"{log.name} has no pi event stream")
     header = _session_header(events)
     ending, recoverable, status = _classify_segment(events, exit_code)
     return Segment(
@@ -353,7 +417,7 @@ def _same_session(segments: Sequence[Segment]) -> str:
             or segment.cwd != first.cwd
             or segment.timestamp != first.timestamp
         ):
-            raise _error("the pi segments do not belong to one session")
+            raise RecoveryError("the pi segments do not belong to one session")
     return first.session_id
 
 
@@ -368,7 +432,7 @@ def load_archive(
         fallback = fallback_exit if last and len(paths) == 1 else None
         codes.append(read_exit_code(exit_path(path), fallback))
     if fallback_exit is not None and len(paths) > 1 and codes[-1] != fallback_exit:
-        raise _error("the final exit code does not match the last segment")
+        raise RecoveryError("the final exit code does not match the last segment")
     segments = tuple(_load_segment(path, code) for path, code in zip(paths, codes))
     return Archive(segments=segments, session_id=_same_session(segments))
 
@@ -379,42 +443,42 @@ def _match_actions(segments: Sequence[Segment], events: Sequence[Mapping[str, An
     for segment in segments:
         actions = _action_calls(segment.events)
         if expected[cursor : cursor + len(actions)] != actions:
-            raise _error("the pi action history does not match the game log")
+            raise RecoveryError("the pi action history does not match the game log")
         cursor += len(actions)
     if cursor != len(expected):
-        raise _error("a completed game action is missing from the pi logs")
+        raise RecoveryError("a completed game action is missing from the pi logs")
 
 
 def _prefix_events(run_dir: Path, run_token: str | None) -> list[dict[str, Any]]:
     if not run_token:
-        raise _error("BALATRO_BENCH_RUN_TOKEN is not set")
+        raise RecoveryError("BALATRO_BENCH_RUN_TOKEN is not set")
     events = read_event_stream(run_dir / "events.jsonl")
     if events is None:
-        raise _error("the live game event stream is missing or incomplete")
+        raise RecoveryError("the live game event stream is missing or incomplete")
     if not is_lifecycle(events[0], INITIAL_EVENT):
-        raise _error("the game event stream has no start frame")
+        raise RecoveryError("the game event stream has no start frame")
     if any(is_lifecycle(event, RESULT_EVENT) for event in events):
-        raise _error("the game is already over")
+        raise RecoveryError("the game is already over")
     if [event.get("seq") for event in events] != list(range(1, len(events) + 1)):
-        raise _error("the game event stream is not contiguous")
+        raise RecoveryError("the game event stream is not contiguous")
     initial_state = events[0].get("state")
     if (
         not isinstance(initial_state, Mapping)
         or initial_state.get("steps") != 0
         or not isinstance(events[0].get("replay"), Mapping)
     ):
-        raise _error("the game event stream has no initial state")
+        raise RecoveryError("the game event stream has no initial state")
     run = events[0].get("run")
     if not isinstance(run, Mapping) or run.get("token") != run_token:
-        raise _error("the game event stream belongs to a different run")
+        raise RecoveryError("the game event stream belongs to a different run")
     for field in ("seed", "deck", "stake"):
         if field not in run:
-            raise _error("the game event stream has no start credentials")
+            raise RecoveryError("the game event stream has no start credentials")
     final_state = events[-1].get("state")
     if not isinstance(final_state, Mapping):
-        raise _error("the last game event has no state")
+        raise RecoveryError("the last game event has no state")
     if final_state.get("phase") in _TERMINAL_PHASES or final_state.get("won") is True:
-        raise _error("the game has already reached a terminal state")
+        raise RecoveryError("the game has already reached a terminal state")
     return events
 
 
@@ -423,11 +487,13 @@ def recovery_session(run_dir: Path, run_token: str | None) -> str:
     directory = Path(run_dir)
     events = _prefix_events(directory, run_token)
     archive = load_archive(directory / "agent.log")
+    if archive.resumed >= MAX_RESUMES:
+        raise RecoveryError("the game already used its three pi restarts")
     for segment in archive.segments:
         if not segment.recoverable:
-            raise _error("the last pi invocation did not end at a recoverable boundary")
+            raise RecoveryError("the last pi invocation did not end at a recoverable boundary")
         if segment.voluntary:
-            raise _error("the agent stopped on its own")
+            raise RecoveryError("the agent stopped on its own")
     _match_actions(archive.segments, events)
     return archive.session_id
 
@@ -437,9 +503,9 @@ def _transcript(directory: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise _error("the recovered run has no readable transcript") from exc
+        raise RecoveryError("the recovered run has no readable transcript") from exc
     if not isinstance(data, dict):
-        raise _error("the recovered run transcript is not an object")
+        raise RecoveryError("the recovered run transcript is not an object")
     return data
 
 
@@ -451,47 +517,43 @@ def verify_recovered_archive(directory: Path) -> Archive | None:
     voluntary stop and the transcript that must reproduce the segments exactly.
     """
     directory = Path(directory)
-    if not any(
-        path.name.startswith("agent.resume-") and path.name.endswith(".log")
-        for path in directory.iterdir()
-        if path.is_file()
-    ):
+    if not has_recovery_evidence(directory):
         return None
     archive = load_archive(directory / "agent.log")
     if archive.resumed == 0:
-        return None
+        raise RecoveryError("the recovered archive has no resume segment")
     for segment in archive.segments[:-1]:
         if not segment.recoverable:
-            raise _error("a pi continuation did not end at a safe boundary")
+            raise RecoveryError("a pi continuation did not end at a safe boundary")
         if segment.voluntary:
-            raise _error("a pi continuation stopped on its own")
+            raise RecoveryError("a pi continuation stopped on its own")
     final = archive.segments[-1]
     if not final.voluntary:
-        raise _error("the final pi invocation did not stop voluntarily")
+        raise RecoveryError("the final pi invocation did not stop voluntarily")
 
     events = read_event_stream(directory / "events.jsonl")
     if events is None or not live_captured(events):
-        raise _error("the recovered run has no complete live event stream")
+        raise RecoveryError("the recovered run has no complete live event stream")
     _match_actions(archive.segments, events)
 
     transcript = _transcript(directory)
     if transcript.get("client") != "pi":
-        raise _error("the recovered run transcript is not from pi")
+        raise RecoveryError("the recovered run transcript is not from pi")
     if transcript.get("error"):
-        raise _error("the recovered run transcript records an agent error")
+        raise RecoveryError("the recovered run transcript records an agent error")
     combined = [event for segment in archive.segments for event in segment.events]
     if transcript.get("raw_events") != combined:
-        raise _error("the transcript does not reproduce the pi segments")
+        raise RecoveryError("the transcript does not reproduce the pi segments")
     expected_meta = [segment.summary for segment in archive.segments]
     if transcript.get("segments") != expected_meta:
-        raise _error("the transcript segment list does not match the archive")
+        raise RecoveryError("the transcript segment list does not match the archive")
     if transcript.get("session_id") != archive.session_id:
-        raise _error("the transcript session does not match the archive")
+        raise RecoveryError("the transcript session does not match the archive")
     final_text, tool_calls, usage = pi_client._collect(combined)
     if (
         transcript.get("final_text") != final_text
         or transcript.get("tool_calls") != tool_calls
         or transcript.get("usage") != usage
     ):
-        raise _error("the transcript usage or actions do not match the archive")
+        raise RecoveryError("the transcript usage or actions do not match the archive")
     return archive
