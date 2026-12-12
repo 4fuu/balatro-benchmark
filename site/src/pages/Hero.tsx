@@ -77,12 +77,12 @@ export const Hero: Component = () => {
 
         <div class="shell relative flex h-full min-h-[560px] flex-col justify-end pt-[76px] pb-14 md:min-h-[460px]">
           <div ref={el => (copy = el)} class="max-w-[660px] will-change-transform">
-            <div data-hero>
+            <div data-hero class="select-none">
               <PrismLogo class="w-[248px] sm:w-[336px]" alt={t(COPY.hero.logoAlt)} />
             </div>
             <p
               data-hero
-              class="mt-6 text-[12.5px] tracking-[0.24em] whitespace-nowrap text-ink-2 uppercase"
+              class="mt-6 text-[12.5px] tracking-[0.24em] whitespace-nowrap text-ink-2 uppercase select-none"
             >
               {t(COPY.hero.lockup)}
             </p>
@@ -90,13 +90,13 @@ export const Hero: Component = () => {
               data-hero
               class={
                 locale() === 'zh'
-                  ? 'display mt-4 text-[34px] leading-[1.1] text-ink sm:text-[48px]'
-                  : 'editorial mt-4 text-[38px] leading-[1.04] text-ink sm:text-[54px]'
+                  ? 'display mt-4 text-[34px] leading-[1.1] text-ink sm:text-[48px] select-none'
+                  : 'editorial mt-4 text-[38px] leading-[1.04] text-ink sm:text-[54px] select-none'
               }
             >
               {t(COPY.hero.title)}
             </h1>
-            <p data-hero class="mt-4 text-[15px] leading-[1.7] text-ink-2">
+            <p data-hero class="mt-4 text-[15px] leading-[1.7] text-ink-2 select-none">
               {t(COPY.hero.subtitle)}
             </p>
             <div data-hero class="mt-7 flex items-center gap-6">
@@ -115,7 +115,7 @@ export const Hero: Component = () => {
           <div
             ref={el => (cue = el)}
             aria-hidden="true"
-            class="hero-cue pointer-events-none absolute inset-x-0 bottom-5 flex justify-center"
+            class="hero-cue pointer-events-none absolute inset-x-0 bottom-5 flex justify-center select-none"
           >
             <span class="flex items-center gap-2 text-[10.5px] tracking-[0.24em] text-ink-3 uppercase">
               {t(COPY.hero.scroll)}
