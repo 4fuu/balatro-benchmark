@@ -21,19 +21,26 @@ current wiki.
 Balatro is a game by LocalThunk, published by Playstack. This project is not
 affiliated with or endorsed by the Balatro Wiki, LocalThunk, or Playstack.
 
-# Balatro Joker card sprites
+# Balatro game artwork
 
-The pixel-art Joker card sprites in `site/public/jokers/` are displayed on the
-home page hero stage.
+The site displays Balatro card artwork in two places. The home page hero stage
+uses the sprite layers committed under `site/public/jokers/`. Replay pages may
+display card images that the Pages workflow stages at build time from a private
+asset repository; those images are not committed to this repository.
 
-- Source: Balatro Wiki, <https://balatrowiki.org/images/> (`Joker.png`,
-  `Blueprint.png`, `Triboulet.png`, `Perkeo.png`), native 142x190 pixel art
-- License: Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported
-  (CC BY-NC-SA 3.0), <https://creativecommons.org/licenses/by-nc-sa/3.0/>
-- Attribution: Balatro is © LocalThunk, published by Playstack; the sprites are
-  used for non-commercial benchmark presentation only.
-- Modification: each sprite is split into a card-stock layer (`*-bg.png`), an
-  isolated character layer (`*-fg.png`) and a soft silhouette mask
-  (`*-shadow.png`) so the character can float above the card in the 3D stage.
-  The pixels are otherwise unchanged, and the split layers are distributed
-  under the same CC BY-NC-SA 3.0 license.
+- Source: Balatro Wiki file pages at <https://balatrowiki.org/images/>, which
+  host sprites from *Balatro*. The home-page sprites are `Joker.png`,
+  `Blueprint.png`, `Triboulet.png`, and `Perkeo.png`, native 142x190 pixel art.
+  The replay images are sourced from the same wiki file pages.
+- Rights: Balatro game artwork remains the property of LocalThunk and Playstack.
+  The CC BY-NC-SA 3.0 license above covers the wiki text snapshot only; it does
+  not cover any game image. Some wiki file pages label an image as fair use and
+  most state no license. This repository does not grant any license or
+  permission to reuse the artwork, and no permission from the rights holders is
+  claimed.
+- Use: this project uses the artwork for non-commercial benchmark presentation.
+- Modification: on the home page, each of the four committed sprites is split
+  into a card-stock layer (`*-bg.png`), an isolated character layer
+  (`*-fg.png`), and a soft silhouette mask (`*-shadow.png`) so the character
+  can float above the card in the 3D stage. Pixel content is otherwise
+  unchanged.

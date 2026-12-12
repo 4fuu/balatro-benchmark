@@ -17,8 +17,16 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The asset deploy key is a secret of the main-only github-pages
+    # environment, so the build job must join that environment to read it.
+    environment:
+      name: github-pages
+    env:
+      HAS_ASSETS_DEPLOY_KEY: ${{ secrets.BALATRO_ASSETS_DEPLOY_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -27,6 +35,82 @@ jobs:
       - name: Install
         working-directory: site
         run: npm ci
+      - name: Check out private replay assets
+        if: >-
+          github.repository == '4fuu/balatro-benchmark' &&
+          github.ref == 'refs/heads/main' &&
+          env.HAS_ASSETS_DEPLOY_KEY == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: 4fuu/balatro-benchmark-assets
+          ref: 970f2a44b31cb9f5d29e6d5d169ac591ed1450a2
+          path: .private-assets
+          ssh-key: ${{ secrets.BALATRO_ASSETS_DEPLOY_KEY }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Stage replay assets
+        if: >-
+          github.repository == '4fuu/balatro-benchmark' &&
+          github.ref == 'refs/heads/main' &&
+          env.HAS_ASSETS_DEPLOY_KEY == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$GITHUB_WORKSPACE/.private-assets/assets"
+          dest="$GITHUB_WORKSPACE/site/replay-assets"
+          test -d "$src"
+          mkdir -p "$dest"
+
+          copy_pngs() {
+            local dir="$1"
+            shift
+            (
+              cd "$src"
+              find "$dir" -maxdepth 1 -type f -name '*.png' "$@" \
+                -exec cp --parents -t "$dest" {} +
+            )
+          }
+
+          copy_pngs playing-cards
+          copy_pngs jokers \
+            ! -name 'Locked Joker.png' \
+            ! -name 'Undiscovered Joker.png'
+          copy_pngs negative-jokers
+          copy_pngs tarot \
+            ! -name 'Locked Consumable.png' \
+            ! -name 'Undiscovered Tarot.png'
+          copy_pngs spectral ! -name 'Undiscovered Spectral.png'
+          copy_pngs planet \
+            ! -name '*(Old).png' \
+            ! -name 'Undiscovered Planet.png'
+          copy_pngs vouchers \
+            ! -name 'Locked Voucher.png' \
+            ! -name 'Undiscovered Voucher.png'
+          copy_pngs booster-packs ! -name 'Booster Pack (empty*.png'
+          (
+            cd "$src"
+            cp --parents \
+              'decks/Red Deck.png' \
+              'card-modifiers/Stone Card.png' \
+              "$dest"
+          )
+
+          cards=$(find "$dest/playing-cards" -maxdepth 1 -type f -name '*.png' | wc -l)
+          test "$cards" -eq 52
+          for path in \
+            'playing-cards/10 of Spades.png' \
+            'decks/Red Deck.png' \
+            'card-modifiers/Stone Card.png' \
+            'jokers/Blueprint.png' \
+            'negative-jokers/Blueprint (Negative).png' \
+            'tarot/The Fool.png' \
+            'spectral/Black Hole.png' \
+            'planet/Planet X.png' \
+            'vouchers/Blank.png' \
+            'booster-packs/Arcana Normal 1.png'
+          do
+            test -f "$dest/$path"
+          done
       - name: Build
         working-directory: site
         run: npm run build
