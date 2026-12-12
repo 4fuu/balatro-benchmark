@@ -10,7 +10,7 @@ import { COPY, GROUP_LABEL, handName, t } from '../lib/i18n';
 import { attachHomeScroll } from '../lib/homeScroll';
 import { afterFlush, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
 import { flagParam, listParam, writeParam } from '../lib/query';
-import { navigate, route, setQuery, withBatch } from '../lib/router';
+import { navigate, route, scrollToId, setQuery, withBatch } from '../lib/router';
 import { rankByScore, roundScore, v2ScoreLadder } from '../lib/scoring';
 import { attachStickyHead } from '../lib/sticky';
 import type {
@@ -207,6 +207,8 @@ const TH =
 const TH_LEFT =
   'px-3 py-3 text-left align-bottom text-[11.5px] leading-none font-normal tracking-[0.06em] whitespace-nowrap text-ink-3';
 const TD = 'px-3 py-[16px] text-right align-middle text-[13px] whitespace-nowrap';
+const PAGER_BUTTON =
+  'inline-flex h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[rgba(245,242,235,0.04)] px-1.5 text-[11px] leading-none whitespace-nowrap text-ink-2 transition-colors hover:bg-[rgba(245,242,235,0.08)] hover:text-ink focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-cobalt/60 disabled:cursor-default disabled:opacity-40 sm:h-7 sm:min-w-7 sm:px-3 sm:text-[12.5px]';
 
 function sortValue(m: LeaderboardModel, key: SortKey, v2: boolean): number {
   switch (key) {
@@ -298,8 +300,9 @@ export const Home: Component<Props> = props => {
   });
   const asc = createMemo(() => flagParam(query(), 'asc'));
   const hidden = createMemo(() => {
-    // The v2 overview starts with five metrics. An explicit `hide` value,
-    // including an empty one, replaces that default so the columns stay a link.
+    // The v2 overview starts with its default columns. An explicit `hide`
+    // value, including an empty one, replaces that default so the columns stay
+    // a link.
     if (query().get('hide') === null) return isV2() ? V2_DEFAULT_HIDDEN : [];
     return listParam(query(), 'hide') as SortKey[];
   });
@@ -314,14 +317,11 @@ export const Home: Component<Props> = props => {
   );
   const colSpan = () => 2 + visibleColumns().length;
 
-  const update = (
-    mutate: (params: URLSearchParams) => void,
-    options?: { keepPage?: boolean },
-  ) =>
+  const update = (mutate: (params: URLSearchParams) => void) =>
     setQuery(
       params => {
         mutate(params);
-        if (!options?.keepPage) params.delete('page');
+        params.delete('page');
       },
       { replace: true },
     );
@@ -445,7 +445,7 @@ export const Home: Component<Props> = props => {
       params => {
         if (isV2()) {
           // An explicit empty value means "all optional columns on"; deleting
-          // the key would fall back to the five-column overview defaults.
+          // the key would fall back to the compact overview defaults.
           if (next.length > 0) params.set('hide', next.join(','));
           else params.set('hide', '');
           return;
@@ -491,10 +491,7 @@ export const Home: Component<Props> = props => {
     );
     afterFlush(() => {
       animateRows();
-      document.getElementById('leaderboard')?.scrollIntoView({
-        behavior: reducedMotion() ? 'auto' : 'smooth',
-        block: 'start',
-      });
+      scrollToId('leaderboard');
     });
   };
 
@@ -568,6 +565,11 @@ export const Home: Component<Props> = props => {
             <div class="flex items-center justify-end gap-3">
               <Show when={!isV2()}>
                 <DotBar value={m.score / 100} dots={14} label={`${m.score} / 100`} />
+              </Show>
+              <Show when={isV2()}>
+                <span class="hidden xl:inline-flex">
+                  <DotBar value={m.score / 100} dots={6} label={`${m.score} / 100`} />
+                </span>
               </Show>
               <ScoreNumber
                 value={m.score}
@@ -1025,6 +1027,7 @@ export const Home: Component<Props> = props => {
                             <a
                               href={withBatch(`#/model/${m.key}`)}
                               title={m.name}
+                              onClick={event => event.stopPropagation()}
                               class="block max-w-full truncate rounded-[2px] text-[13.5px] leading-[1.3] text-ink underline decoration-transparent underline-offset-4 transition-colors hover:decoration-[rgba(245,242,235,0.32)] focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-cobalt/60"
                             >
                               {m.name}
@@ -1216,10 +1219,10 @@ export const Home: Component<Props> = props => {
                 </span>{' '}
                 / <span class="text-ink-2">{rows().length}</span> {t(COPY.meta.models)}
               </p>
-              <div class="flex items-center gap-1.5">
+              <div class="ml-auto flex max-w-full flex-wrap items-center gap-1 sm:gap-1.5">
                 <button
                   type="button"
-                  class="pill h-7 min-w-7 justify-center px-2 disabled:cursor-default disabled:opacity-40"
+                  class={PAGER_BUTTON}
                   disabled={page() === 1}
                   aria-label={t(COPY.board.previousPage)}
                   onClick={() => goPage(page() - 1)}
@@ -1233,8 +1236,16 @@ export const Home: Component<Props> = props => {
                     ) : (
                       <button
                         type="button"
-                        class="pill num h-7 min-w-7 justify-center px-2"
+                        class={`${PAGER_BUTTON} num`}
                         data-active={item === page() ? 'true' : 'false'}
+                        style={
+                          item === page()
+                            ? {
+                                'background-color': 'rgba(78, 141, 245, 0.16)',
+                                color: 'var(--color-ink)',
+                              }
+                            : undefined
+                        }
                         aria-label={pageLabel(item)}
                         aria-current={item === page() ? 'page' : undefined}
                         onClick={() => goPage(item)}
@@ -1246,7 +1257,7 @@ export const Home: Component<Props> = props => {
                 </For>
                 <button
                   type="button"
-                  class="pill h-7 min-w-7 justify-center px-2 disabled:cursor-default disabled:opacity-40"
+                  class={PAGER_BUTTON}
                   disabled={page() === pageCount()}
                   aria-label={t(COPY.board.nextPage)}
                   onClick={() => goPage(page() + 1)}
