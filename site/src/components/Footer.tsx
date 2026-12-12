@@ -20,7 +20,7 @@ export const Footer: Component = () => {
         <p class="max-w-[760px] leading-[1.7] text-ink-3">{t(COPY.footer.disclaimer)}</p>
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <span class="text-ink-2">{t(COPY.footer.tagline)}</span>
-          <nav class="flex items-center gap-6">
+          <nav class="flex flex-wrap items-center gap-3 sm:gap-6">
             <a href={REPO_URL} target="_blank" rel="noreferrer" class="link-quiet">
               {t(COPY.nav.github)}
             </a>

@@ -553,12 +553,12 @@ export const Home: Component<Props> = props => {
             <h2 data-reveal class="display text-[24px] text-ink sm:text-[28px]">
               {t(COPY.board.title)}
             </h2>
-            <p data-reveal class="font-sans text-[12px] font-medium text-ink-3">
+            <p data-reveal class="flex flex-wrap gap-y-1 font-sans text-[12px] font-medium text-ink-3">
               <For each={metaStrip()}>
                 {(item, i) => (
-                  <>
+                  <span class="whitespace-nowrap">
                     <Show when={i() > 0}>
-                      <span class="mx-2 opacity-60">·</span>
+                      <span class="mx-1 opacity-60 sm:mx-2">·</span>
                     </Show>
                     <Show
                       when={item.lead}
@@ -572,7 +572,7 @@ export const Home: Component<Props> = props => {
                       <span>{item.label}</span>
                       <span class="num ml-1 font-medium text-ink-2">{item.value}</span>
                     </Show>
-                  </>
+                  </span>
                 )}
               </For>
             </p>
@@ -593,13 +593,13 @@ export const Home: Component<Props> = props => {
               <label for="batch-select" class="text-[11px] tracking-[0.08em] text-ink-3 uppercase">
                 {t(COPY.batch.label)}
               </label>
-              <span class="relative inline-flex items-center">
+              <span class="relative inline-flex max-w-full items-center">
                 <select
                   id="batch-select"
                   value={currentBatchValue()}
                   aria-label={t(COPY.batch.label)}
                   onChange={event => selectBatch(event.currentTarget.value)}
-                  class="dock-control h-[30px] appearance-none border border-[rgba(245,242,235,0.1)] bg-[#10131A] pr-8 pl-3 text-[12px] text-ink [color-scheme:dark] focus:outline-1 focus:outline-cobalt/60"
+                  class="dock-control h-[30px] min-w-0 appearance-none truncate border border-[rgba(245,242,235,0.1)] bg-[#10131A] pr-8 pl-3 text-[12px] text-ink [color-scheme:dark] focus:outline-1 focus:outline-cobalt/60"
                 >
                   <option value="" selected={currentBatchValue() === ''}>
                     {t(COPY.batch.latest)} · {latest()}
@@ -1079,11 +1079,11 @@ export const Home: Component<Props> = props => {
                 <h2 data-reveal class="display text-[20px] text-ink sm:text-[22px]">
                   {t(COPY.board.diagnostics)}
                 </h2>
-                <p data-reveal class="max-w-[620px] text-[11.5px] leading-[1.6] text-ink-3">
+                <p data-reveal class="text-[12px] leading-[1.6] text-ink-2">
                   {t(COPY.board.diagnosticsNote)}
                 </p>
               </div>
-              <p data-reveal class="mt-2 max-w-[900px] text-[11.5px] leading-[1.6] text-ink-3">
+              <p data-reveal class="mt-2 text-[12px] leading-[1.6] text-ink-2">
                 {t(COPY.board.diagnosticsProtocol)}
               </p>
 
@@ -1108,13 +1108,13 @@ export const Home: Component<Props> = props => {
                 </div>
               </div>
 
-              <div data-reveal-group class="mt-4 grid gap-4 lg:grid-cols-2">
+              <div data-reveal-group class="mt-4 grid grid-cols-1 gap-4">
                 <For each={diagnosticRows()}>
                   {m => {
                     const diagnostics = () => diagnosticsOf(m);
                     return (
-                      <article data-reveal class="rounded-[14px] bg-elevated p-5">
-                        <div class="flex items-start justify-between gap-3">
+                      <article data-reveal class="rounded-[14px] bg-elevated p-5 lg:grid lg:grid-cols-2 lg:gap-x-6">
+                        <div class="flex items-center justify-between gap-3 lg:col-span-2">
                           <div class="min-w-0">
                             <div class="flex items-baseline gap-2">
                               <span class="num text-[11.5px] text-ink-3">
@@ -1135,7 +1135,7 @@ export const Home: Component<Props> = props => {
                               <div class="mt-4 grid gap-4 sm:grid-cols-[1.05fr_0.95fr]">
                                 <div>
                                   <div class="flex items-baseline justify-between gap-2">
-                                    <span class="text-[11px] tracking-[0.06em] text-ink-3">
+                                    <span class="text-[11px] tracking-[0.06em] text-ink-2">
                                       {t(COPY.board.reach)}
                                     </span>
                                     <span class="num text-[11.5px] text-ink-2">
@@ -1144,37 +1144,35 @@ export const Home: Component<Props> = props => {
                                   </div>
                                   <ReachChart counts={d().reach_counts} total={m.runs_scored} />
                                 </div>
-                                <dl class="grid grid-cols-2 gap-x-3 gap-y-2">
+                                <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px] text-ink-2">
                                   <div>
-                                    <dt class="text-[10.5px] text-ink-3">{t(COPY.board.floor)}</dt>
+                                    <dt>{t(COPY.board.floor)}</dt>
                                     <dd class="num mt-0.5 text-[13px] text-ink">
                                       {d().floor_score.toFixed(1)}
                                     </dd>
                                   </div>
                                   <div>
-                                    <dt class="text-[10.5px] text-ink-3">{t(COPY.board.early)}</dt>
+                                    <dt>{t(COPY.board.early)}</dt>
                                     <dd class="num mt-0.5 text-[13px] text-ink">
-                                      {earlyCount(m) === null
-                                        ? '—'
-                                        : `${earlyCount(m)} ${t(COPY.batch.games)}`}
-                                      <span class="ml-1 text-[10.5px] text-ink-3">
-                                        {formatPercent(d().early_failure_rate, 1)}
+                                      {earlyCount(m)}/{m.runs_scored}
+                                      <span class="ml-1 text-[10.5px] text-ink-2">
+                                        {formatPercent(d().early_failure_rate, 0)}
                                       </span>
                                     </dd>
                                   </div>
                                   <div>
-                                    <dt class="text-[10.5px] text-ink-3">{t(COPY.board.late)}</dt>
+                                    <dt>{t(COPY.board.late)}</dt>
                                     <dd class="num mt-0.5 text-[13px] text-ink">
                                       {lateRecord(m)}
                                       <Show when={lateRate(m) !== null}>
-                                        <span class="ml-1 text-[10.5px] text-ink-3">
+                                        <span class="ml-1 text-[10.5px] text-ink-2">
                                           {formatPercent(lateRate(m)!, 0)}
                                         </span>
                                       </Show>
                                     </dd>
                                   </div>
                                   <div>
-                                    <dt class="text-[10.5px] text-ink-3">{t(COPY.board.finalBoss)}</dt>
+                                    <dt>{t(COPY.board.finalBoss)}</dt>
                                     <dd class="num mt-0.5 text-[13px] text-ink">
                                       {d().final_boss_count}/{m.runs_scored}
                                     </dd>
@@ -1182,15 +1180,10 @@ export const Home: Component<Props> = props => {
                                 </dl>
                               </div>
 
-                              <div class="mt-4 grid gap-4 border-t border-[rgba(245,242,235,0.06)] pt-3 sm:grid-cols-2">
+                              <div class="mt-4 grid gap-4 border-t border-[rgba(245,242,235,0.08)] pt-3 sm:grid-cols-2 lg:gap-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
                                 <div>
-                                  <div class="flex items-baseline justify-between gap-2">
-                                    <span class="text-[10.5px] tracking-[0.06em] text-ink-3">
-                                      {t(COPY.board.sequences)}
-                                    </span>
-                                    <span class="num text-[10.5px] text-ink-3">
-                                      {d().sequence_scores.length} {t(COPY.meta.sequences)}
-                                    </span>
+                                  <div class="text-[11px] tracking-[0.06em] text-ink-2">
+                                    {t(COPY.board.sequences)}
                                   </div>
                                   <PositionBars
                                     values={d().sequence_scores}
@@ -1199,13 +1192,8 @@ export const Home: Component<Props> = props => {
                                   />
                                 </div>
                                 <div>
-                                  <div class="flex items-baseline justify-between gap-2">
-                                    <span class="text-[10.5px] tracking-[0.06em] text-ink-3">
-                                      {t(COPY.board.history)}
-                                    </span>
-                                    <span class="num text-[10.5px] text-ink-3">
-                                      {d().history_scores.length}
-                                    </span>
+                                  <div class="text-[11px] tracking-[0.06em] text-ink-2">
+                                    {t(COPY.board.history)}
                                   </div>
                                   <PositionBars
                                     values={d().history_scores}
