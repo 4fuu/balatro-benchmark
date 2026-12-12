@@ -139,8 +139,15 @@ export const COPY = {
     providersNone: { zh: '没有匹配的厂商', en: 'No matching providers' },
     filters: { zh: '筛选', en: 'Filters' },
     columnsButton: { zh: '列', en: 'Columns' },
+    columnsHint: {
+      zh: '总分与通关率始终显示；其余列可在这里开关。',
+      en: 'Score and win rate always show; toggle the other columns here.',
+    },
     showing: { zh: '显示', en: 'Showing' },
     of: { zh: '/', en: 'of' },
+    pagination: { zh: '总榜分页', en: 'Leaderboard pages' },
+    previousPage: { zh: '上一页', en: 'Previous page' },
+    nextPage: { zh: '下一页', en: 'Next page' },
   },
   compare: {
     title: { zh: '模型对比', en: 'Compare models' },
@@ -194,6 +201,7 @@ export const COPY = {
     rank: { zh: '#', en: '#' },
     model: { zh: '模型', en: 'Model' },
     score: { zh: '总分', en: 'Score' },
+    winRate: { zh: '通关率', en: 'Win rate' },
     outcome: { zh: '结果', en: 'Outcome' },
     strategy: { zh: '策略', en: 'Strategy' },
     execution: { zh: '执行', en: 'Execution' },
