@@ -148,9 +148,14 @@ interface RowProps {
 
 /** A fanned row of cards; overlap tightens when the hand is long. */
 export const CardRow: Component<RowProps> = props => {
-  const overlap = () => (props.cards.length > 8 ? '-ml-[16px]' : props.cards.length > 5 ? '-ml-[10px]' : '-ml-[6px]');
+  const overlap = () => {
+    const n = props.cards.length;
+    if (props.size === 'lg') return n >= 5 ? '-ml-[18px]' : '-ml-[6px]';
+    if (props.size === 'sm') return n > 8 ? '-ml-[16px]' : n > 5 ? '-ml-[10px]' : '-ml-[6px]';
+    return n > 8 ? '-ml-[24px]' : n > 6 ? '-ml-[21px]' : n > 5 ? '-ml-[14px]' : '-ml-[6px]';
+  };
   return (
-    <div class="flex flex-wrap items-end justify-center">
+    <div class="flex w-full flex-wrap items-end justify-center">
       <For each={props.cards}>
         {(card, i) => (
           <div class={i() === 0 ? '' : overlap()}>

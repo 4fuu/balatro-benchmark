@@ -46,7 +46,7 @@ export const PlaybackBar: Component<Props> = props => {
   };
 
   return (
-    <div class="rounded-b-[16px] border-t border-[rgba(245,242,235,0.08)] bg-[#080A0F] px-4 py-3">
+    <div class="w-full rounded-b-[16px] border-t border-[rgba(245,242,235,0.08)] bg-[#080A0F] px-4 py-3">
       <div class="flex flex-wrap items-center gap-3">
         <div class="flex items-center gap-1.5">
           <button type="button" class="pill" onClick={() => props.onStep(-1)} aria-label={t(RC.playback.prev)}>
@@ -54,7 +54,7 @@ export const PlaybackBar: Component<Props> = props => {
           </button>
           <button
             type="button"
-            class="pill"
+            class="pill w-[92px] justify-center"
             data-active={props.playing ? 'true' : 'false'}
             onClick={() => props.onTogglePlay()}
           >
@@ -87,14 +87,16 @@ export const PlaybackBar: Component<Props> = props => {
             )}
           </For>
         </div>
+      </div>
 
-        <div class="num ml-auto text-[12px] text-ink-3">
+      <div class="mt-2 flex justify-end">
+        <div class="num whitespace-nowrap text-[12px] text-ink-3">
           seq #{props.model.frames[current()]?.seq ?? 0} · {t(RC.playback.step)} {current() + 1} /{' '}
           {props.model.frames.length}
         </div>
       </div>
 
-      <div class="relative mt-3 pt-3">
+      <div class="relative mt-1 pt-3">
         <div class="relative h-[18px]">
           <div class="absolute inset-x-0 top-[8px] h-[2px] bg-[rgba(245,242,235,0.1)]" />
           <div
