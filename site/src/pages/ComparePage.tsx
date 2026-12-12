@@ -149,7 +149,13 @@ export const ComparePage: Component<Props> = props => {
   );
 
   const radarLabels = createMemo(() => RADAR_ORDER.map(key => t(RADAR_LABEL[key])));
-  const radarSeries = createMemo(() => series(e => RADAR_ORDER.map(key => e.model.radar[key] ?? null)));
+  const radarSeries = createMemo(() =>
+    entries().map((e, slot) => ({
+      color: colorOf(e.slot),
+      emphasis: (hover() ?? 0) === slot,
+      values: RADAR_ORDER.map(key => e.model.radar[key] ?? null),
+    })),
+  );
 
   const axisKeys = createMemo(() => Object.keys(props.manifest.axes));
   const axisRows = createMemo(() =>
@@ -598,7 +604,11 @@ export const ComparePage: Component<Props> = props => {
               <MultiRadar labels={radarLabels()} series={radarSeries()} />
             </div>
             <div class="mt-2">
-              <Legend series={radarSeries()} names={names()} />
+              <Legend
+                series={radarSeries()}
+                names={names()}
+                onHover={index => setHover(index)}
+              />
             </div>
           </article>
 

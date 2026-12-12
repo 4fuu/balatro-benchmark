@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
-import { createMemo, For, Show } from 'solid-js';
+import { createMemo, createUniqueId, For, Show } from 'solid-js';
 import { toneOf, type Series } from './LineChart';
+import { RadarDitherDefs, RadarLabel } from './RadarPrimitives';
 
 interface Props {
   labels: string[];
@@ -19,12 +20,15 @@ export const MultiRadar: Component<Props> = props => {
   const size = () => props.size ?? 260;
   const center = () => size() / 2;
   const radius = () => size() / 2 - 54;
+  const ditherId = createUniqueId();
 
   const angle = (i: number) => -Math.PI / 2 + (i / props.labels.length) * Math.PI * 2;
   const point = (i: number, r: number) => {
     const c = center();
     return [c + Math.cos(angle(i)) * r, c + Math.sin(angle(i)) * r] as const;
   };
+  const valueRadius = (value: number | null) =>
+    radius() * Math.max(0, Math.min(1, value ?? 0));
 
   const ringPath = (k: number) =>
     props.labels
@@ -37,7 +41,7 @@ export const MultiRadar: Component<Props> = props => {
   const shape = (values: Array<number | null>) =>
     values
       .map((v, i) => {
-        const [x, y] = point(i, radius() * Math.max(0.02, Math.min(1, v ?? 0)));
+        const [x, y] = point(i, valueRadius(v));
         return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
       })
       .join(' ') + ' Z';
@@ -51,7 +55,25 @@ export const MultiRadar: Component<Props> = props => {
       role="img"
       aria-label={props.labels.join(', ')}
     >
+      <RadarDitherDefs id={ditherId} colors={ordered().map(series => series.color)} size={size()} />
       <Show when={props.rings !== false}>
+        <For each={[0.25, 0.5, 0.75, 1]}>
+          {k => (
+            <text
+              x={center() + 4}
+              y={point(0, radius() * k)[1]}
+              text-anchor="start"
+              dominant-baseline="middle"
+              class="num fill-[#5E5B55] text-[7.5px]"
+              stroke="#10131A"
+              stroke-width="2.5"
+              paint-order="stroke"
+              aria-hidden="true"
+            >
+              {k}
+            </text>
+          )}
+        </For>
         <For each={[0.25, 0.5, 0.75, 1]}>
           {k => <path d={ringPath(k)} fill="none" stroke="rgba(245,242,235,0.08)" stroke-width="1" />}
         </For>
@@ -73,15 +95,23 @@ export const MultiRadar: Component<Props> = props => {
       </Show>
 
       <For each={ordered()}>
-        {series => (
-          <path
-            d={shape(series.values)}
-            fill={series.color}
-            fill-opacity={series.emphasis ? 0.16 : 0.03}
-            stroke={series.color}
-            stroke-opacity={series.emphasis ? 1 : 0.5}
-            stroke-width={series.emphasis ? 1.4 : 1}
-          />
+        {(series, seriesIndex) => (
+          <>
+            <Show when={series.emphasis}>
+              <path
+                d={shape(series.values)}
+                fill={`url(#${ditherId}-${seriesIndex()})`}
+                mask={`url(#${ditherId}-mask)`}
+              />
+            </Show>
+            <path
+              d={shape(series.values)}
+              fill="none"
+              stroke={series.color}
+              stroke-opacity={series.emphasis ? 1 : 0.38}
+              stroke-width={series.emphasis ? 1.4 : 1}
+            />
+          </>
         )}
       </For>
 
@@ -91,11 +121,11 @@ export const MultiRadar: Component<Props> = props => {
             {(v, i) => (
               <Show when={v !== null}>
                 <circle
-                  cx={point(i(), radius() * Math.max(0.02, Math.min(1, v!)))[0]}
-                  cy={point(i(), radius() * Math.max(0.02, Math.min(1, v!)))[1]}
+                  cx={point(i(), valueRadius(v))[0]}
+                  cy={point(i(), valueRadius(v))[1]}
                   r={series.emphasis ? 2.4 : 1.8}
                   fill={series.color}
-                  fill-opacity={series.emphasis ? 1 : 0.7}
+                  fill-opacity={series.emphasis ? 1 : 0.55}
                 />
               </Show>
             )}
@@ -107,17 +137,7 @@ export const MultiRadar: Component<Props> = props => {
         <For each={props.labels}>
           {(label, i) => {
             const [x, y] = point(i(), radius() + 14);
-            return (
-              <text
-                x={x}
-                y={y}
-                text-anchor={Math.abs(x - center()) < 6 ? 'middle' : x > center() ? 'start' : 'end'}
-                dominant-baseline="middle"
-                class="fill-[#9C988F] text-[9.5px]"
-              >
-                {label}
-              </text>
-            );
+            return <RadarLabel label={label} x={x} y={y} center={center()} />;
           }}
         </For>
       </Show>
@@ -126,11 +146,19 @@ export const MultiRadar: Component<Props> = props => {
 };
 
 /** One swatch per series, used next to a radar. */
-export const Legend: Component<{ series: Series[]; names: string[] }> = props => (
+export const Legend: Component<{
+  series: Series[];
+  names: string[];
+  onHover?: (index: number | null) => void;
+}> = props => (
   <ul class="flex flex-wrap gap-x-4 gap-y-1.5">
     <For each={props.series}>
       {(series, i) => (
-        <li class="flex items-center gap-2 text-[12px]">
+        <li
+          class="flex items-center gap-2 text-[12px]"
+          onPointerEnter={() => props.onHover?.(i())}
+          onPointerLeave={() => props.onHover?.(null)}
+        >
           <span
             class="block h-[2px] w-[14px] rounded-full"
             style={{ 'background-color': series.color }}

@@ -141,13 +141,18 @@ const ReachBars: Component<{
         <For each={values()}>
           {(count, index) => (
             <span
-              class="block flex-1 rounded-t-[1px] bg-cobalt"
+              class="dither-bar block flex-1 rounded-t-[1px]"
+              data-zero={count <= 0 ? 'true' : 'false'}
               style={{
                 height: `${share(count) * barHeight()}px`,
-                opacity: String(0.32 + share(count) * 0.68),
+                '--dither-color': 'var(--color-cobalt)',
               }}
               title={`A${index() + 1} · ${count}/${props.total}`}
-            />
+            >
+              <Show when={count > 0}>
+                <span class="dither-bar__texture" />
+              </Show>
+            </span>
           )}
         </For>
       </div>
@@ -310,13 +315,17 @@ const HistoryBlocks: Component<{ values: number[] }> = props => (
             <span class="num text-[11px] leading-none text-ink">{value.toFixed(1)}</span>
             <span class="flex h-[58px] w-full items-end rounded-[3px] bg-[rgba(245,242,235,0.06)]">
               <span
-                class="block w-full rounded-t-[2px] bg-gold/70"
+                class="dither-bar block w-full rounded-t-[2px]"
+                data-zero={value <= 0 ? 'true' : 'false'}
                 style={{
-                  height: `${
-                    value <= 0 ? 0 : Math.max(2, Math.min(100, value) * 0.58)
-                  }px`,
+                  height: `${Math.max(0, Math.min(100, value)) * 0.58}px`,
+                  '--dither-color': 'var(--color-gold)',
                 }}
-              />
+              >
+                <Show when={value > 0}>
+                  <span class="dither-bar__texture" />
+                </Show>
+              </span>
             </span>
             <span class="num text-[9px] text-ink-3">
               {index() * 5 + 1}-{index() * 5 + 5}
