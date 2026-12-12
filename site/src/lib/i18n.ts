@@ -115,7 +115,7 @@ export const COPY = {
     late: { zh: '后期转化', en: 'Late conversion' },
     early: { zh: '早期失败', en: 'Early failure' },
     finalBoss: { zh: '终局 Boss', en: 'Final boss' },
-    diagnostics: { zh: '诊断', en: 'Diagnostics' },
+    diagnostics: { zh: '对局表现', en: 'Run Performance' },
     diagnosticsNote: {
       zh: '表现下限是最低 20% 对局的平均分。后期转化率是到达 A7 后的通关比例。',
       en: 'Floor averages the lowest 20% of scores. Late conversion is the win rate among runs that reached A7.',
