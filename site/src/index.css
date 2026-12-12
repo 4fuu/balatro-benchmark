@@ -543,10 +543,19 @@ thead .sticky-col {
   z-index: 4;
 }
 
-/* Vertical stickiness is driven by --stick, because the horizontal scroll
-   wrapper would otherwise capture position: sticky. */
-.lb-table thead th {
+/* Clip rows above the pinned header, including the gap under the floating nav. */
+.lb-table {
+  clip-path: inset(var(--stick, 0px) 0 0);
+}
+
+.lb-table thead {
+  position: relative;
+  z-index: 3;
   transform: translateY(var(--stick, 0px));
+  box-shadow: 0 1px var(--hairline);
+}
+
+.lb-table thead th {
   background: var(--color-table);
 }
 
