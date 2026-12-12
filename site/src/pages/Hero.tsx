@@ -1,22 +1,29 @@
 import type { Component } from 'solid-js';
-import { createSignal, onSettled } from 'solid-js';
+import { createSignal, onSettled, Show } from 'solid-js';
 import { BalatroStage3D } from '../components/BalatroStage3D';
 import { PrismLogo } from '../components/PrismLogo';
+import { resolvedStandard } from '../lib/data';
 import { COPY, locale, t } from '../lib/i18n';
 import { gsap, reducedMotion } from '../lib/motion';
-
-const SCORING_URL = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring.md';
+import { scoringHref, scrollToId, withBatch } from '../lib/router';
 
 const COPY_FADE_END = 0.24;
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ramp = (v: number, from: number, to: number) => clamp01((v - from) / (to - from));
 
-export const Hero: Component = () => {
+interface Props {
+  /** Undefined while the bundle is still loading, so no standard is claimed. */
+  standard?: string;
+  batchId?: string;
+}
+
+export const Hero: Component<Props> = props => {
   let root: HTMLElement | undefined;
   let copy: HTMLDivElement | undefined;
   let cue: HTMLElement | undefined;
   const [dim, setDim] = createSignal(0);
+  const standard = () => props.standard ?? resolvedStandard();
 
   onSettled(() => {
     const el = root;
@@ -82,10 +89,19 @@ export const Hero: Component = () => {
             </div>
             <p
               data-hero
-              class="mt-6 text-[12.5px] tracking-[0.24em] whitespace-nowrap text-ink-2 uppercase"
+              class="mt-6 flex flex-wrap items-baseline gap-x-2 text-[12.5px] tracking-[0.24em] text-ink-2 uppercase"
             >
-              {t(COPY.hero.lockup)}
+              <span class="whitespace-nowrap">{t(COPY.hero.lockup)}</span>
+              <Show when={standard()}>
+                <span class="num tracking-[0.12em] text-gold">{standard()}</span>
+              </Show>
             </p>
+            <Show when={props.batchId}>
+              <p data-hero class="mt-2 text-[11.5px] tracking-[0.08em] text-ink-3">
+                <span class="uppercase">{t(COPY.batch.label)}</span>
+                <span class="num ml-2 text-ink-2">{props.batchId}</span>
+              </p>
+            </Show>
             <h1
               data-hero
               class={
@@ -97,16 +113,25 @@ export const Hero: Component = () => {
               {t(COPY.hero.title)}
             </h1>
             <p data-hero class="mt-4 text-[15px] leading-[1.7] text-ink-2">
-              {t(COPY.hero.subtitle)}
+              {t(standard() === 'v2' ? COPY.hero.subtitleV2 : COPY.hero.subtitle)}
             </p>
             <div data-hero class="mt-7 flex items-center gap-6">
               <a
-                href="#leaderboard"
+                href={withBatch('#/')}
+                onClick={event => {
+                  event.preventDefault();
+                  scrollToId('leaderboard');
+                }}
                 class="text-[13.5px] text-ink underline decoration-[rgba(245,242,235,0.28)] underline-offset-[6px] transition-colors hover:decoration-ink"
               >
                 {t(COPY.hero.viewBoard)}
               </a>
-              <a href={SCORING_URL} target="_blank" rel="noreferrer" class="link-quiet text-[13.5px]">
+              <a
+                href={scoringHref(standard())}
+                target="_blank"
+                rel="noreferrer"
+                class="link-quiet text-[13.5px]"
+              >
                 {t(COPY.hero.scoring)} <span aria-hidden="true">↗</span>
               </a>
             </div>

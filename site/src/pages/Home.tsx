@@ -4,14 +4,23 @@ import { DotBar } from '../components/DotBar';
 import { FilterGroup, FilterSheet } from '../components/FilterSheet';
 import { RecordCell } from '../components/RecordCell';
 import { ScoreNumber } from '../components/ScoreNumber';
-import { formatCompact, formatInt, padRank, totalTokens } from '../lib/format';
+import { latestBatchId, type BundleSelection } from '../lib/data';
+import { formatCompact, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { COPY, GROUP_LABEL, handName, t } from '../lib/i18n';
 import { attachHomeScroll } from '../lib/homeScroll';
 import { afterFlush, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
 import { flagParam, listParam, writeParam } from '../lib/query';
-import { navigate, route, setQuery } from '../lib/router';
+import { navigate, route, setQuery, withBatch } from '../lib/router';
+import { rankByScore, roundScore, v2ScoreLadder } from '../lib/scoring';
 import { attachStickyHead } from '../lib/sticky';
-import type { GroupKey, Leaderboard, LeaderboardModel, Manifest } from '../lib/types';
+import type {
+  BatchSummary,
+  Diagnostics,
+  GroupKey,
+  Leaderboard,
+  LeaderboardModel,
+  Manifest,
+} from '../lib/types';
 
 type SortKey =
   | 'score'
@@ -20,7 +29,10 @@ type SortKey =
   | 'execution'
   | 'record'
   | 'best_hand'
-  | 'tokens';
+  | 'tokens'
+  | 'reach'
+  | 'floor'
+  | 'late';
 
 interface Column {
   key: SortKey;
@@ -32,14 +44,43 @@ interface Column {
 
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
 /** Columns off by default; the rest of the board is one toggle away. */
-const OPTIONAL_COLUMNS: SortKey[] = ['outcome', 'strategy', 'execution', 'best_hand', 'tokens'];
-const SORT_KEYS: SortKey[] = ['score', 'outcome', 'strategy', 'execution', 'record', 'best_hand', 'tokens'];
+const V1_OPTIONAL_COLUMNS: SortKey[] = ['outcome', 'strategy', 'execution', 'best_hand', 'tokens'];
+const V2_OPTIONAL_COLUMNS: SortKey[] = ['reach', 'floor', 'late', 'best_hand', 'tokens'];
+const V1_SORT_KEYS: SortKey[] = [
+  'score',
+  'outcome',
+  'strategy',
+  'execution',
+  'record',
+  'best_hand',
+  'tokens',
+];
+const V2_SORT_KEYS: SortKey[] = [
+  'score',
+  'reach',
+  'floor',
+  'late',
+  'record',
+  'best_hand',
+  'tokens',
+];
 
 function groupMax(manifest: Manifest, group: GroupKey): number {
   return Math.round((manifest.groups[group]?.weight ?? 0) * 100);
 }
 
 function buildColumns(manifest: Manifest): Column[] {
+  if (manifest.standard === 'v2') {
+    return [
+      { key: 'score', label: COPY.columns.score, width: 14 },
+      { key: 'record', label: COPY.columns.record, width: 13.5 },
+      { key: 'reach', label: COPY.columns.reach, width: 11 },
+      { key: 'floor', label: COPY.columns.floor, width: 9 },
+      { key: 'late', label: COPY.columns.late, width: 9 },
+      { key: 'best_hand', label: COPY.columns.bestHand, width: 11.5 },
+      { key: 'tokens', label: COPY.columns.tokens, width: 8.5 },
+    ];
+  }
   return [
     { key: 'score', label: COPY.columns.score, width: 14.5 },
     { key: 'outcome', label: COPY.columns.outcome, sub: `/${groupMax(manifest, 'outcome')}`, width: 9 },
@@ -50,6 +91,110 @@ function buildColumns(manifest: Manifest): Column[] {
     { key: 'tokens', label: COPY.columns.tokens, width: 9.5 },
   ];
 }
+
+const reachCount = (model: LeaderboardModel, ante: number): number => {
+  const counts = model.diagnostics?.reach_counts;
+  if (!Array.isArray(counts)) return 0;
+  const value = counts[ante - 1];
+  return typeof value === 'number' ? value : 0;
+};
+
+const reachShare = (model: LeaderboardModel): number =>
+  model.runs_scored > 0 ? reachCount(model, 8) / model.runs_scored : 0;
+
+const diagnosticsOf = (model: LeaderboardModel): Diagnostics | undefined => model.diagnostics;
+
+/** Runs with B >= 2, i.e. those that reached Ante 3. */
+const reachedAnte3 = (model: LeaderboardModel): number | null => {
+  const counts = model.diagnostics?.reach_counts;
+  return Array.isArray(counts) && typeof counts[2] === 'number' ? counts[2] : null;
+};
+
+/** Runs with B <= 1, meaning a loss in Ante 1 or 2. */
+const earlyCount = (model: LeaderboardModel): number | null => {
+  const reached = reachedAnte3(model);
+  return reached === null ? null : Math.max(0, model.runs_scored - reached);
+};
+
+/** Runs with B >= 6, meaning those that reached Ante 7. */
+const lateDenominator = (model: LeaderboardModel): number => {
+  const counts = model.diagnostics?.reach_counts;
+  return Array.isArray(counts) && typeof counts[6] === 'number' ? counts[6] : 0;
+};
+
+const lateRecord = (model: LeaderboardModel): string => {
+  const denominator = lateDenominator(model);
+  return denominator > 0 ? `${model.wins}/${denominator}` : '';
+};
+
+const lateRate = (model: LeaderboardModel): number | null =>
+  lateDenominator(model) > 0 ? (model.diagnostics?.late_conversion ?? null) : null;
+
+const ReachChart: Component<{ counts: number[]; total: number }> = props => {
+  const values = () => Array.from({ length: 8 }, (_, i) => props.counts[i] ?? 0);
+  const share = (count: number) => (props.total > 0 ? count / props.total : 0);
+  return (
+    <div class="mt-2">
+      <div
+        class="flex h-[42px] items-end gap-1"
+        role="img"
+        aria-label={values()
+          .map((count, i) => `A${i + 1} ${count}`)
+          .join(' · ')}
+      >
+        <For each={values()}>
+          {(count, i) => (
+            <span
+              class="block flex-1 rounded-t-[1px] bg-cobalt"
+              style={{
+                height: `${Math.max(2, share(count) * 38)}px`,
+                opacity: String(0.32 + share(count) * 0.68),
+              }}
+              title={`A${i() + 1} · ${count}/${props.total}`}
+            />
+          )}
+        </For>
+      </div>
+      <div class="mt-1 flex gap-1">
+        <For each={values()}>
+          {(_count, i) => (
+            <span class="num flex-1 text-center text-[9px] text-ink-3">{i() + 1}</span>
+          )}
+        </For>
+      </div>
+    </div>
+  );
+};
+
+const PositionBars: Component<{ values: number[]; labels: string[]; label: string }> = props => (
+  <div
+    class="mt-2 grid gap-1"
+    style={{
+      'grid-template-columns': `repeat(${Math.max(1, props.values.length)}, minmax(0, 1fr))`,
+    }}
+    role="img"
+    aria-label={`${props.label}: ${props.values
+      .map((value, i) => `${props.labels[i] ?? i + 1} ${value.toFixed(1)}`)
+      .join(', ')}`}
+  >
+    <For each={props.values}>
+      {(value, i) => (
+        <div class="flex min-w-0 flex-col items-center gap-1">
+          <span class="num text-[10px] leading-none text-ink-2">{value.toFixed(1)}</span>
+          <span class="flex h-[30px] w-full items-end">
+            <span
+              class="block w-full rounded-t-[1px] bg-gold/70"
+              style={{ height: `${Math.max(2, Math.max(0, Math.min(100, value)) * 0.28)}px` }}
+            />
+          </span>
+          <span class="num w-full truncate text-center text-[9px] text-ink-3">
+            {props.labels[i()] ?? i() + 1}
+          </span>
+        </div>
+      )}
+    </For>
+  </div>
+);
 
 const RANK_W = 4.5;
 const NAME_W = 16;
@@ -63,25 +208,34 @@ const TD = 'px-3 py-[16px] text-right align-middle text-[13px] whitespace-nowrap
 function sortValue(m: LeaderboardModel, key: SortKey): number {
   switch (key) {
     case 'score':
-      return m.score;
+      // Sorting follows the displayed precision, so a one-decimal tie stays a tie.
+      return roundScore(m.score);
     case 'outcome':
-      return m.group_scores.outcome;
+      return m.group_scores?.outcome ?? 0;
     case 'strategy':
-      return m.group_scores.strategy;
+      return m.group_scores?.strategy ?? 0;
     case 'execution':
-      return m.group_scores.execution;
+      return m.group_scores?.execution ?? 0;
     case 'record':
       return m.mean_ante;
     case 'best_hand':
       return m.best_hand;
     case 'tokens':
       return totalTokens(m.usage);
+    case 'reach':
+      return reachShare(m);
+    case 'floor':
+      return m.diagnostics?.floor_score ?? 0;
+    case 'late':
+      return lateRate(m) ?? -1;
   }
 }
 
 interface Props {
   manifest: Manifest;
   leaderboard: Leaderboard;
+  batches: BatchSummary[];
+  selection: BundleSelection;
 }
 
 export const Home: Component<Props> = props => {
@@ -126,25 +280,42 @@ export const Home: Component<Props> = props => {
   const [columnsOpen, setColumnsOpen] = createSignal(false);
   const [providerQuery, setProviderQuery] = createSignal('');
 
+  const isV2 = createMemo(() => props.manifest.standard === 'v2');
+  const latest = createMemo(() => latestBatchId(props.batches));
+
   // Every filter lives in the URL, so a filtered board is a link.
   const query = createMemo(() => route().query);
   const search = createMemo(() => query().get('q') ?? '');
   const picked = createMemo(() => listParam(query(), 'p'));
   const wonOnly = createMemo(() => flagParam(query(), 'won'));
+  const sortKeys = createMemo(() => (isV2() ? V2_SORT_KEYS : V1_SORT_KEYS));
   const sortKey = createMemo<SortKey>(() => {
     const value = query().get('sort');
-    return SORT_KEYS.includes(value as SortKey) ? (value as SortKey) : 'score';
+    return sortKeys().includes(value as SortKey) ? (value as SortKey) : 'score';
   });
   const asc = createMemo(() => flagParam(query(), 'asc'));
   const hidden = createMemo(() => listParam(query(), 'hide'));
 
   const columns = createMemo(() => buildColumns(props.manifest));
+  const optionalColumns = createMemo(() => (isV2() ? V2_OPTIONAL_COLUMNS : V1_OPTIONAL_COLUMNS));
   const visibleColumns = createMemo(() =>
     columns().filter(col => col.key === 'score' || col.key === 'record' || !hidden().includes(col.key)),
   );
   const colSpan = () => 2 + visibleColumns().length;
 
   const update = (mutate: (params: URLSearchParams) => void) => setQuery(mutate, { replace: true });
+
+  const selectBatch = (value: string) => {
+    setFiltersOpen(false);
+    setColumnsOpen(false);
+    setQuery(params => {
+      if (value) params.set('batch', value);
+      else params.delete('batch');
+      // Sort and column keys differ between standards; a carried-over key
+      // would either be ignored or hide the wrong v2 column.
+      for (const key of ['sort', 'asc', 'hide']) params.delete(key);
+    }, { replace: true });
+  };
 
   const providers = createMemo(() => {
     const map = new Map<string, number>();
@@ -178,7 +349,17 @@ export const Home: Component<Props> = props => {
     return [...filtered].sort((a, b) => (sortValue(a, key) - sortValue(b, key)) * dir);
   });
 
-  const rankOf = (key: string) => props.leaderboard.models.findIndex(m => m.key === key) + 1;
+  const ranks = createMemo(() => rankByScore(props.leaderboard.models));
+  const tiedScores = createMemo(() => {
+    const counts = new Map<number, number>();
+    for (const model of props.leaderboard.models) {
+      const score = roundScore(model.score);
+      counts.set(score, (counts.get(score) ?? 0) + 1);
+    }
+    return counts;
+  });
+  const rankOf = (key: string) => ranks().get(key) ?? 0;
+  const tied = (model: LeaderboardModel) => (tiedScores().get(roundScore(model.score)) ?? 0) > 1;
 
   const activeFilters = createMemo(() => {
     let n = picked().length;
@@ -235,14 +416,53 @@ export const Home: Component<Props> = props => {
   };
 
   const metaStrip = createMemo(() => {
-    const runs = props.manifest.batches.reduce((n, b) => n + b.runs_total, 0);
+    const runs = props.leaderboard.models.reduce((n, model) => n + model.runs_scored, 0);
+    const panel = isV2()
+      ? { value: String(props.manifest.sequences?.length ?? 0), label: t(COPY.meta.sequences) }
+      : { value: String(props.manifest.seeds.length), label: t(COPY.meta.seeds) };
     return [
       { value: String(props.leaderboard.models.length), label: t(COPY.meta.models), lead: false },
       { value: String(runs), label: t(COPY.meta.runs), lead: false },
-      { value: String(props.manifest.seeds.length), label: t(COPY.meta.seeds), lead: false },
+      { value: panel.value, label: panel.label, lead: false },
       { value: props.manifest.standard, label: t(COPY.meta.standard), lead: true },
     ];
   });
+
+  const currentBatchValue = createMemo(() =>
+    props.selection.id === latest() ? '' : props.selection.id,
+  );
+  const selectedBatch = createMemo(() =>
+    props.batches.find(batch => batch.id === props.selection.id),
+  );
+  const batchFacts = createMemo(() => {
+    const manifest = props.manifest;
+    if (manifest.standard !== 'v2') return [];
+    const facts: Array<{ label: string; value: string }> = [];
+    if (manifest.pi_version) {
+      facts.push({ label: t(COPY.batch.piVersion), value: manifest.pi_version });
+    }
+    if (manifest.thinking) {
+      facts.push({ label: t(COPY.batch.thinking), value: manifest.thinking });
+    }
+    facts.push({
+      label: t(COPY.batch.maxSteps),
+      value:
+        typeof manifest.max_steps === 'number'
+          ? String(manifest.max_steps)
+          : t(COPY.batch.noLimit),
+    });
+    if (manifest.history === true) {
+      facts.push({ label: t(COPY.batch.history), value: t(COPY.batch.historyOn) });
+    }
+    return facts;
+  });
+  const batchDate = createMemo(() => {
+    const stamp = selectedBatch()?.generated_at ?? props.manifest.generated_at;
+    const date = new Date(stamp);
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+  });
+  const ladder = createMemo(() => v2ScoreLadder());
+  const diagnosticRows = createMemo(() => rows().slice(0, 6));
 
   const sortMark = (key: SortKey) => (
     <Show when={sortKey() === key}>
@@ -268,7 +488,7 @@ export const Home: Component<Props> = props => {
       case 'execution':
         return (
           <td class={TD}>
-            <span class="num text-ink">{m.group_scores[key].toFixed(1)}</span>
+            <span class="num text-ink">{(m.group_scores?.[key] ?? 0).toFixed(1)}</span>
           </td>
         );
       case 'record':
@@ -277,6 +497,35 @@ export const Home: Component<Props> = props => {
             <RecordCell model={m} />
           </td>
         );
+      case 'reach':
+        return (
+          <td class={TD}>
+            <span class="num text-ink">{formatPercent(reachShare(m), 0)}</span>
+            <span class="num ml-1.5 text-[11px] text-ink-3">
+              {reachCount(m, 8)}/{m.runs_scored}
+            </span>
+          </td>
+        );
+      case 'floor':
+        return (
+          <td class={TD}>
+            <span class="num text-ink">
+              {diagnosticsOf(m) ? diagnosticsOf(m)!.floor_score.toFixed(1) : '—'}
+            </span>
+          </td>
+        );
+      case 'late': {
+        const rate = lateRate(m);
+        const record = lateRecord(m);
+        return (
+          <td class={TD}>
+            <span class="num text-ink">{rate === null ? '' : formatPercent(rate, 0)}</span>
+            <Show when={record}>
+              <span class="num ml-1.5 text-[11px] text-ink-3">{record}</span>
+            </Show>
+          </td>
+        );
+      }
       case 'best_hand':
         return (
           <td class={TD}>
@@ -328,6 +577,89 @@ export const Home: Component<Props> = props => {
               </For>
             </p>
           </div>
+
+          <div data-reveal class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Show
+              when={props.batches.length > 0}
+              fallback={
+                <span class="inline-flex items-center gap-2 text-[12px] text-ink-3">
+                  <span class="uppercase tracking-[0.08em]">{t(COPY.batch.label)}</span>
+                  <span class="rounded-full bg-[rgba(245,242,235,0.06)] px-2.5 py-1 text-ink-2">
+                    {t(COPY.batch.archive)}
+                  </span>
+                </span>
+              }
+            >
+              <label for="batch-select" class="text-[11px] tracking-[0.08em] text-ink-3 uppercase">
+                {t(COPY.batch.label)}
+              </label>
+              <span class="relative inline-flex items-center">
+                <select
+                  id="batch-select"
+                  value={currentBatchValue()}
+                  aria-label={t(COPY.batch.label)}
+                  onChange={event => selectBatch(event.currentTarget.value)}
+                  class="dock-control h-[30px] appearance-none border border-[rgba(245,242,235,0.1)] bg-[#10131A] pr-8 pl-3 text-[12px] text-ink [color-scheme:dark] focus:outline-1 focus:outline-cobalt/60"
+                >
+                  <option value="" selected={currentBatchValue() === ''}>
+                    {t(COPY.batch.latest)} · {latest()}
+                  </option>
+                  <For each={props.batches.filter(batch => batch.id !== latest())}>
+                    {batch => (
+                      <option value={batch.id} selected={currentBatchValue() === batch.id}>
+                        {batch.id} · {batch.runs_scored} {t(COPY.batch.games)}
+                      </option>
+                    )}
+                  </For>
+                  <option value="v1" selected={currentBatchValue() === 'v1'}>
+                    {t(COPY.batch.archive)}
+                  </option>
+                </select>
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute right-2.5 text-[9px] text-ink-3"
+                >
+                  ▼
+                </span>
+              </span>
+            </Show>
+
+            <Show when={batchDate()}>
+              <span class="text-[11.5px] text-ink-3">
+                {t(COPY.batch.generated)}{' '}
+                <span class="num text-ink-2">{batchDate()}</span>
+              </span>
+            </Show>
+            <For each={batchFacts()}>
+              {fact => (
+                <span class="text-[11.5px] text-ink-3">
+                  {fact.label} <span class="num text-ink-2">{fact.value}</span>
+                </span>
+              )}
+            </For>
+          </div>
+
+          <Show when={props.selection.fallback}>
+            <p class="mt-3 rounded-[10px] bg-gold/8 px-3 py-2 text-[12.5px] text-gold">
+              {t(COPY.batch.missing)}
+              <Show when={props.selection.requested}>
+                <span class="num ml-2 text-[11px]">{props.selection.requested}</span>
+              </Show>
+            </p>
+          </Show>
+
+          <Show when={!isV2() && props.batches.length > 0}>
+            <p class="mt-3 rounded-[10px] bg-[rgba(245,242,235,0.04)] px-3 py-2 text-[12px] leading-[1.6] text-ink-2">
+              {t(COPY.batch.archiveNote)}
+              <button
+                type="button"
+                class="ml-2 text-gold underline decoration-gold/40 underline-offset-4 hover:decoration-gold"
+                onClick={() => selectBatch('')}
+              >
+                {t(COPY.batch.latestLink)}
+              </button>
+            </p>
+          </Show>
 
           {/* One row of controls: search, a filter button with its count, the
               column picker, and the live result count. */}
@@ -487,7 +819,7 @@ export const Home: Component<Props> = props => {
           <FilterSheet open={columnsOpen()} onClose={() => setColumnsOpen(false)} title={t(COPY.board.columnsButton)}>
             <FilterGroup label={t(COPY.board.columnsButton)}>
               <div class="flex flex-wrap gap-2">
-                <For each={columns().filter(col => OPTIONAL_COLUMNS.includes(col.key))}>
+                <For each={columns().filter(col => optionalColumns().includes(col.key))}>
                   {col => (
                     <button
                       type="button"
@@ -560,11 +892,19 @@ export const Home: Component<Props> = props => {
                   {m => {
                     const rank = () => rankOf(m.key);
                     return (
-                      <tr class="hairline-b cursor-pointer" onClick={() => navigate(`#/model/${m.key}`)}>
+                      <tr
+                        class="hairline-b cursor-pointer"
+                        onClick={() => navigate(withBatch(`#/model/${m.key}`))}
+                      >
                         <td class="sticky-col px-3 py-[16px] align-middle">
                           <span class={['num text-[13px]', rank() === 1 ? 'text-gold' : 'text-ink-2'].join(' ')}>
                             {padRank(rank())}
                           </span>
+                          <Show when={tied(m)}>
+                            <span class="ml-1 text-[10px] text-ink-3" title={t(COPY.board.tie)}>
+                              =
+                            </span>
+                          </Show>
                         </td>
                         <td class="sticky-col px-3 py-[16px] align-middle">
                           <div class="truncate text-[13.5px] leading-[1.3] text-ink" title={m.name}>
@@ -607,13 +947,18 @@ export const Home: Component<Props> = props => {
                 const rank = () => rankOf(m.key);
                 return (
                   <article class="hairline-b py-4">
-                    <a href={`#/model/${m.key}`} class="block">
+                    <a href={withBatch(`#/model/${m.key}`)} class="block">
                       <div class="flex items-start gap-3">
                         <div class="min-w-0 flex-1">
                           <div class="flex items-baseline gap-2">
                             <span class={['num text-[12px]', rank() === 1 ? 'text-gold' : 'text-ink-3'].join(' ')}>
                               {padRank(rank())}
                             </span>
+                            <Show when={tied(m)}>
+                              <span class="text-[10px] text-ink-3" title={t(COPY.board.tie)}>
+                                =
+                              </span>
+                            </Show>
                             <span class="truncate text-[14px] leading-[1.3] text-ink">{m.name}</span>
                           </div>
                           <div class="mt-1 text-[12px] text-ink-3">{m.provider}</div>
@@ -623,35 +968,100 @@ export const Home: Component<Props> = props => {
                       <div class="mt-3">
                         <DotBar value={m.score / 100} dots={28} label={`${m.score} / 100`} />
                       </div>
-                      <dl class="mt-3 grid grid-cols-3 gap-3">
-                        <div>
-                          <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.outcome)}</dt>
-                          <dd class="num mt-1 text-[13px] text-ink">{m.group_scores.outcome.toFixed(1)}</dd>
-                        </div>
-                        <div>
-                          <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.strategy)}</dt>
-                          <dd class="num mt-1 text-[13px] text-ink">{m.group_scores.strategy.toFixed(1)}</dd>
-                        </div>
-                        <div>
-                          <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.execution)}</dt>
-                          <dd class="num mt-1 text-[13px] text-ink">{m.group_scores.execution.toFixed(1)}</dd>
-                        </div>
-                      </dl>
+                      <Show
+                        when={isV2()}
+                        fallback={
+                          <dl class="mt-3 grid grid-cols-3 gap-3">
+                            <div>
+                              <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.outcome)}</dt>
+                              <dd class="num mt-1 text-[13px] text-ink">
+                                {(m.group_scores?.outcome ?? 0).toFixed(1)}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.strategy)}</dt>
+                              <dd class="num mt-1 text-[13px] text-ink">
+                                {(m.group_scores?.strategy ?? 0).toFixed(1)}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt class="text-[11px] text-ink-3">{t(GROUP_LABEL.execution)}</dt>
+                              <dd class="num mt-1 text-[13px] text-ink">
+                                {(m.group_scores?.execution ?? 0).toFixed(1)}
+                              </dd>
+                            </div>
+                          </dl>
+                        }
+                      >
+                        <dl class="mt-3 grid grid-cols-3 gap-3">
+                          <div>
+                            <dt class="text-[11px] text-ink-3">{t(COPY.model.wins)}</dt>
+                            <dd class="num mt-1 text-[13px] text-ink">
+                              {m.wins}/{m.runs_scored}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt class="text-[11px] text-ink-3">{t(COPY.board.floor)}</dt>
+                            <dd class="num mt-1 text-[13px] text-ink">
+                              {m.diagnostics ? m.diagnostics.floor_score.toFixed(1) : '—'}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt class="text-[11px] text-ink-3">{t(COPY.board.late)}</dt>
+                            <dd class="num mt-1 text-[13px] text-ink">
+                              {lateRate(m) === null ? '' : formatPercent(lateRate(m)!, 0)}
+                              <Show when={lateRecord(m)}>
+                                <span class="ml-1 text-[10px] text-ink-3">{lateRecord(m)}</span>
+                              </Show>
+                            </dd>
+                          </div>
+                        </dl>
+                      </Show>
                       <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-ink-3">
-                        <span>
-                          {t(COPY.model.wins)}{' '}
-                          <span class="num text-ink-2">
-                            {m.wins}/{m.runs_scored}
+                        <Show
+                          when={isV2()}
+                          fallback={
+                            <>
+                              <span>
+                                {t(COPY.model.wins)}{' '}
+                                <span class="num text-ink-2">
+                                  {m.wins}/{m.runs_scored}
+                                </span>
+                              </span>
+                              <span>
+                                {t(COPY.record.meanAnte)}{' '}
+                                <span class="num text-ink-2">{m.mean_ante.toFixed(2)}</span>
+                              </span>
+                              <span>
+                                {t(COPY.columns.bestHand)}{' '}
+                                <span class="num text-ink-2">{formatCompact(m.best_hand)}</span>
+                              </span>
+                            </>
+                          }
+                        >
+                          <span>
+                            {t(COPY.board.reach)}{' '}
+                            <span class="num text-ink-2">{formatPercent(reachShare(m), 0)}</span>
                           </span>
-                        </span>
-                        <span>
-                          {t(COPY.record.meanAnte)}{' '}
-                          <span class="num text-ink-2">{m.mean_ante.toFixed(2)}</span>
-                        </span>
-                        <span>
-                          {t(COPY.columns.bestHand)}{' '}
-                          <span class="num text-ink-2">{formatCompact(m.best_hand)}</span>
-                        </span>
+                          <span>
+                            {t(COPY.board.finalBoss)}{' '}
+                            <span class="num text-ink-2">
+                              {m.diagnostics?.final_boss_count ?? 0}/{m.runs_scored}
+                            </span>
+                          </span>
+                          <span>
+                            {t(COPY.board.early)}{' '}
+                            <span class="num text-ink-2">
+                              {earlyCount(m) ?? '—'}
+                              <Show when={earlyCount(m) !== null}> {t(COPY.batch.games)}</Show>
+                              <Show when={m.diagnostics}>
+                                <span class="ml-1">
+                                  {formatPercent(m.diagnostics!.early_failure_rate, 0)}
+                                </span>
+                              </Show>
+                            </span>
+                          </span>
+                        </Show>
                       </div>
                     </a>
                   </article>
@@ -661,45 +1071,202 @@ export const Home: Component<Props> = props => {
           </div>
         </section>
 
-        <section class="mx-auto mt-16 max-w-[1140px]">
-          <h2 data-reveal class="display text-[20px] text-ink sm:text-[22px]">
-            {t(COPY.board.groups)}
-          </h2>
-          <div data-reveal-group class="mt-5 grid gap-4 md:grid-cols-3">
-            <For each={GROUP_ORDER}>
-              {group => {
-                const max = () => groupMax(props.manifest, group);
-                return (
-                  <div data-reveal class="rounded-[14px] bg-elevated p-6">
-                    <div class="flex items-baseline justify-between">
-                      <span class="text-[15px] text-ink">{t(GROUP_LABEL[group])}</span>
-                      <span class="num text-[12px] text-ink-3">/{max()}</span>
-                    </div>
-                    <div class="mt-5 space-y-4">
-                      <For each={rows().slice(0, 6)}>
-                        {m => (
-                          <div class="flex items-center justify-between gap-3">
-                            <span class="truncate text-[13px] text-ink-2">{m.name}</span>
-                            <span class="flex shrink-0 items-center gap-3">
-                              <DotBar
-                                value={m.group_scores[group] / max()}
-                                dots={12}
-                                label={`${m.group_scores[group]} / ${max()}`}
-                              />
-                              <span class="num w-[32px] text-right text-[13px] text-ink">
-                                {m.group_scores[group].toFixed(1)}
+        <Show
+          when={!isV2()}
+          fallback={
+            <section class="mx-auto mt-16 max-w-[1140px]">
+              <div class="flex flex-wrap items-end justify-between gap-3">
+                <h2 data-reveal class="display text-[20px] text-ink sm:text-[22px]">
+                  {t(COPY.board.diagnostics)}
+                </h2>
+                <p data-reveal class="max-w-[620px] text-[11.5px] leading-[1.6] text-ink-3">
+                  {t(COPY.board.diagnosticsNote)}
+                </p>
+              </div>
+              <p data-reveal class="mt-2 max-w-[900px] text-[11.5px] leading-[1.6] text-ink-3">
+                {t(COPY.board.diagnosticsProtocol)}
+              </p>
+
+              <div data-reveal class="mt-5 rounded-[14px] bg-elevated p-4 sm:p-5">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 class="text-[14px] text-ink">{t(COPY.board.scoreLadder)}</h3>
+                  <p class="max-w-[680px] text-[11.5px] leading-[1.6] text-ink-3">
+                    {t(COPY.board.scoreLadderNote)}
+                  </p>
+                </div>
+                <div class="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-9">
+                  <For each={ladder()}>
+                    {row => (
+                      <div class="rounded-[8px] bg-[rgba(245,242,235,0.035)] px-2 py-2 text-center">
+                        <div class="text-[10.5px] text-ink-3">
+                          {row.won ? t(COPY.badge.win) : `A${row.ante}`}
+                        </div>
+                        <div class="num mt-1 text-[13px] text-ink">{row.score.toFixed(2)}</div>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </div>
+
+              <div data-reveal-group class="mt-4 grid gap-4 lg:grid-cols-2">
+                <For each={diagnosticRows()}>
+                  {m => {
+                    const diagnostics = () => diagnosticsOf(m);
+                    return (
+                      <article data-reveal class="rounded-[14px] bg-elevated p-5">
+                        <div class="flex items-start justify-between gap-3">
+                          <div class="min-w-0">
+                            <div class="flex items-baseline gap-2">
+                              <span class="num text-[11.5px] text-ink-3">
+                                {padRank(rankOf(m.key))}
                               </span>
-                            </span>
+                              <span class="truncate text-[14px] text-ink">{m.name}</span>
+                            </div>
+                            <div class="mt-1 text-[11.5px] text-ink-3">{m.provider}</div>
                           </div>
-                        )}
-                      </For>
+                          <span class="num shrink-0 text-[20px] leading-none text-ink">
+                            {m.score.toFixed(1)}
+                          </span>
+                        </div>
+
+                        <Show when={diagnostics()} fallback={<p class="mt-4 text-[12px] text-ink-3">—</p>}>
+                          {d => (
+                            <>
+                              <div class="mt-4 grid gap-4 sm:grid-cols-[1.05fr_0.95fr]">
+                                <div>
+                                  <div class="flex items-baseline justify-between gap-2">
+                                    <span class="text-[11px] tracking-[0.06em] text-ink-3">
+                                      {t(COPY.board.reach)}
+                                    </span>
+                                    <span class="num text-[11.5px] text-ink-2">
+                                      {formatPercent(reachShare(m), 0)}
+                                    </span>
+                                  </div>
+                                  <ReachChart counts={d().reach_counts} total={m.runs_scored} />
+                                </div>
+                                <dl class="grid grid-cols-2 gap-x-3 gap-y-2">
+                                  <div>
+                                    <dt class="text-[10.5px] text-ink-3">{t(COPY.board.floor)}</dt>
+                                    <dd class="num mt-0.5 text-[13px] text-ink">
+                                      {d().floor_score.toFixed(1)}
+                                    </dd>
+                                  </div>
+                                  <div>
+                                    <dt class="text-[10.5px] text-ink-3">{t(COPY.board.early)}</dt>
+                                    <dd class="num mt-0.5 text-[13px] text-ink">
+                                      {earlyCount(m) === null
+                                        ? '—'
+                                        : `${earlyCount(m)} ${t(COPY.batch.games)}`}
+                                      <span class="ml-1 text-[10.5px] text-ink-3">
+                                        {formatPercent(d().early_failure_rate, 1)}
+                                      </span>
+                                    </dd>
+                                  </div>
+                                  <div>
+                                    <dt class="text-[10.5px] text-ink-3">{t(COPY.board.late)}</dt>
+                                    <dd class="num mt-0.5 text-[13px] text-ink">
+                                      {lateRecord(m)}
+                                      <Show when={lateRate(m) !== null}>
+                                        <span class="ml-1 text-[10.5px] text-ink-3">
+                                          {formatPercent(lateRate(m)!, 0)}
+                                        </span>
+                                      </Show>
+                                    </dd>
+                                  </div>
+                                  <div>
+                                    <dt class="text-[10.5px] text-ink-3">{t(COPY.board.finalBoss)}</dt>
+                                    <dd class="num mt-0.5 text-[13px] text-ink">
+                                      {d().final_boss_count}/{m.runs_scored}
+                                    </dd>
+                                  </div>
+                                </dl>
+                              </div>
+
+                              <div class="mt-4 grid gap-4 border-t border-[rgba(245,242,235,0.06)] pt-3 sm:grid-cols-2">
+                                <div>
+                                  <div class="flex items-baseline justify-between gap-2">
+                                    <span class="text-[10.5px] tracking-[0.06em] text-ink-3">
+                                      {t(COPY.board.sequences)}
+                                    </span>
+                                    <span class="num text-[10.5px] text-ink-3">
+                                      {d().sequence_scores.length} {t(COPY.meta.sequences)}
+                                    </span>
+                                  </div>
+                                  <PositionBars
+                                    values={d().sequence_scores}
+                                    labels={d().sequence_scores.map((_, i) => `S${i + 1}`)}
+                                    label={t(COPY.board.sequences)}
+                                  />
+                                </div>
+                                <div>
+                                  <div class="flex items-baseline justify-between gap-2">
+                                    <span class="text-[10.5px] tracking-[0.06em] text-ink-3">
+                                      {t(COPY.board.history)}
+                                    </span>
+                                    <span class="num text-[10.5px] text-ink-3">
+                                      {d().history_scores.length}
+                                    </span>
+                                  </div>
+                                  <PositionBars
+                                    values={d().history_scores}
+                                    labels={d().history_scores.map(
+                                      (_, i) => `${i * 5 + 1}-${i * 5 + 5}`,
+                                    )}
+                                    label={t(COPY.board.history)}
+                                  />
+                                </div>
+                              </div>
+                            </>
+                          )}
+                        </Show>
+                      </article>
+                    );
+                  }}
+                </For>
+              </div>
+            </section>
+          }
+        >
+          <section class="mx-auto mt-16 max-w-[1140px]">
+            <h2 data-reveal class="display text-[20px] text-ink sm:text-[22px]">
+              {t(COPY.board.groups)}
+            </h2>
+            <div data-reveal-group class="mt-5 grid gap-4 md:grid-cols-3">
+              <For each={GROUP_ORDER}>
+                {group => {
+                  const max = () => groupMax(props.manifest, group);
+                  return (
+                    <div data-reveal class="rounded-[14px] bg-elevated p-6">
+                      <div class="flex items-baseline justify-between">
+                        <span class="text-[15px] text-ink">{t(GROUP_LABEL[group])}</span>
+                        <span class="num text-[12px] text-ink-3">/{max()}</span>
+                      </div>
+                      <div class="mt-5 space-y-4">
+                        <For each={rows().slice(0, 6)}>
+                          {m => (
+                            <div class="flex items-center justify-between gap-3">
+                              <span class="truncate text-[13px] text-ink-2">{m.name}</span>
+                              <span class="flex shrink-0 items-center gap-3">
+                                <DotBar
+                                  value={(m.group_scores?.[group] ?? 0) / max()}
+                                  dots={12}
+                                  label={`${m.group_scores?.[group] ?? 0} / ${max()}`}
+                                />
+                                <span class="num w-[32px] text-right text-[13px] text-ink">
+                                  {(m.group_scores?.[group] ?? 0).toFixed(1)}
+                                </span>
+                              </span>
+                            </div>
+                          )}
+                        </For>
+                      </div>
                     </div>
-                  </div>
-                );
-              }}
-            </For>
-          </div>
-        </section>
+                  );
+                }}
+              </For>
+            </div>
+          </section>
+        </Show>
       </main>
     </div>
   );

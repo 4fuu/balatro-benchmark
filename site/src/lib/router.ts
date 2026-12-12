@@ -1,4 +1,14 @@
 import { createSignal } from 'solid-js';
+import { resolvedBatchId } from './data';
+
+const SCORING_V1 = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring-v1.md';
+const SCORING_V2 = 'https://github.com/4fuu/balatro-benchmark/blob/main/docs/scoring.md';
+
+export const scoringHref = (standard: string | null | undefined): string =>
+  standard === 'v1' ? SCORING_V1 : SCORING_V2;
+
+export const scoringLabel = (standard: string | null | undefined): string =>
+  standard === 'v1' ? 'docs/scoring-v1.md' : 'docs/scoring.md';
 
 export type RouteName = 'home' | 'runs' | 'model' | 'run' | 'compare';
 
@@ -59,10 +69,41 @@ export function setQuery(
   mutate: (params: URLSearchParams) => void,
   options?: { replace?: boolean },
 ): void {
-  const params = new URLSearchParams(route().query);
+  // Read the live hash, not the route signal: the resolved batch may have been
+  // canonicalized into the URL without rerouting the page.
+  const raw =
+    typeof location === 'undefined' ? route().path : location.hash.replace(/^#/, '') || '/';
+  const [path, search = ''] = raw.split('?');
+  const params = new URLSearchParams(search);
   mutate(params);
-  const search = params.toString();
-  navigate(`#${route().path}${search ? `?${search}` : ''}`, options);
+  const next = params.toString();
+  navigate(`#${path || '/'}${next ? `?${next}` : ''}`, options);
+}
+
+/**
+ * Locks the batch that was actually resolved into the address bar, preserving
+ * every filter already there. A shared URL then keeps pointing at this batch
+ * after another one is published.
+ */
+export function lockBatchInUrl(id: string): void {
+  if (typeof location === 'undefined') return;
+  const raw = location.hash.replace(/^#/, '') || '/';
+  const [path, search = ''] = raw.split('?');
+  const params = new URLSearchParams(search);
+  if (params.get('batch') === id) return;
+  params.set('batch', id);
+  history.replaceState(history.state, '', `#${path || '/'}?${params.toString()}`);
+}
+
+/** Keeps the resolved batch on an internal link, including the default one. */
+export function withBatch(path: string): string {
+  const batch = resolvedBatchId() ?? route().query.get('batch');
+  if (!batch) return path;
+  const [target, search = ''] = path.split('?');
+  const params = new URLSearchParams(search);
+  if (!params.has('batch')) params.set('batch', batch);
+  const query = params.toString();
+  return `${target}${query ? `?${query}` : ''}`;
 }
 
 export function scrollToId(id: string): void {
