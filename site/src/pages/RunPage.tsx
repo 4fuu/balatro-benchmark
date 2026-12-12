@@ -2,6 +2,7 @@ import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DotBar } from '../components/DotBar';
 import { ScoreNumber } from '../components/ScoreNumber';
+import { TokenUsage } from '../components/TokenUsage';
 import { AnteRoundBreakdown } from '../components/replay/AnteRoundBreakdown';
 import { BalatroTableStage } from '../components/replay/BalatroTableStage';
 import { PlaybackBar } from '../components/replay/PlaybackBar';
@@ -170,17 +171,6 @@ export const RunPage: Component<Props> = props => {
 
   const tools = createMemo(() => Object.entries(props.run.tool_counts).sort((a, b) => b[1] - a[1]));
   const maxTool = createMemo(() => Math.max(1, ...tools().map(([, n]) => n)));
-
-  const tokens = createMemo(() => {
-    const u = props.run.usage;
-    return [
-      { label: tr(COPY.run.tokenInput), value: u.input },
-      { label: t(RC.tokens.output), value: u.output },
-      { label: t(RC.tokens.reasoning), value: u.reasoning },
-      { label: tr(COPY.run.tokenCache), value: u.cache_read },
-    ];
-  });
-  const maxToken = createMemo(() => Math.max(1, ...tokens().map(x => x.value)));
 
   const bestContext = createMemo(() => {
     const m = model();
@@ -566,22 +556,7 @@ export const RunPage: Component<Props> = props => {
               </div>
               <p class="mt-2 text-[11px] text-ink-3">{t(RC.tokens.formula)}</p>
               <div class="mt-3 flex-1">
-                <For each={tokens()}>
-                  {item => (
-                    <div class="hairline-b py-2.5">
-                      <div class="flex items-baseline justify-between gap-3">
-                        <span class="text-[13px] text-ink-2">{item.label}</span>
-                        <span class="num text-[13px] text-ink">{formatInt(item.value)}</span>
-                      </div>
-                      <div class="mt-2 h-[2px] w-full bg-[rgba(245,242,235,0.06)]">
-                        <div
-                          class="h-[2px] bg-cobalt"
-                          style={{ width: `${Math.max(2, (item.value / maxToken()) * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </For>
+                <TokenUsage usage={props.run.usage} />
               </div>
               <div class="mt-4 grid grid-cols-2 gap-4">
                 <div>
