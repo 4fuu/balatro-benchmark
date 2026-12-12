@@ -33,16 +33,38 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--model-meta",
         type=Path,
-        help="JSON object mapping label to {name, provider, model_id}",
+        help=(
+            "JSON object mapping a label or public model key to "
+            "{name, provider, model_id}"
+        ),
     )
     parser.add_argument("--batch-id", help="batch id; default: generated timestamp")
-    parser.add_argument("--out", type=Path, default=Path("results/v1"))
+    parser.add_argument(
+        "--panel",
+        type=Path,
+        help=(
+            "publish one complete v2 batch from runs/ID/panel.json; cannot be "
+            "combined with legacy selection or merge flags"
+        ),
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help=(
+            "output directory; default: results/v1, or the required "
+            "results/v1/batches/<batch_id> with --panel"
+        ),
+    )
     parser.add_argument(
         "--merge",
         action="store_true",
         help="append or update models without dropping the existing bundle",
     )
-    parser.add_argument("--source-commit", help="commit recorded in the manifest")
+    parser.add_argument(
+        "--source-commit",
+        help="commit recorded in the manifest; required with --panel",
+    )
     parser.add_argument("--client", help="client adapter recorded in the manifest")
     args = parser.parse_args(argv)
 
@@ -60,6 +82,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             merge=args.merge,
             source_commit=args.source_commit,
             client=args.client,
+            panel=args.panel,
         )
     except (OSError, ValueError) as exc:
         print(f"publish_results: error: {exc}", file=sys.stderr)
