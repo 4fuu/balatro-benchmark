@@ -93,27 +93,31 @@ export function resolveBatchSelection(
 
 const bundleCache = new Map<string, Promise<BundleData>>();
 const siteCache = new Map<string, SiteData>();
-const manifestBases = new WeakMap<Manifest, string>();
-const [activeBase, setActiveBase] = createSignal(RESULTS_ROOT);
 const [resolvedBatchId, setResolvedBatchId] = createSignal<string | null>(null);
 const [resolvedStandard, setResolvedStandard] = createSignal<string | null>(null);
 export { resolvedBatchId, resolvedStandard };
 
-function rememberSite(site: SiteData): SiteData {
-  siteCache.set(site.selection.id, site);
-  activateBundle(site.bundle.base);
+/**
+ * Applies the bundle a rendered page belongs to. This must run from an effect,
+ * never from the memo that loads the data: a synchronous cache hit would
+ * otherwise write reactive state inside an owned computation.
+ */
+let activeBundleBase = RESULTS_ROOT;
+export function activateSite(site: SiteData): void {
+  if (activeBundleBase !== site.bundle.base) {
+    activeBundleBase = site.bundle.base;
+    // Progress belongs to the bundle currently being loaded, never the previous
+    // one. Resolved run-index caches stay keyed by base and remain reusable.
+    setRunsLoad(null);
+    setRunsOrigin(null);
+  }
   setResolvedBatchId(site.selection.id);
   setResolvedStandard(site.bundle.manifest.standard);
-  return site;
 }
 
-function activateBundle(base: string): void {
-  if (activeBase() === base) return;
-  setActiveBase(base);
-  // Progress belongs to the bundle currently being loaded, never the previous
-  // one. Resolved run-index caches stay keyed by base and remain reusable.
-  setRunsLoad(null);
-  setRunsOrigin(null);
+function cacheSite(site: SiteData): SiteData {
+  siteCache.set(site.selection.id, site);
+  return site;
 }
 
 /** Loads one complete bundle; every fetch below shares this exact prefix. */
@@ -130,7 +134,6 @@ export function fetchBundleData(id: string): Promise<BundleData> {
       if (manifest.standard !== leaderboard.standard) {
         throw new Error(`${key} · manifest and leaderboard disagree on the standard`);
       }
-      manifestBases.set(manifest, base);
       return { id: key, base, manifest, leaderboard };
     })();
     bundleCache.set(key, pending);
@@ -139,44 +142,40 @@ export function fetchBundleData(id: string): Promise<BundleData> {
   return pending;
 }
 
-let latestSiteRequest = 0;
-
 /**
  * Batch index, selection, and the selected bundle. A resolved id returns its
  * cached site synchronously, so canonicalizing the URL or navigating within a
  * bundle never remounts the page or flashes a loading state.
  */
 export function loadSiteData(requested: string | null): SiteData | Promise<SiteData> {
-  const request = ++latestSiteRequest;
   const wanted = requested?.trim() || null;
   const cached = wanted ? siteCache.get(wanted) : undefined;
   if (cached) {
-    return rememberSite({
+    return {
       ...cached,
       selection: { id: cached.selection.id, requested: wanted, fallback: false },
-    });
+    };
   }
-  return loadSiteDataAsync(requested, request);
+  return loadSiteDataAsync(requested);
 }
 
-async function loadSiteDataAsync(requested: string | null, request: number): Promise<SiteData> {
+async function loadSiteDataAsync(requested: string | null): Promise<SiteData> {
   const batches = await fetchBatchIndex();
   const selection = resolveBatchSelection(requested, batches);
   const bundle = await fetchBundleData(selection.id);
-  const site = { batches, selection, bundle };
-  return request === latestSiteRequest ? rememberSite(site) : site;
+  return cacheSite({ batches, selection, bundle });
 }
 
-export const fetchModel = (key: string, base: string = activeBase()) =>
+export const fetchModel = (key: string, base: string) =>
   getJSON<ModelDetail>(base, `models/${encodeURIComponent(key)}.json`);
 
-export const fetchRun = (id: string, base: string = activeBase()) =>
+export const fetchRun = (id: string, base: string) =>
   getJSON<RunDetail>(base, `runs/${encodeURIComponent(id)}.json`);
 
 const modelCache = new Map<string, Promise<ModelDetail>>();
 
 /** A model record is fetched once per bundle; the compare page reads it repeatedly. */
-export function fetchModelCached(key: string, base: string = activeBase()): Promise<ModelDetail> {
+export function fetchModelCached(key: string, base: string): Promise<ModelDetail> {
   const cacheKey = `${base}\u0000${key}`;
   let pending = modelCache.get(cacheKey);
   if (!pending) {
@@ -358,8 +357,10 @@ async function loadRunIndex(manifest: Manifest, base: string): Promise<RunIndexE
  * first and per-run files are the fallback. Results are kept per bundle, so
  * switching standards never returns rows from the other one.
  */
-export function fetchRunIndex(manifest: Manifest): RunIndexEntry[] | Promise<RunIndexEntry[]> {
-  const base = manifestBases.get(manifest) ?? activeBase();
+export function fetchRunIndex(
+  manifest: Manifest,
+  base: string,
+): RunIndexEntry[] | Promise<RunIndexEntry[]> {
   let state = runIndexes.get(base);
   if (!state) {
     state = {};
