@@ -654,6 +654,7 @@ def _check_run(
         f"{path}: tool_counts must map names to integers",
     )
     timeline = run.get("timeline")
+    last_phase = None
     if not isinstance(timeline, list):
         errors.append(f"{path}: timeline must be a list")
     else:
@@ -677,6 +678,8 @@ def _check_run(
                 event.get("phase") is None or isinstance(event.get("phase"), str),
                 f"{path}: timeline[{index}].phase",
             )
+            if _is_text(event.get("phase")):
+                last_phase = event["phase"]
             _check(
                 errors,
                 event.get("score_total") is None or _is_number(event.get("score_total")),
@@ -697,6 +700,8 @@ def _check_run(
         )
         won = outcome.get("won") if isinstance(outcome, dict) else None
         max_ante = outcome.get("max_ante") if isinstance(outcome, dict) else None
+        if won is True and last_phase == "game_over":
+            errors.append(f"{path}: a won run cannot end in a 'game_over' replay state")
         if isinstance(won, bool) and _is_int(max_ante):
             expected = _half_up(v2_run_score(int(max_ante), won), 1)
             score = run.get("score")

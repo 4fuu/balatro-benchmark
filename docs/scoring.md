@@ -11,6 +11,8 @@ Let `B` be the highest completed stage confirmed by the engine:
 - Without a win, use `B = min(7, max(0, max_ante - 1))`, even if a voucher lowered the current Ante.
 - Only an engine-confirmed win gives `B = 8`.
 
+Reaching the final boss does not count as beating it. A final `game_over` state overrides a positive win flag. Losing to the Ante 8 boss earns `B = 7` (83.7 points), not `B = 8` (100 points).
+
 ```text
 run_score = 100 * (B / 8) ** (4 / 3)
 ```
@@ -31,7 +33,7 @@ For example, a run that loses in Ante 5 completes four stages and scores `100 * 
 
 Revisiting a stage, skipping a small or big blind, or entering the boss of the same Ante does not add points. Round half-up to one decimal for display only; equal displayed scores are ties. The table keeps two decimals so the curve and step gains remain visible.
 
-The server must confirm the outcome and record a snapshot for every successful game action. Missing evidence is a verification failure, not a zero. For the legacy backfill protocol, see [v1 state verification](scoring-v1.md#state-verification).
+The server must confirm the outcome and record a snapshot for every successful game action. Missing evidence is a verification failure, not a zero. The v2 validator rejects a published win if the last recorded replay phase is `game_over`. For the legacy backfill protocol, see [v1 state verification](scoring-v1.md#state-verification).
 
 The curve is convex. Two runs that both end in Ante 5 score 39.69 each, for a mean of 39.69. One run ending in Ante 3 and one in Ante 7 score 15.75 and 68.14, for a mean of 41.95. The second pair has the same mean completed stage but 2.26 more points, because v2 deliberately pays for late progress. Stability is reported separately so the main score is not read as a floor guarantee.
 
@@ -64,30 +66,17 @@ Publish each sequence's score and the pooled batch score. Within a batch, report
 
 ## Calibration
 
-The v2 exponent was chosen once from the v1 archive. The four published models completed 19 shared seeds, for 76 scored runs. Reach counts for completed stages `B = 0..8` are 76, 64, 56, 47, 37, 23, 16, 9, 9. Of all 79 scored v1 runs, 10 entered Ante 8 and all 10 won; the shared sample has 9 such runs. The archive cannot estimate the difficulty of the final boss separately.
+We fixed the exponent at `4/3` before the first official v2 batch. The calibration sample consists of 76 historical games: four models played the same 19 seeds. Applying the v2 terminal-state rule gives reach counts of 76, 64, 56, 47, 37, 23, 16, 9, 7 for `B = 0..8`.
 
-The calibration uses the rarity of reaching a stage as a reference. Let `p(B)` be the share of runs with at least `B` completed stages:
+The calibration uses the rarity of reaching a stage as a reference. Let `p(B)` be the share of the sample with at least `B` completed stages:
 
 ```text
 D(B) = 100 * ln(1 / p(B)) / ln(1 / p(8))
 ```
 
-The log turns conditional pass rates into additive difficulty. This describes the four models, not the game's intrinsic difficulty. It gives 100 to both entering Ante 8 and winning in this sample, so it is only a guide for choosing a smooth curve.
+The log turns conditional pass rates into additive difficulty. It describes the four models in the sample, not the game's intrinsic difficulty. Only nine games reached Ante 8, so the sample gives little information about the final boss.
 
-A grid search over `0.50` to `4.00` in steps of `0.01`, minimizing RMSE over `B = 1..7`, gives `1.32`. Leaving out one model at a time gives `1.28` to `1.42`. Dropping the `B = 7` point, which has no failures in this sample, gives `1.38`. The fixed `4/3` exponent is `0.01` RMSE from the minimum.
-
-| Formula | Reference RMSE | DeepSeek Flash | Hy4 Flash | Muse Ember | Step 5 |
-|---|---:|---:|---:|---:|---:|
-| Linear | 10.85 | 55.3 | 42.1 | 40.8 | 33.6 |
-| 60% linear progress + 40% win | 22.04 | 43.7 | 29.5 | 28.7 | 20.1 |
-| 1.32 power | 7.14 | 49.8 | 36.3 | 34.7 | 25.8 |
-| **4/3 power** | **7.15** | **49.6** | **36.1** | **34.5** | **25.5** |
-| 1.5 power | 8.09 | 47.3 | 33.7 | 32.0 | 22.3 |
-| Square | 14.01 | 42.1 | 28.1 | 26.5 | 15.2 |
-
-These are retrospective scores on v1 runs, labeled as a trial. They do not replace published v1 results, and the reference error measures distance from the rarity reference, not intelligence. All six formulas give the same ranking. Deleting one shared seed at a time leaves DeepSeek Flash first and Step 5 last in all 19 folds; Hy4 Flash and Muse Ember swap order in 4 of 19, and the Hy4 minus Muse difference ranges from -3.46 to +7.30. That is a sensitivity check, not a confidence interval: deleting a seed does not replay the memory that would have followed.
-
-Never refit the exponent after publication, even when new seeds or models arrive. This standard applies to the next official batch.
+The initial grid search on archived outcome labels gave `1.32`, close to `4/3`. As a sensitivity check, repeating the search with v2 terminal states gives `1.52` (range `1.40` to `1.61` when leaving out one model at a time). Both searches minimize root mean squared error against `D(B)` over `B = 1..7` for exponents from `0.50` to `4.00` in steps of `0.01`. The error measures fit to this sample, not reasoning ability. The official curve stays fixed across batches.
 
 ## Diagnostics
 
@@ -105,7 +94,7 @@ Diagnostics are reported next to the score, not folded into it. They describe re
 | History | The five-game position scores describe change over a sequence. They do not show that memory caused the change. |
 | Avoidable endgame loss | Not published. The check would ask whether, from the information visible on the losing hand, a legal play was certain to clear. The offline engine check is not validated yet. |
 
-On the v1 trial, the bottom-fifth means are 4.96, 0.00, 1.32, and 1.32 for DeepSeek Flash, Hy4 Flash, Muse Ember, and Step 5. An 80% score plus 20% floor blend would give 40.7, 28.9, 27.9, and 20.7. The floor is near zero and driven by a few runs, so v2 reports it separately and gives it no weight.
+The bottom-fifth means in the calibration sample range from 0 to 4.96. A few early losses drive this metric, so v2 reports it separately and gives it no weight.
 
 ## Publication and comparability
 
