@@ -1,9 +1,19 @@
 import type { Component } from 'solid-js';
-import { createMemo, createUniqueId, For } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+} from 'solid-js';
 import { radialDitherPath, type DitherPoint } from '../lib/dither';
 
 type Point = DitherPoint;
 const TAU = Math.PI * 2;
+const LABEL_HIT_PAD = 4;
 
 export const RadarDitherPath: Component<{
   d: string;
@@ -14,7 +24,6 @@ export const RadarDitherPath: Component<{
   density?: number;
   focusAngle?: number;
   focusSpread?: number;
-  opacity?: number;
 }> = props => {
   const id = createUniqueId();
   const cells = createMemo(() =>
@@ -36,7 +45,6 @@ export const RadarDitherPath: Component<{
       <path
         d={cells()}
         fill={props.color}
-        fill-opacity={props.opacity}
         clip-path={`url(#${id}-clip)`}
         shape-rendering="crispEdges"
         class="pointer-events-none"
@@ -92,6 +100,45 @@ export function radarAxisKey(
   return (current + direction + count) % count;
 }
 
+/**
+ * Shared pointer and keyboard state for a radar. Labels call `focusAxis`
+ * directly so their whole box wins over the geometric fallback.
+ */
+export function createRadarInteraction(config: {
+  count: () => number;
+  size: () => number;
+  center: () => number;
+  radius: () => number;
+}) {
+  const [axis, setAxis] = createSignal<number | null>(null);
+
+  const pointerMove = (event: PointerEvent & { currentTarget: SVGSVGElement }) => {
+    setAxis(
+      radarAxisFromPointer(event, config.size(), config.center(), config.radius(), config.count()),
+    );
+  };
+  const pointerLeave = (event: PointerEvent) => {
+    if (event.pointerType !== 'touch') setAxis(null);
+  };
+  const keyDown = (event: KeyboardEvent) => {
+    const next = radarAxisKey(event, axis(), config.count());
+    if (next === undefined) return;
+    event.preventDefault();
+    setAxis(next);
+  };
+
+  return {
+    axis,
+    focusAxis: (index: number) => setAxis(index),
+    pointerMove,
+    pointerLeave,
+    pointerCancel: () => setAxis(null),
+    focus: () => setAxis(current => current ?? 0),
+    blur: () => setAxis(null),
+    keyDown,
+  };
+}
+
 function labelLines(label: string): string[] {
   const words = label.trim().split(/\s+/);
   const lines: string[] = [];
@@ -114,27 +161,84 @@ export const RadarLabel: Component<{
   y: number;
   center: number;
   active?: boolean;
+  index?: number;
+  onAxis?: (index: number) => void;
 }> = props => {
   const lines = () => labelLines(props.label);
   const anchor = () =>
     Math.abs(props.x - props.center) < 6 ? 'middle' : props.x > props.center ? 'start' : 'end';
+  const [hitBox, setHitBox] = createSignal<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  let text: SVGTextElement | undefined;
+  let disposed = false;
+
+  const measure = () => {
+    if (!text || disposed) return;
+    const bounds = text.getBBox();
+    if (bounds.width > 0 && bounds.height > 0) {
+      setHitBox({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height });
+    }
+  };
+
+  onSettled(() => {
+    measure();
+    document.fonts?.ready.then(measure);
+  });
+  onCleanup(() => {
+    disposed = true;
+  });
+  createEffect(
+    () => [props.label, props.x, props.y] as const,
+    () => measure(),
+  );
+
+  const focusAxis = (event: PointerEvent) => {
+    if (props.index === undefined) return;
+    event.stopPropagation();
+    props.onAxis?.(props.index);
+  };
 
   return (
-    <text
-      x={props.x}
-      y={props.y}
-      text-anchor={anchor()}
-      dominant-baseline="middle"
-      class={props.active ? 'fill-[#F5F2EB] text-[9.5px]' : 'fill-[#9C988F] text-[9.5px]'}
-      aria-label={props.label}
-    >
-      <For each={lines()}>
-        {(line, index) => (
-          <tspan x={props.x} dy={index() === 0 ? -(lines().length - 1) * 5 : 10}>
-            {line}
-          </tspan>
+    <>
+      <text
+        ref={el => (text = el)}
+        x={props.x}
+        y={props.y}
+        text-anchor={anchor()}
+        dominant-baseline="middle"
+        class={props.active ? 'fill-[#F5F2EB] text-[9.5px]' : 'fill-[#9C988F] text-[9.5px]'}
+        aria-label={props.label}
+      >
+        <For each={lines()}>
+          {(line, index) => (
+            <tspan x={props.x} dy={index() === 0 ? -(lines().length - 1) * 5 : 10}>
+              {line}
+            </tspan>
+          )}
+        </For>
+      </text>
+      <Show when={hitBox()}>
+        {box => (
+          <rect
+            x={box().x - LABEL_HIT_PAD}
+            y={box().y - LABEL_HIT_PAD}
+            width={box().width + LABEL_HIT_PAD * 2}
+            height={box().height + LABEL_HIT_PAD * 2}
+            fill="transparent"
+            pointer-events="all"
+            class="radar-label-hit"
+            data-radar-axis={props.index}
+            aria-hidden="true"
+            onPointerEnter={focusAxis}
+            onPointerMove={focusAxis}
+            onPointerDown={focusAxis}
+          />
         )}
-      </For>
-    </text>
+      </Show>
+    </>
   );
 };

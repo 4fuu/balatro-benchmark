@@ -1,28 +1,40 @@
 import type { Component } from 'solid-js';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import { createDitherReveal } from '../lib/motion';
 import { toneOf, type Series } from './LineChart';
-import { RadarDitherPath, RadarLabel, radarAxisFromPointer, radarAxisKey } from './RadarPrimitives';
+import {
+  createRadarInteraction,
+  RadarDitherPath,
+  RadarLabel,
+} from './RadarPrimitives';
 
 interface Props {
+  label: string;
   labels: string[];
   series: Series[];
+  names: string[];
   /** Draws the outer polygon ring and the axis labels. */
   rings?: boolean;
   size?: number;
 }
 
 /**
- * Several behaviour profiles on one web: the models that are not under the
- * pointer are drawn faint, the one under it is filled, so a crowded overlay
- * stays readable.
+ * Several behaviour profiles on one web: only the selected series is filled,
+ * so the other outlines stay readable on a crowded overlay.
  */
 export const MultiRadar: Component<Props> = props => {
   const size = () => props.size ?? 260;
   const center = () => size() / 2;
   const radius = () => size() / 2 - 54;
   const reveal = createDitherReveal();
-  const [axis, setAxis] = createSignal<number | null>(null);
+  const radar = createRadarInteraction({
+    count: () => props.labels.length,
+    size,
+    center,
+    radius,
+  });
+  const axis = radar.axis;
+  const focusAxis = radar.focusAxis;
 
   const angle = (i: number) => -Math.PI / 2 + (i / props.labels.length) * Math.PI * 2;
   const point = (i: number, r: number) => {
@@ -71,16 +83,18 @@ export const MultiRadar: Component<Props> = props => {
           : 1.6;
   const vertexOpacity = (series: Series, i: number) =>
     series.emphasis ? 1 : axis() === i ? 0.85 : lifted() ? 0.6 : 0.45;
-
-  const trackPointer = (event: PointerEvent & { currentTarget: SVGSVGElement }) => {
-    setAxis(radarAxisFromPointer(event, size(), center(), radius(), props.labels.length));
-  };
-
-  const handleKeyDown = (event: KeyboardEvent) => {
-    const next = radarAxisKey(event, axis(), props.labels.length);
-    if (next === undefined) return;
-    event.preventDefault();
-    setAxis(next);
+  const ariaLabel = () => {
+    const index = axis();
+    if (index === null) return `${props.label}: ${props.labels.join(', ')}`;
+    const values = props.series
+      .map((series, i) => {
+        const name = props.names[i];
+        const value = series.values[index];
+        const shown = value === null || value === undefined ? '—' : value;
+        return name ? `${name}: ${shown}` : `${shown}`;
+      })
+      .join('; ');
+    return `${props.label}: ${props.labels[index]}; ${values}`;
   };
 
   return (
@@ -89,17 +103,15 @@ export const MultiRadar: Component<Props> = props => {
       viewBox={`0 0 ${size()} ${size()}`}
       class="radar-svg h-auto w-full max-w-[300px]"
       role="img"
-      aria-label={props.labels.join(', ')}
+      aria-label={ariaLabel()}
       tabindex="0"
-      onPointerMove={trackPointer}
-      onPointerDown={trackPointer}
-      onPointerLeave={event => {
-        if (event.pointerType !== 'touch') setAxis(null);
-      }}
-      onPointerCancel={() => setAxis(null)}
-      onFocus={() => setAxis(current => current ?? 0)}
-      onBlur={() => setAxis(null)}
-      onKeyDown={handleKeyDown}
+      onPointerMove={radar.pointerMove}
+      onPointerDown={radar.pointerMove}
+      onPointerLeave={radar.pointerLeave}
+      onPointerCancel={radar.pointerCancel}
+      onFocus={radar.focus}
+      onBlur={radar.blur}
+      onKeyDown={radar.keyDown}
     >
       <rect x="0" y="0" width={size()} height={size()} fill="transparent" aria-hidden="true" />
       <Show when={props.rings !== false}>
@@ -127,17 +139,18 @@ export const MultiRadar: Component<Props> = props => {
         <For each={ordered()}>
           {series => (
             <>
-              <RadarDitherPath
-                d={shape(series.values)}
-                points={shapePoints(series.values)}
-                size={size()}
-                center={center()}
-                color={series.color}
-                density={series.emphasis ? (lifted() ? 1.8 : 1) : lifted() ? -2.4 : -3}
-                opacity={series.emphasis ? 1 : lifted() ? 0.3 : 0.24}
-                focusAngle={focusAngle()}
-                focusSpread={focusSpread()}
-              />
+              <Show when={series.emphasis}>
+                <RadarDitherPath
+                  d={shape(series.values)}
+                  points={shapePoints(series.values)}
+                  size={size()}
+                  center={center()}
+                  color={series.color}
+                  density={lifted() ? 1.8 : 1}
+                  focusAngle={focusAngle()}
+                  focusSpread={focusSpread()}
+                />
+              </Show>
               <path
                 d={shape(series.values)}
                 fill="none"
@@ -193,6 +206,8 @@ export const MultiRadar: Component<Props> = props => {
                 y={y}
                 center={center()}
                 active={axis() === i()}
+                index={i()}
+                onAxis={focusAxis}
               />
             );
           }}

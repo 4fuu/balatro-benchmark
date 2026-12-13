@@ -992,7 +992,12 @@ export const ComparePage: Component<Props> = props => {
               <span class="num text-[11.5px] text-ink-3">0 – 1</span>
             </div>
             <div class="mt-3 flex flex-1 flex-col items-center justify-center">
-              <MultiRadar labels={radarLabels()} series={radarSeries()} />
+              <MultiRadar
+                label={t(COPY.compare.behavior)}
+                labels={radarLabels()}
+                series={radarSeries()}
+                names={names()}
+              />
             </div>
             <div class="mt-2">
               <Legend

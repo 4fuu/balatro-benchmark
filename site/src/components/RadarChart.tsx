@@ -1,7 +1,11 @@
 import type { Component } from 'solid-js';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import { createDitherReveal } from '../lib/motion';
-import { RadarDitherPath, RadarLabel, radarAxisFromPointer, radarAxisKey } from './RadarPrimitives';
+import {
+  createRadarInteraction,
+  RadarDitherPath,
+  RadarLabel,
+} from './RadarPrimitives';
 
 interface Item {
   label: string;
@@ -9,6 +13,7 @@ interface Item {
 }
 
 interface Props {
+  label: string;
   items: Item[];
   size?: number;
 }
@@ -26,7 +31,14 @@ export const RadarChart: Component<Props> = props => {
   const radius = () => size() / 2 - 54;
   const color = '#4E8DF5';
   const reveal = createDitherReveal();
-  const [axis, setAxis] = createSignal<number | null>(null);
+  const radar = createRadarInteraction({
+    count: () => props.items.length,
+    size,
+    center,
+    radius,
+  });
+  const axis = radar.axis;
+  const focusAxis = radar.focusAxis;
 
   const angle = (i: number) => -Math.PI / 2 + (i / props.items.length) * Math.PI * 2;
   const point = (i: number, r: number) => {
@@ -63,19 +75,9 @@ export const RadarChart: Component<Props> = props => {
   const lifted = () => axis() !== null;
   const ariaLabel = () => {
     const index = axis();
+    const values = props.items.map(item => `${item.label} ${item.value}`).join('; ');
     const item = index === null ? undefined : props.items[index];
-    return item ? `行为画像雷达图：${item.label} ${item.value}` : '行为画像雷达图';
-  };
-
-  const trackPointer = (event: PointerEvent & { currentTarget: SVGSVGElement }) => {
-    setAxis(radarAxisFromPointer(event, size(), center(), radius(), props.items.length));
-  };
-
-  const handleKeyDown = (event: KeyboardEvent) => {
-    const next = radarAxisKey(event, axis(), props.items.length);
-    if (next === undefined) return;
-    event.preventDefault();
-    setAxis(next);
+    return item ? `${props.label}: ${item.label} ${item.value}` : `${props.label}: ${values}`;
   };
 
   return (
@@ -86,15 +88,13 @@ export const RadarChart: Component<Props> = props => {
       role="img"
       aria-label={ariaLabel()}
       tabindex="0"
-      onPointerMove={trackPointer}
-      onPointerDown={trackPointer}
-      onPointerLeave={event => {
-        if (event.pointerType !== 'touch') setAxis(null);
-      }}
-      onPointerCancel={() => setAxis(null)}
-      onFocus={() => setAxis(current => current ?? 0)}
-      onBlur={() => setAxis(null)}
-      onKeyDown={handleKeyDown}
+      onPointerMove={radar.pointerMove}
+      onPointerDown={radar.pointerMove}
+      onPointerLeave={radar.pointerLeave}
+      onPointerCancel={radar.pointerCancel}
+      onFocus={radar.focus}
+      onBlur={radar.blur}
+      onKeyDown={radar.keyDown}
     >
       <rect x="0" y="0" width={size()} height={size()} fill="transparent" aria-hidden="true" />
       <For each={RINGS}>
@@ -172,6 +172,8 @@ export const RadarChart: Component<Props> = props => {
               y={y}
               center={center()}
               active={axis() === i()}
+              index={i()}
+              onAxis={focusAxis}
             />
           );
         }}
