@@ -800,6 +800,68 @@ thead .sticky-col {
   white-space: nowrap;
 }
 
+:is(.pill, .seg > button, .tabbar button, button.dock-control, button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *) {
+  --control-edge-opacity: 0;
+  --control-edge-visible: 6px;
+  --control-focus-width: 2px;
+  --control-focus-offset: 2px;
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--color-cobalt);
+    mask-image: var(--dither-edge);
+    mask-position: left calc(100% + 12px - var(--control-edge-visible));
+    mask-repeat: repeat-x;
+    mask-size: 48px 12px;
+    opacity: var(--control-edge-opacity);
+    pointer-events: none;
+    transition: opacity 140ms ease;
+  }
+
+  &:is(.tabbar button) {
+    --control-focus-width: 1px;
+    --control-focus-offset: -1px;
+  }
+
+  &:is(button[aria-current="page"]) {
+    --control-edge-visible: 5px;
+  }
+
+  &[data-active="true"],
+  &:is(button[aria-current="page"]) {
+    --control-edge-opacity: 0.58;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:disabled):hover {
+      --control-edge-opacity: 0.36;
+    }
+
+    &[data-active="true"]:not(:disabled):hover,
+    &:is(button[aria-current="page"]):hover {
+      --control-edge-opacity: 0.72;
+    }
+  }
+
+  &:focus-visible {
+    --control-edge-opacity: 0.8;
+    outline: var(--control-focus-width) solid var(--color-cobalt);
+    outline-offset: var(--control-focus-offset);
+  }
+
+  @media (hover: none) {
+    &:not(:disabled):active {
+      --control-edge-opacity: 0.58;
+    }
+  }
+}
+
 .pill:hover {
   color: var(--color-ink);
   background: rgba(245, 242, 235, 0.08);
@@ -853,17 +915,39 @@ thead .sticky-col {
 
 .tabbar {
   display: flex;
-  gap: 22px;
+  gap: 10px;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline: 6px;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--hairline);
 }
 
+.tabbar::-webkit-scrollbar {
+  display: none;
+}
+
 .tabbar button {
-  position: relative;
-  padding: 12px 0;
+  flex: 0 0 auto;
+  padding: 12px 6px;
   font-size: 13.5px;
+  white-space: nowrap;
   color: var(--color-ink-3);
   transition: color 160ms ease;
   cursor: pointer;
+}
+
+.tabbar button::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--color-cobalt);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
 }
 
 .tabbar button:hover {
@@ -875,12 +959,7 @@ thead .sticky-col {
 }
 
 .tabbar button[data-active="true"]::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  bottom: -1px;
-  height: 1px;
-  background: var(--color-ink);
+  opacity: 1;
 }
 
 .link-quiet {

@@ -35,7 +35,7 @@ const tabs = [
   { id: 'log', short: { zh: '复盘', en: 'Log' } },
   { id: 'axes', short: { zh: '评分', en: 'Score' } },
   { id: 'build', short: { zh: '构筑', en: 'Build' } },
-  { id: 'tokens', short: { zh: '操作与用量', en: 'Usage' } },
+  { id: 'tokens', short: { zh: '用量', en: 'Usage' } },
 ] as const;
 type Tab = (typeof tabs)[number]['id'];
 
@@ -324,7 +324,7 @@ export const RunPage: Component<Props> = props => {
           </Show>
         </div>
 
-        <div ref={el => (stageHost = el)} class="mt-5 scroll-mt-[96px]">
+        <div ref={el => (stageHost = el)} data-replay-controls class="mt-5 scroll-mt-[96px]">
           <Show
             when={model().frames.length > 0}
             fallback={
@@ -382,16 +382,14 @@ export const RunPage: Component<Props> = props => {
               data-active={tab() === item.id ? 'true' : 'false'}
               onClick={() => switchTab(item.id)}
             >
-              <Show when={isV2()} fallback={tabLabel(item.id)}>
-                <span class="min-[520px]:hidden">{t(item.short)}</span>
-                <span class="hidden min-[520px]:inline">{tabLabel(item.id)}</span>
-              </Show>
+              <span class="min-[520px]:hidden">{t(item.short)}</span>
+              <span class="hidden min-[520px]:inline">{tabLabel(item.id)}</span>
             </button>
           )}
         </For>
       </nav>
 
-      <div ref={el => (panel = el)} class="mt-7">
+      <div ref={el => (panel = el)} data-replay-log={tab() === 'log' ? '' : undefined} class="mt-7">
         <Show when={tab() === 'log'}>
           <AnteRoundBreakdown
             model={model()}
