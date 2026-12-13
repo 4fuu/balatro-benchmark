@@ -935,20 +935,19 @@ export const ComparePage: Component<Props> = props => {
                                   onPointerEnter={() => setHover(entries()[i()].slot)}
                                   onPointerLeave={() => setHover(null)}
                                 >
-                                  <span class="h-[3px] flex-1 bg-[rgba(245,242,235,0.06)]">
-                                    <span
-                                      class="block h-[3px]"
-                                      style={{
-                                        width: `${Math.max(1.5, v)}%`,
-                                        'background-color': colorOf(entries()[i()].slot),
-                                        opacity: row.lead === i() ? 1 : 0.45,
-                                      }}
+                                  <span
+                                    class="min-w-0 flex-1"
+                                    style={{ opacity: row.lead === i() ? 1 : 0.65 }}
+                                  >
+                                    <DitherMeter
+                                      value={v / 100}
+                                      color={colorOf(entries()[i()].slot)}
                                     />
                                   </span>
                                   <span
                                     class={[
                                       'num w-[26px] text-right text-[12px]',
-                                      row.lead === i() ? 'text-ink' : 'text-ink-3',
+                                      row.lead === i() ? 'text-ink' : 'text-ink-2',
                                     ].join(' ')}
                                   >
                                     {Math.round(v)}
