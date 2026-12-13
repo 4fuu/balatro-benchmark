@@ -196,7 +196,6 @@ export const BalatroStage3D: Component = () => {
       { pos: [1.22, -0.08, 0.52], rot: [-0.04, 0.5, 0] },
     ] as const;
     const cardDeal = cards.map(() => ({ p: reduced ? 1 : 0 }));
-    const foil = { sweep: reduced ? 1 : 0, weight: reduced ? 0 : 1 };
     let dealState: 'idle' | 'playing' | 'done' = reduced ? 'done' : 'idle';
     let dealTl: gsap.core.Timeline | undefined;
     let engaged = false;
@@ -405,23 +404,18 @@ export const BalatroStage3D: Component = () => {
       viewDir.copy(camera.position).sub(heroPos).normalize();
       mirror.copy(heroNormal).multiplyScalar(2 * viewDir.dot(heroNormal)).sub(viewDir);
 
-      const foilSweep = Math.sin(Math.PI * foil.sweep) * foil.weight;
       const slide =
         (THREE.MathUtils.lerp(pointer.x, pointer.tx, 0.35) * KEY_SWEEP +
           Math.sin(t * 0.55) * 0.06) *
-          heroHalfW *
-          live +
-        (1 - 2 * foil.sweep) * foilSweep * 2.4 * heroHalfW;
+        heroHalfW *
+        live;
       key.position
         .copy(heroPos)
         .addScaledVector(mirror, KEY_DISTANCE)
         .addScaledVector(heroRight, slide);
       key.target.position.copy(heroPos).addScaledVector(heroRight, slide);
       key.intensity =
-        (0.95 + Math.sin(t * 0.7) * 0.08) *
-        intro *
-        (1 - recede * 0.6) *
-        (1 + foilSweep * 0.35);
+        (0.95 + Math.sin(t * 0.7) * 0.08) * intro * (1 - recede * 0.6);
       deck.setKeyLight({
         position: key.position,
         target: key.target.position,
@@ -457,8 +451,6 @@ export const BalatroStage3D: Component = () => {
     const finishDeal = () => {
       dealTl?.kill();
       for (const e of cardDeal) e.p = 1;
-      foil.sweep = 1;
-      foil.weight = 0;
       scroll.intro = 1;
       dealState = 'done';
     };
@@ -473,8 +465,6 @@ export const BalatroStage3D: Component = () => {
         tl.to(e, { p: 1, duration: 0.34, ease: 'power2.out' }, 0);
       }
       tl.to(scroll, { intro: 1, duration: 0.34, ease: 'power2.out' }, 0);
-      // Fade the foil weight, not its progress, so an unstarted sweep cannot flash.
-      tl.to(foil, { weight: 0, duration: 0.2, ease: 'power2.out' }, 0);
     };
 
     const startDeal = () => {
@@ -491,7 +481,6 @@ export const BalatroStage3D: Component = () => {
       tl.to(cardDeal[2], { p: 1, duration: 0.9, ease: 'power2.out' }, 0.14);
       tl.to(cardDeal[1], { p: 1, duration: 0.94, ease: 'power2.out' }, 0.24);
       tl.to(cardDeal[0], { p: 1, duration: 0.64, ease: 'power3.out' }, 0.78);
-      tl.to(foil, { sweep: 1, duration: 0.34, ease: 'power2.inOut' }, 1.14);
     };
 
     const start = () => {
