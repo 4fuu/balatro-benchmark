@@ -764,34 +764,65 @@ thead .sticky-col {
 
 :is(.pill, .seg > button, .tabbar button, button.dock-control, button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *) {
   --control-edge-opacity: 0;
+  --control-edge-visible: 6px;
+  --control-focus-width: 2px;
+  --control-focus-offset: 2px;
   position: relative;
   isolation: isolate;
-}
 
-:is(.pill, .seg > button, .tabbar button, button.dock-control, button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *)::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset-inline: 0;
-  bottom: 0;
-  height: 7px;
-  border-radius: inherit;
-  background: var(--color-cobalt);
-  mask-image: var(--dither-edge);
-  mask-position: left bottom;
-  mask-repeat: repeat-x;
-  mask-size: 48px 12px;
-  opacity: var(--control-edge-opacity);
-  pointer-events: none;
-  transition: opacity 140ms ease;
-}
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--color-cobalt);
+    mask-image: var(--dither-edge);
+    mask-position: left calc(100% + var(--control-edge-visible));
+    mask-repeat: repeat-x;
+    mask-size: 48px 12px;
+    opacity: var(--control-edge-opacity);
+    pointer-events: none;
+    transition: opacity 140ms ease;
+  }
 
-:is(button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *)::before {
-  height: 5px;
-}
+  &:is(.tabbar button) {
+    --control-edge-visible: 8px;
+    --control-focus-width: 1px;
+    --control-focus-offset: -3px;
+  }
 
-:is(.pill[data-active="true"], .seg > button[data-active="true"], .tabbar button[data-active="true"], button.dock-control[data-active="true"], button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *) {
-  --control-edge-opacity: 0.58;
+  &:is(button[aria-current="page"]) {
+    --control-edge-visible: 5px;
+  }
+
+  &[data-active="true"],
+  &:is(button[aria-current="page"]) {
+    --control-edge-opacity: 0.58;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:disabled):hover {
+      --control-edge-opacity: 0.36;
+    }
+
+    &[data-active="true"]:not(:disabled):hover,
+    &:is(button[aria-current="page"]):hover {
+      --control-edge-opacity: 0.72;
+    }
+  }
+
+  &:focus-visible {
+    --control-edge-opacity: 0.8;
+    outline: var(--control-focus-width) solid var(--color-cobalt);
+    outline-offset: var(--control-focus-offset);
+  }
+
+  @media (hover: none) {
+    &:not(:disabled):active {
+      --control-edge-opacity: 0.58;
+    }
+  }
 }
 
 .pill:hover {
@@ -802,35 +833,6 @@ thead .sticky-col {
 .pill[data-active="true"] {
   color: var(--color-ink);
   background: rgba(78, 141, 245, 0.16);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  :is(.pill, .seg > button, .tabbar button, button.dock-control, button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *):not(:disabled):hover {
-    --control-edge-opacity: 0.36;
-  }
-
-  :is(.pill[data-active="true"], .seg > button[data-active="true"], .tabbar button[data-active="true"], button.dock-control[data-active="true"], button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *):not(:disabled):hover {
-    --control-edge-opacity: 0.72;
-  }
-}
-
-:is(.pill, .seg > button, button.dock-control, button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *):focus-visible {
-  --control-edge-opacity: 0.8;
-  outline: 2px solid var(--color-cobalt);
-  outline-offset: 2px;
-}
-
-.tabbar button:focus-visible {
-  --control-edge-opacity: 0.8;
-  border-radius: 2px;
-  outline: 1px solid var(--color-cobalt);
-  outline-offset: -3px;
-}
-
-@media (hover: none) {
-  :is(.pill, .seg > button, .tabbar button, button.dock-control, button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *):not(:disabled):active {
-    --control-edge-opacity: 0.58;
-  }
 }
 
 /* Card rack and badges */
@@ -897,11 +899,6 @@ thead .sticky-col {
   color: var(--color-ink-3);
   transition: color 160ms ease;
   cursor: pointer;
-}
-
-.tabbar button::before {
-  bottom: 1px;
-  height: 8px;
 }
 
 .tabbar button::after {
