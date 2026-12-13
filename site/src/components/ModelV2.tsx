@@ -1,10 +1,11 @@
 import type { Component } from 'solid-js';
 import { createMemo, For, Show } from 'solid-js';
 import { DitherMeter } from './DitherMeter';
+import { StageBars } from './StageBars';
 import { barDelay, ditherBarTexture } from '../lib/dither';
 import { formatPercent } from '../lib/format';
 import { COPY, t } from '../lib/i18n';
-import { createDitherReveal } from '../lib/motion';
+import { createDitherReveal, ditherDelay } from '../lib/motion';
 import { navigate, withBatch } from '../lib/router';
 import { v2Stages } from '../lib/scoring';
 import type { ModelDetail, ModelRunRef } from '../lib/types';
@@ -277,15 +278,15 @@ const SequenceRows: Component<{ groups: SequenceGroup[] }> = props => (
       <span class="w-[38px] shrink-0 text-right">{t(C.mean)}</span>
       <span class="w-[44px] shrink-0 text-right">{t(C.wins)}</span>
     </div>
-    <div class="mt-2 space-y-2.5">
+    <div data-dither-group class="mt-2 space-y-2.5">
       <For each={props.groups}>
         {group => (
-          <div class="flex items-center gap-3">
+          <div data-dither-row class="flex items-center gap-3">
             <span class="num w-[22px] shrink-0 text-[10px] text-ink-3">
               S{group.index + 1}
             </span>
             <div class="min-w-0 flex-1">
-              <DitherMeter value={(group.score ?? 0) / 100} />
+              <DitherMeter value={(group.score ?? 0) / 100} delay={ditherDelay(group.index)} />
             </div>
             <span class="num w-[38px] shrink-0 text-right text-[12px] text-ink">
               {group.score === null ? '—' : group.score.toFixed(1)}
@@ -497,12 +498,7 @@ const RunSection: Component<{ group: SequenceGroup }> = props => {
                     <span>#{String(position()).padStart(3, '0')}</span>
                     <span class="ml-1.5 text-ink-2">{run.seed}</span>
                   </span>
-                  <span
-                    class={[
-                      'shrink-0 rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
-                      run.won ? 'bg-gold/12 text-gold' : 'text-ink-3',
-                    ].join(' ')}
-                  >
+                  <span class="outcome" data-won={run.won}>
                     {run.scored
                       ? run.won
                         ? t(COPY.badge.win)
@@ -512,30 +508,7 @@ const RunSection: Component<{ group: SequenceGroup }> = props => {
                 </div>
 
                 <div class="mt-4 flex items-end gap-1">
-                  <For each={Array.from({ length: MAX_STAGES }, (_, i) => i)}>
-                    {i => {
-                      const height = 10 + i * 3;
-                      return i < stages() ? (
-                        <span
-                          class="dither-bar block w-[8px] rounded-t-[2px]"
-                          style={{
-                            height: `${height}px`,
-                            '--dither-color': 'var(--color-cobalt)',
-                            '--dither-mask': ditherBarTexture(height),
-                            '--bar-delay': barDelay(
-                              index() * MAX_STAGES + i,
-                              props.group.runs.length * MAX_STAGES,
-                            ),
-                          }}
-                        />
-                      ) : (
-                        <span
-                          class="block w-[8px] rounded-t-[2px] bg-[rgba(245,242,235,0.08)]"
-                          style={{ height: `${height}px` }}
-                        />
-                      );
-                    }}
-                  </For>
+                  <StageBars stages={stages()} max={MAX_STAGES} index={index()} count={props.group.runs.length} />
                   <span class="num ml-auto text-[22px] leading-none text-ink transition-colors group-hover:text-cobalt">
                     {run.score === null ? '—' : run.score.toFixed(1)}
                   </span>

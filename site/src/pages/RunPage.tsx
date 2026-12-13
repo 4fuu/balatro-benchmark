@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
+import { AxisMeters } from '../components/AxisMeters';
 import { DitherMeter } from '../components/DitherMeter';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { TokenUsage } from '../components/TokenUsage';
@@ -11,7 +12,6 @@ import { RunTelemetryChart } from '../components/replay/RunTelemetryChart';
 import { blindLabel, itemName, RC, t } from '../components/replay/replayI18n';
 import { buildReplay, nextRoundStart, prevRoundStart, totalTokens } from '../components/replay/replayState';
 import {
-  AXIS_LABEL,
   COPY,
   GROUP_LABEL,
   endingLabel,
@@ -152,17 +152,6 @@ export const RunPage: Component<Props> = props => {
     },
   );
 
-  const axesByGroup = createMemo(() => {
-    const map = new Map<GroupKey, Array<{ key: string; weight: number; value: number; description: string }>>();
-    if (!props.run.axes) return map;
-    for (const [key, meta] of Object.entries(props.manifest.axes)) {
-      const list = map.get(meta.group) ?? [];
-      list.push({ key, weight: meta.weight, value: props.run.axes?.[key] ?? 0, description: meta.description });
-      map.set(meta.group, list);
-    }
-    return map;
-  });
-
   const levels = createMemo(() =>
     Object.entries(props.run.final_board.hand_levels)
       .filter(([, v]) => v > 1)
@@ -223,12 +212,7 @@ export const RunPage: Component<Props> = props => {
       <header data-reveal class="mt-5 flex flex-col items-start gap-6 md:flex-row md:items-end md:justify-between">
         <div>
           <div class="flex items-center gap-3">
-            <span
-              class={[
-                'rounded-full px-2 py-[3px] text-[10.5px] leading-none tracking-[0.04em]',
-                props.run.outcome.won ? 'bg-gold/12 text-gold' : 'bg-[rgba(245,242,235,0.06)] text-ink-3',
-              ]}
-            >
+            <span class="outcome px-2 py-[3px] text-[10.5px] leading-none tracking-[0.04em]" data-won={props.run.outcome.won}>
               {outcomeLabel()}
             </span>
             <Show when={!props.run.scored}>
@@ -243,7 +227,7 @@ export const RunPage: Component<Props> = props => {
           when={props.run.score !== null}
           fallback={<span class="text-[13px] text-ink-3">{tr(COPY.badge.unscored)}</span>}
         >
-          <div class="flex items-center gap-3">
+          <div class="solo-score flex items-center gap-3">
             <span class="block w-[160px]">
               <DitherMeter value={(props.run.score ?? 0) / 100} label={`${props.run.score} / 100`} />
             </span>
@@ -424,33 +408,7 @@ export const RunPage: Component<Props> = props => {
                         <span class="text-[14px] text-ink">{tr(GROUP_LABEL[group])}</span>
                         <span class="num text-[12px] text-ink-3">/{GROUP_MAX[group]}</span>
                       </div>
-                      <div class="mt-3">
-                        <For each={axesByGroup().get(group) ?? []}>
-                          {axis => (
-                            <div class="hairline-b py-3.5 last:border-b-0" title={axis.description}>
-                              <div class="flex items-baseline justify-between gap-3">
-                                <span class="truncate text-[13px] text-ink">
-                                  {tr(AXIS_LABEL[axis.key] ?? { zh: axis.key, en: axis.key })}
-                                </span>
-                                <span class="num shrink-0 text-[11px] text-ink-3">
-                                  {Math.round(axis.weight * 100)}%
-                                </span>
-                              </div>
-                              <div class="mt-2.5 flex items-center justify-between gap-3">
-                                <span class="block w-[96px]">
-                                  <DitherMeter
-                                    value={axis.value}
-                                    label={`${Math.round(axis.value * 100)}%`}
-                                  />
-                                </span>
-                                <span class="num w-[24px] text-right text-[12.5px] text-ink">
-                                  {Math.round(axis.value * 100)}
-                                </span>
-                              </div>
-                            </div>
-                          )}
-                        </For>
-                      </div>
+                      <AxisMeters axes={props.manifest.axes} group={group} scores={props.run.axes!} />
                     </div>
                   )}
                 </For>

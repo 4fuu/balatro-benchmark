@@ -3,6 +3,7 @@ import { createMemo, For, Show } from 'solid-js';
 import { formatScore } from '../../lib/format';
 import { DitherMeter } from '../DitherMeter';
 import { t } from '../../lib/i18n';
+import { ditherDelay } from '../../lib/motion';
 import { scoringHref } from '../../lib/router';
 import { roundScore, v2ScoreLadder, v2Stages } from '../../lib/scoring';
 import type { Manifest, RunDetail } from '../../lib/types';
@@ -66,9 +67,7 @@ export const RunScorePanel: Component<Props> = props => {
         <div>
           <div class="flex flex-wrap items-center gap-3">
             <h3 class="text-[14px] font-medium">{t(copy.published)}</h3>
-            <span
-              class={`rounded-full px-2 py-0.5 text-[11px] ${props.run.outcome.won ? 'bg-gold/12 text-gold' : 'bg-ink/6 text-ink-2'}`}
-            >
+            <span class="outcome px-2 py-0.5 text-[11px]" data-won={props.run.outcome.won}>
               {runEndingLabel(props.run.outcome.ending, props.run.outcome.won)}
             </span>
           </div>
@@ -129,12 +128,12 @@ export const RunScorePanel: Component<Props> = props => {
               <th scope="col" class="w-16 pb-2 font-normal sm:w-24">{t(copy.gain)}</th>
             </tr>
           </thead>
-          <tbody class="num">
+          <tbody class="num" data-dither-group>
             <For each={ladder}>
               {(score, stage) => {
                 const current = () => stage() === stages();
                 return (
-                  <tr class={current() ? 'text-gold' : 'text-ink-2'}>
+                  <tr data-dither-row class={current() ? 'text-gold' : 'text-ink-2'}>
                     <th scope="row" class="h-7 text-left font-normal">
                       {stage()}
                       <Show when={current()}>
@@ -147,6 +146,7 @@ export const RunScorePanel: Component<Props> = props => {
                       <div class="flex min-w-0 items-center gap-2 sm:gap-4">
                         <span class="block min-w-0 flex-1">
                           <DitherMeter
+                            delay={ditherDelay(stage())}
                             value={score / 100}
                             color={current() ? 'var(--color-gold)' : '#57647b'}
                             label={`${formatScore(score)} / 100`}

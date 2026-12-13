@@ -16,7 +16,7 @@ import {
 import { fetchModelCached } from '../lib/data';
 import { formatCompact, formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { AXIS_LABEL, COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, handName, t } from '../lib/i18n';
-import { revealOnScroll } from '../lib/motion';
+import { ditherDelay, revealOnScroll } from '../lib/motion';
 import { navigate, withBatch } from '../lib/router';
 import { rankByScore, v2Stages } from '../lib/scoring';
 import type { GroupKey, Leaderboard, Manifest, ModelDetail } from '../lib/types';
@@ -481,10 +481,7 @@ export const ComparePage: Component<Props> = props => {
       onPointerLeave={() => setHover(null)}
     >
       <div class="flex items-start justify-between gap-2">
-        <span
-          class="mt-1 block h-[8px] w-[8px] shrink-0 rounded-full"
-          style={{ 'background-color': colorOf(e.slot) }}
-        />
+        <span class="legend-mark mt-1" style={{ color: colorOf(e.slot) }} />
         <button
           type="button"
           class="shrink-0 rounded-full px-2 py-1 text-[11px] leading-none text-ink-3 transition-colors hover:text-ink"
@@ -658,6 +655,7 @@ export const ComparePage: Component<Props> = props => {
                   {e => (
                     <td
                       class="px-3 py-4"
+                      data-highlight={hover() === e.slot}
                       onPointerEnter={() => setHover(e.slot)}
                       onPointerLeave={() => setHover(null)}
                     >
@@ -671,7 +669,12 @@ export const ComparePage: Component<Props> = props => {
                         <span class="num text-[11px] text-ink-3">/ 100</span>
                       </div>
                       <div class="mt-2.5">
-                        <DitherMeter value={e.model.score / 100} label={`${e.model.score} / 100`} />
+                        <DitherMeter
+                          value={e.model.score / 100}
+                          label={`${e.model.score} / 100`}
+                          color={colorOf(e.slot)}
+                          delay={ditherDelay(e.slot)}
+                        />
                       </div>
                     </td>
                   )}
@@ -732,7 +735,7 @@ export const ComparePage: Component<Props> = props => {
                   />
                 </div>
                 <div class="mt-2">
-                  <Legend series={reachSeries()} names={names()} />
+                  <Legend series={reachSeries()} names={names()} onPreview={setHover} />
                 </div>
               </article>
 
@@ -753,7 +756,7 @@ export const ComparePage: Component<Props> = props => {
                   />
                 </div>
                 <div class="mt-2">
-                  <Legend series={historySeries()} names={names()} />
+                  <Legend series={historySeries()} names={names()} onPreview={setHover} />
                 </div>
                 <p class="mt-3 text-[11.5px] leading-[1.6] text-ink-3">
                   {t(V2_COPY.historyNote)}
@@ -862,7 +865,7 @@ export const ComparePage: Component<Props> = props => {
             />
           </div>
           <div class="mt-2">
-            <Legend series={series(() => [])} names={names()} />
+            <Legend series={series(() => [])} names={names()} onPreview={setHover} />
           </div>
           <div class="lb-scroll lb-scroll-plain mt-5">
             <table class="w-full min-w-[560px] border-collapse">
@@ -949,15 +952,17 @@ export const ComparePage: Component<Props> = props => {
                               {(v, i) => (
                                 <div
                                   class="flex items-center gap-2"
+                                  data-highlight={hover() === entries()[i()].slot}
                                   onPointerEnter={() => setHover(entries()[i()].slot)}
                                   onPointerLeave={() => setHover(null)}
                                 >
                                   <span
                                     class="min-w-0 flex-1"
-                                    style={{ opacity: row.lead === i() ? 1 : 0.65 }}
+                                    style={{ opacity: (hover() ?? row.lead) === i() ? 1 : 0.65 }}
                                   >
                                     <DitherMeter
                                       value={v / 100}
+                                      delay={ditherDelay(i())}
                                       color={colorOf(entries()[i()].slot)}
                                     />
                                   </span>
@@ -1100,7 +1105,7 @@ export const ComparePage: Component<Props> = props => {
                 />
               </div>
               <div class="mt-2">
-                <Legend series={sequenceSeries()} names={names()} />
+                <Legend series={sequenceSeries()} names={names()} onPreview={setHover} />
               </div>
             </article>
           </Show>

@@ -483,24 +483,13 @@ export const Home: Component<Props> = props => {
         return (
           <td class={TD}>
             <div class="flex items-center justify-end gap-3">
-              <Show when={!isV2()}>
-                <span class="block w-[112px]">
-                  <DitherMeter
-                    value={m.score / 100}
-                    label={`${m.score} / 100`}
-                    delay={ditherDelay(index)}
-                  />
-                </span>
-              </Show>
-              <Show when={isV2()}>
-                <span class="hidden w-[48px] xl:block">
-                  <DitherMeter
-                    value={m.score / 100}
-                    label={`${m.score} / 100`}
-                    delay={ditherDelay(index)}
-                  />
-                </span>
-              </Show>
+              <span class="block w-[112px] min-w-0">
+                <DitherMeter
+                  value={m.score / 100}
+                  label={`${m.score} / 100`}
+                  delay={ditherDelay(index)}
+                />
+              </span>
               <ScoreNumber
                 value={m.score}
                 class={isV2() ? 'w-[52px] text-[16px] text-ink' : 'w-[44px] text-[15px] text-ink'}
@@ -898,9 +887,14 @@ export const Home: Component<Props> = props => {
                   </th>
                   <For each={visibleColumns()}>
                     {col => (
-                      <th class={TH} style={{ width: `${col.width}%` }}>
+                      <th
+                        class={TH}
+                        style={{ width: `${col.width}%` }}
+                        aria-sort={sortKey() === col.key ? (asc() ? 'ascending' : 'descending') : undefined}
+                      >
                         <button
                           type="button"
+                          data-active={sortKey() === col.key ? 'true' : 'false'}
                           class={[
                             'inline-flex items-baseline justify-end gap-x-1.5 whitespace-nowrap transition-colors',
                             sortKey() === col.key ? 'text-ink' : 'text-ink-3 hover:text-ink-2',
@@ -1004,10 +998,10 @@ export const Home: Component<Props> = props => {
                 each={pageRows()}
                 fallback={<p class="py-10 text-center text-[13px] text-ink-3">{t(COPY.board.empty)}</p>}
               >
-                {m => {
+                {(m, index) => {
                   const rank = () => rankOf(m.key);
                   return (
-                    <article class="hairline-b py-3.5">
+                    <article class="hairline-b py-3.5" data-dither-row>
                       <div class="flex items-start gap-3">
                         <div class="flex shrink-0 items-baseline gap-1 pt-[2px]">
                           <span
@@ -1037,6 +1031,9 @@ export const Home: Component<Props> = props => {
                         <span class="num shrink-0 text-[20px] leading-none text-ink">
                           {m.score.toFixed(1)}
                         </span>
+                      </div>
+                      <div class="mt-3">
+                        <DitherMeter value={m.score / 100} label={`${m.score} / 100`} delay={ditherDelay(index())} />
                       </div>
                       <dl class="mt-3 grid grid-cols-3 gap-2">
                         <div>
@@ -1151,7 +1148,7 @@ export const Home: Component<Props> = props => {
           <Show when={showPager()}>
             <nav
               aria-label={t(COPY.board.pagination)}
-              class="mt-4 flex flex-wrap items-center justify-between gap-3"
+              class="pager mt-4 flex flex-wrap items-center justify-between gap-3"
             >
               <p class="num text-[11.5px] text-ink-3" aria-live="polite">
                 {t(COPY.board.showing)}{' '}

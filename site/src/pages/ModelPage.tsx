@@ -1,15 +1,17 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
+import { AxisMeters } from '../components/AxisMeters';
 import { DitherMeter } from '../components/DitherMeter';
 import { V2Overview, V2PanelStrip, V2Performance, V2Runs } from '../components/ModelV2';
 import { ProviderMark } from '../components/ProviderMark';
 import { RadarChart } from '../components/RadarChart';
 import { ScoreNumber } from '../components/ScoreNumber';
+import { StageBars } from '../components/StageBars';
 import { TokenUsage } from '../components/TokenUsage';
-import { AXIS_LABEL, COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
+import { COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
 import { formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { barDelay, ditherBarTexture } from '../lib/dither';
-import { afterFlush, createDitherReveal, panelEnter, revealOnScroll } from '../lib/motion';
+import { afterFlush, createDitherReveal, ditherDelay, panelEnter, revealOnScroll } from '../lib/motion';
 import { navigate, withBatch } from '../lib/router';
 import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
 
@@ -41,6 +43,7 @@ export const ModelPage: Component<Props> = props => {
   let root: HTMLElement | undefined;
   let panel: HTMLDivElement | undefined;
   const revealBars = createDitherReveal();
+  const revealRuns = createDitherReveal();
 
   onSettled(() => {
     const cleanups: Array<() => void> = [];
@@ -50,16 +53,6 @@ export const ModelPage: Component<Props> = props => {
 
   const [tab, setTab] = createSignal<Tab>('axes');
   const isV2 = createMemo(() => props.manifest.standard === 'v2');
-
-  const axesByGroup = createMemo(() => {
-    const map = new Map<GroupKey, Array<{ key: string; weight: number; value: number; description: string }>>();
-    for (const [key, meta] of Object.entries(props.manifest.axes)) {
-      const list = map.get(meta.group) ?? [];
-      list.push({ key, weight: meta.weight, value: props.model.axes_mean[key] ?? 0, description: meta.description });
-      map.set(meta.group, list);
-    }
-    return map;
-  });
 
   const radar = createMemo(() =>
     RADAR_ORDER.map(key => ({
@@ -113,7 +106,7 @@ export const ModelPage: Component<Props> = props => {
             <span class="num text-[13px] text-ink-3">{padRank(props.rank)}</span>
             <ProviderMark provider={props.model.provider} />
             <Show when={props.model.wins > 0}>
-              <span class="rounded-full bg-gold/12 px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em] text-gold">
+              <span class="outcome" data-won>
                 {t(COPY.badge.win)}
               </span>
             </Show>
@@ -124,7 +117,7 @@ export const ModelPage: Component<Props> = props => {
           <p class="num mt-2 break-all text-[12.5px] text-ink-3">{props.model.model_id}</p>
         </div>
 
-        <div class="flex shrink-0 items-center gap-3">
+        <div class="solo-score flex shrink-0 items-center gap-3">
           <span class="block w-[160px]">
             <DitherMeter value={props.model.score / 100} label={`${props.model.score} / 100`} />
           </span>
@@ -143,10 +136,10 @@ export const ModelPage: Component<Props> = props => {
               title={t(COPY.model.overview)}
               meta={`${props.model.score.toFixed(1)} / 100`}
             />
-            <div class="mt-4 flex flex-1 flex-col">
+            <div class="mt-4 flex flex-1 flex-col" data-dither-group>
               <For each={GROUP_ORDER}>
-                {group => (
-                  <div class="hairline-b flex flex-1 items-center gap-6 py-4 last:border-b-0">
+                {(group, index) => (
+                  <div data-dither-row class="hairline-b flex flex-1 items-center gap-6 py-4 last:border-b-0">
                     <div class="w-[112px] shrink-0">
                       <div class="text-[14px] text-ink">{t(GROUP_LABEL[group])}</div>
                       <div class="mt-1.5 text-[22px] leading-none text-ink">
@@ -158,6 +151,7 @@ export const ModelPage: Component<Props> = props => {
                     </div>
                     <div class="w-0 min-w-0 flex-1">
                       <DitherMeter
+                        delay={ditherDelay(index())}
                         value={props.model.group_scores[group] / groupMax(props.manifest, group)}
                         label={`${props.model.group_scores[group]} / ${groupMax(
                           props.manifest,
@@ -315,36 +309,7 @@ export const ModelPage: Component<Props> = props => {
                         /{groupMax(props.manifest, group)}
                       </span>
                     </div>
-                    <div class="mt-3">
-                      <For each={axesByGroup().get(group) ?? []}>
-                        {axis => (
-                          <div
-                            class="hairline-b py-3.5 last:border-b-0"
-                            title={axis.description}
-                          >
-                            <div class="flex items-baseline justify-between gap-3">
-                              <span class="truncate text-[13px] text-ink">
-                                {t(AXIS_LABEL[axis.key] ?? { zh: axis.key, en: axis.key })}
-                              </span>
-                              <span class="num shrink-0 text-[11px] text-ink-3">
-                                {Math.round(axis.weight * 100)}%
-                              </span>
-                            </div>
-                            <div class="mt-2.5 flex items-center justify-between gap-3">
-                              <span class="block w-[96px]">
-                                <DitherMeter
-                                  value={axis.value}
-                                  label={`${Math.round(axis.value * 100)}%`}
-                                />
-                              </span>
-                              <span class="num w-[24px] text-right text-[12.5px] text-ink">
-                                {Math.round(axis.value * 100)}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                      </For>
-                    </div>
+                    <AxisMeters axes={props.manifest.axes} group={group} scores={props.model.axes_mean} />
                   </div>
                 )}
               </For>
@@ -357,48 +322,27 @@ export const ModelPage: Component<Props> = props => {
             <V2Runs model={props.model} />
           </Show>
           <Show when={!isV2()}>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div ref={revealRuns} data-bar-group class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <For
                 each={runs()}
                 fallback={<p class="text-[13px] text-ink-3">{t(COPY.model.noRuns)}</p>}
               >
-                {run => (
+                {(run, index) => (
                   <button
                     type="button"
+                    data-bar-item={run.depth > 0 ? 'true' : undefined}
                     class="group cursor-pointer rounded-[12px] bg-elevated p-4 text-left transition-colors hover:bg-hover"
                     onClick={() => navigate(withBatch(`#/run/${run.run_id}`))}
                   >
                     <div class="flex items-center justify-between">
                       <span class="num text-[12px] text-ink-3">{run.seed}</span>
-                      <span
-                        class={[
-                          'rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
-                          run.won
-                            ? 'bg-gold/12 text-gold'
-                            : run.scored
-                              ? 'text-ink-3'
-                              : 'text-ink-3',
-                        ].join(' ')}
-                      >
+                      <span class="outcome" data-won={run.won}>
                         {run.scored ? endingLabel('', run.won) : t(COPY.badge.unscored)}
                       </span>
                     </div>
 
                     <div class="mt-4 flex items-end gap-1">
-                      <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
-                        {i => (
-                          <span
-                            class="block w-[8px] rounded-t-[2px]"
-                            style={{
-                              height: `${10 + i * 3}px`,
-                              'background-color':
-                                i < run.depth
-                                  ? 'var(--color-cobalt)'
-                                  : 'rgba(245, 242, 235, 0.08)',
-                            }}
-                          />
-                        )}
-                      </For>
+                      <StageBars stages={run.depth} max={MAX_ANTE} index={index()} count={runs().length} />
                       <span class="num ml-auto text-[22px] leading-none text-ink transition-colors group-hover:text-cobalt">
                         {run.score === null ? '—' : run.score.toFixed(1)}
                       </span>

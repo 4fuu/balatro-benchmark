@@ -11,7 +11,6 @@
   --color-elevated: #10131A;
   --color-hover: #161B26;
   --color-table: #080A0F;
-  --color-table-hover: #101217;
   --color-hairline: rgba(245, 242, 235, 0.08);
 
   --color-ink: #F5F2EB;
@@ -111,6 +110,20 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   height: 11px;
 }
 
+.stage-strip {
+  display: block;
+  flex: none;
+  width: calc(var(--steps) * var(--step));
+  mask: repeating-linear-gradient(to right, black 0 calc(var(--step) - 3px), transparent 0 var(--step));
+}
+
+.stage-strip .dither-track {
+  height: 8px;
+  background: rgb(245 242 235 / 6%);
+  --dither-edge: var(--dither-grid);
+  --dither-edge-gap: var(--dither-gap);
+}
+
 @keyframes dither-sweep {
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0); }
@@ -149,11 +162,13 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
     animation: radar-expand 760ms cubic-bezier(0.22, 0.7, 0.25, 1) backwards;
   }
 
+  .dither-area[data-dither-enter="pending"] > path,
   .dither-track[data-dither-enter="pending"] .dither-fill,
   [data-token-bar][data-dither-enter="pending"] {
     clip-path: inset(0 100% 0 0);
   }
 
+  .dither-area[data-dither-enter="active"] > path,
   .dither-track[data-dither-enter="active"] .dither-fill,
   [data-token-bar][data-dither-enter="active"] {
     animation: dither-sweep 540ms cubic-bezier(0.22, 0.7, 0.25, 1) var(--dither-delay, 0ms) backwards;
@@ -223,7 +238,9 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
 [data-dither-group]:not(:has([data-dither-row] :focus-visible))
   [data-dither-row]:hover
   .dither-fill,
-[data-dither-row]:has(:focus-visible) .dither-fill {
+[data-dither-row]:has(:focus-visible) .dither-fill,
+[data-highlight] .dither-fill,
+.solo-score:is(:hover, :focus-visible) .dither-fill {
   background-color: color-mix(in srgb, currentColor 23%, var(--color-elevated));
   box-shadow:
     inset -1px 0 currentColor,
@@ -233,7 +250,9 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
 [data-dither-group]:not(:has([data-dither-row] :focus-visible))
   [data-dither-row]:hover
   .dither-boost,
-[data-dither-row]:has(:focus-visible) .dither-boost {
+[data-dither-row]:has(:focus-visible) .dither-boost,
+[data-highlight] .dither-boost,
+.solo-score:is(:hover, :focus-visible) .dither-boost {
   opacity: 0.55;
 }
 
@@ -319,6 +338,19 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   [data-bar-group] .dither-bar::after {
     transition: none;
   }
+}
+
+.legend-mark {
+  width: 15px;
+  height: 8px;
+  flex-shrink: 0;
+  background: currentColor;
+  mask: var(--dither-dense) left top repeat;
+}
+
+:is(.legend-button, .model-key):is(:hover, :focus-visible, [data-active="true"]) .legend-mark {
+  mask-image: var(--dither-grid);
+  filter: brightness(1.2);
 }
 
 .legend-button {
@@ -849,9 +881,6 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   background: rgba(245, 242, 235, 0.18);
 }
 
-/* Table surface and pinned columns.
-   The pinned cells must be fully opaque so scrolling columns never show
-   through, and the row hover has to land on the same colour everywhere. */
 .lb-scroll {
   overflow-x: auto;
   scrollbar-width: thin;
@@ -877,28 +906,16 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
 
 .sticky-col + .sticky-col {
   left: var(--rank-w, 0px);
-  box-shadow: 14px 0 18px -14px rgba(0, 0, 0, 0.9);
 }
 
 thead .sticky-col {
   z-index: 4;
 }
 
-/* Keep clipping below the nav after the header reaches the end of the table.
-   The surface lives on the table so its right edge can fade with the content;
-   the wrapper fades the pinned rank column at the viewport edge. Both 10px
-   ramps stay inside the cells' 12px padding, so glyphs and focus stay opaque. */
+/* Pinned cells need an opaque surface, even when the table blends into the page. */
 .lb-table {
-  background: transparent;
+  --color-table: var(--color-void);
   clip-path: inset(var(--table-clip, 0px) 0 0);
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 10px);
-  mask-image: linear-gradient(to right, transparent 0, #000 10px);
-}
-
-.lb-table > table {
-  background: var(--color-table);
-  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 10px);
-  mask-image: linear-gradient(to left, transparent 0, #000 10px);
 }
 
 .lb-table thead {
@@ -912,16 +929,19 @@ thead .sticky-col {
   background: var(--color-table);
 }
 
-.lb-table tbody tr {
-  transition: background-color 180ms ease;
+.lb-table tbody td:nth-child(2) > :first-child {
+  transition: color 180ms ease;
 }
 
-.lb-table tbody tr:hover {
-  background-color: rgba(245, 242, 235, 0.035);
+.lb-table tbody tr:is(:hover, :focus-within) td:nth-child(2) > :first-child {
+  color: #9cc0fa;
 }
 
-.lb-table tbody tr:hover .sticky-col {
-  background-color: var(--color-table-hover);
+input[type="search"]:focus {
+  background-image: repeating-linear-gradient(90deg, rgb(78 141 245 / 65%) 0 2px, transparent 2px 4px);
+  background-position: left 12px bottom;
+  background-size: calc(100% - 24px) 2px;
+  background-repeat: no-repeat;
 }
 
 /* Segmented control */
@@ -1019,7 +1039,7 @@ thead .sticky-col {
 
 /* The base edge always shows; a denser, brighter aligned mask fades in over
    it on hover, focus, and press, so the dots themselves thicken. */
-:is(.pill, .seg > button, .tabbar button, button.dock-control, button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *, :disabled) {
+:is(.pill, .seg > button, .tabbar button, button.dock-control, .pager button, .nav-link[data-active], .lb-table th button):not([data-replay-controls] *, [data-replay-log] *, :disabled) {
   --control-edge-opacity: 0.14;
   --control-lift-opacity: 0;
   --control-edge-visible: 6px;
@@ -1065,8 +1085,17 @@ thead .sticky-col {
     --control-focus-offset: -1px;
   }
 
-  &:is(button[aria-current="page"]) {
+  &:is(.pager button, .nav-link) {
     --control-edge-visible: 5px;
+  }
+
+  &:is(.lb-table th button) {
+    --control-edge-visible: 4px;
+    &::before, &::after { bottom: -8px; }
+  }
+
+  &:where(.nav-link, .lb-table th button):where([data-active="false"]) {
+    --control-edge-opacity: 0;
   }
 
   &:where([data-active="true"], [aria-current="page"]) {
@@ -1123,6 +1152,39 @@ thead .sticky-col {
 }
 
 /* Card rack and badges */
+@layer components {
+  .outcome {
+    flex-shrink: 0;
+    padding: 2px 6px;
+    font-size: 10px;
+    line-height: 1;
+    letter-spacing: 0.04em;
+  }
+}
+
+.outcome {
+  position: relative;
+  isolation: isolate;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, currentColor 9%, transparent);
+  color: var(--color-ink-2);
+}
+
+.outcome[data-won] {
+  color: var(--color-gold);
+}
+
+.outcome::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  mask: var(--dither-light) repeat;
+  opacity: 0.18;
+}
+
 .rack {
   display: flex;
   flex-wrap: wrap;

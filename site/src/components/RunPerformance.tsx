@@ -2,9 +2,11 @@ import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { COMPARE_MAX, compareColor, compareHref } from '../lib/compare';
 import { COPY, t } from '../lib/i18n';
+import { ditherDelay } from '../lib/motion';
 import { withBatch } from '../lib/router';
 import { roundScore } from '../lib/scoring';
 import type { LeaderboardModel } from '../lib/types';
+import { chartPath, DitherArea } from './DitherArea';
 import { DitherMeter } from './DitherMeter';
 import { toneOf } from './LineChart';
 
@@ -72,20 +74,6 @@ const LinePanel: Component<{
     PAD.left + (props.labels.length <= 1 ? plotW() / 2 : (index / (props.labels.length - 1)) * plotW());
   const yAt = (value: number) =>
     PAD.top + (1 - clamp(value, 0, 100) / 100) * plotH;
-
-  const path = (values: Array<number | null>): string => {
-    let d = '';
-    let open = false;
-    values.forEach((value, index) => {
-      if (value === null) {
-        open = false;
-        return;
-      }
-      d += `${open ? 'L' : 'M'}${xAt(index).toFixed(1)} ${yAt(value).toFixed(1)}`;
-      open = true;
-    });
-    return d;
-  };
 
   const values = () =>
     props.series.flatMap(series => series.values.filter((value): value is number => value !== null));
@@ -198,6 +186,16 @@ const LinePanel: Component<{
               )}
             </For>
 
+            <For each={props.series}>
+              {series => (
+                <DitherArea
+                  d={chartPath(series.values, xAt, yAt, yAt(0))}
+                  color={series.color}
+                  opacity={isActive(series) ? 0.6 : isDimmed(series) ? 0 : 0.4 / props.series.length}
+                />
+              )}
+            </For>
+
             <Show when={hover() !== null}>
               <line
                 x1={xAt(hover()!)}
@@ -213,7 +211,7 @@ const LinePanel: Component<{
               {series => (
                 <path
                   data-series-key={series.key}
-                  d={path(series.values)}
+                  d={chartPath(series.values, xAt, yAt)}
                   fill="none"
                   stroke={series.color}
                   stroke-width={isActive(series) ? 2.2 : isDimmed(series) ? 1.15 : 1.5}
@@ -293,10 +291,7 @@ const LinePanel: Component<{
                     style={{ opacity: isDimmed(series) ? 0.45 : 1 }}
                   >
                     <span class="flex min-w-0 items-center gap-1.5">
-                      <span
-                        class="block h-[6px] w-[6px] shrink-0 rounded-full"
-                        style={{ 'background-color': series.color }}
-                      />
+                      <span class="legend-mark" style={{ color: series.color }} />
                       <span class={['truncate', isActive(series) ? 'text-ink' : 'text-ink-2'].join(' ')}>
                         {series.name}
                       </span>
@@ -340,8 +335,9 @@ const BarPanel: Component<{
       >
         <div class="mt-2" style={{ display: 'flex', 'flex-direction': 'column', gap: `${gap()}px` }}>
           <For each={props.items}>
-            {item => (
+            {(item, index) => (
               <div
+                data-highlight={highlighted() === item.key}
                 class="flex items-center gap-2 rounded-[4px] px-1 transition-colors"
                 style={{ height: `${rowHeight()}px` }}
                 onPointerEnter={() => setHover(item.key)}
@@ -357,7 +353,7 @@ const BarPanel: Component<{
                   class="min-w-0 flex-1"
                   style={{ opacity: highlighted() !== null && highlighted() !== item.key ? 0.55 : 1 }}
                 >
-                  <DitherMeter value={(item.value ?? 0) / 100} color={item.color} />
+                  <DitherMeter value={(item.value ?? 0) / 100} color={item.color} delay={ditherDelay(index())} />
                 </span>
                 <span class="num w-[46px] shrink-0 text-right text-[11.5px] text-ink">
                   {item.value === null ? '—' : props.format(item.value)}
@@ -592,11 +588,11 @@ export const RunPerformance: Component<Props> = props => {
         <div data-reveal class="mt-4 flex flex-wrap items-center gap-2">
           <For each={selected()}>
             {(model, index) => (
-              <span class="inline-flex h-[30px] min-w-0 max-w-full items-center gap-2 rounded-full bg-[rgba(245,242,235,0.045)] pr-1.5 pl-2.5">
-                <span
-                  class="block h-[7px] w-[7px] shrink-0 rounded-full"
-                  style={{ 'background-color': compareColor(index()) }}
-                />
+              <span
+                class="model-key inline-flex h-[30px] min-w-0 max-w-full items-center gap-2 rounded-full bg-[rgba(245,242,235,0.045)] pr-1.5 pl-2.5"
+                data-active={activeKey() === model.key ? 'true' : 'false'}
+              >
+                <span class="legend-mark" style={{ color: compareColor(index()) }} />
                 <button
                   type="button"
                   data-model-key={model.key}

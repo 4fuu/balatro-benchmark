@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
+import { DitherMeter } from '../components/DitherMeter';
 import { FilterGroup, FilterSheet } from '../components/FilterSheet';
 import { manifestSeeds, runsOrigin } from '../lib/data';
 import { formatCompact, formatDuration, formatInt, totalTokens } from '../lib/format';
@@ -49,6 +50,12 @@ const MAX_ANTE = 9;
 const formatBytes = (n: number): string =>
   n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 
+const StageStrip: Component<{ stages: number; max: number; wide?: boolean }> = props => (
+  <span class="stage-strip" style={{ '--step': props.wide ? '12px' : '9px', '--steps': props.max }}>
+    <DitherMeter value={props.stages / props.max} label={`${props.stages}/${props.max}`} />
+  </span>
+);
+
 interface SeedCellProps {
   run: RunIndexEntry;
   stages: number;
@@ -60,38 +67,19 @@ interface SeedCellProps {
 const SeedCell: Component<SeedCellProps> = props => (
   <button
     type="button"
-    class="group block w-full cursor-pointer text-left"
+    class="solo-score group block w-full cursor-pointer text-left"
     onClick={() => navigate(withBatch(`#/run/${props.run.run_id}`))}
   >
     <div class="flex items-center justify-between gap-3">
       <span class="num text-[14px] text-ink transition-colors group-hover:text-cobalt">
         {props.run.score === null ? '—' : props.run.score.toFixed(1)}
       </span>
-      <span
-        class={[
-          'shrink-0 rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
-          props.run.won
-            ? 'bg-gold/12 text-gold'
-            : props.run.scored
-              ? 'bg-[rgba(245,242,235,0.06)] text-ink-3'
-              : 'text-ink-3',
-        ].join(' ')}
-      >
+      <span class="outcome" data-won={props.run.won}>
         {props.outcome}
       </span>
     </div>
     <div class="mt-2.5 flex items-center gap-[3px]" title={props.progressLabel}>
-      <For each={Array.from({ length: props.stageMax }, (_, i) => i)}>
-        {i => (
-          <span
-            class="block h-[4px] w-[10px] rounded-full"
-            style={{
-              'background-color':
-                i < props.stages ? 'var(--color-cobalt)' : 'rgba(245, 242, 235, 0.1)',
-            }}
-          />
-        )}
-      </For>
+      <StageStrip stages={props.stages} max={props.stageMax} wide />
       <span class="num ml-2 text-[11px] text-ink-3">
         {props.stages}/{props.stageMax}
       </span>
@@ -816,19 +804,14 @@ export const RunsPage: Component<Props> = props => {
                                 {run => (
                                   <button
                                     type="button"
-                                    class="block w-full cursor-pointer px-1 py-3 text-left"
+                                    class="solo-score block w-full cursor-pointer px-1 py-3 text-left"
                                     onClick={() => navigate(withBatch(`#/run/${run().run_id}`))}
                                   >
                                     <div class="flex items-center justify-between gap-2">
                                       <span class="min-w-0 truncate text-[12.5px] text-ink-2">
                                         {props.modelNames.get(cell.key) ?? cell.key}
                                       </span>
-                                      <span
-                                        class={[
-                                          'shrink-0 rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
-                                          run().won ? 'bg-gold/12 text-gold' : 'text-ink-3',
-                                        ].join(' ')}
-                                      >
+                                      <span class="outcome" data-won={run().won}>
                                         {runOutcome(run())}
                                       </span>
                                     </div>
@@ -840,19 +823,7 @@ export const RunsPage: Component<Props> = props => {
                                         class="flex shrink-0 items-center gap-[2px]"
                                         title={t(isV2() ? RC.stages : COPY.columns.maxAnte)}
                                       >
-                                        <For each={Array.from({ length: stageMax() }, (_, i) => i)}>
-                                          {i => (
-                                            <span
-                                              class="block h-[4px] w-[7px] rounded-full"
-                                              style={{
-                                                'background-color':
-                                                  i < stagesOf(run())
-                                                    ? 'var(--color-cobalt)'
-                                                    : 'rgba(245, 242, 235, 0.1)',
-                                              }}
-                                            />
-                                          )}
-                                        </For>
+                                        <StageStrip stages={stagesOf(run())} max={stageMax()} />
                                       </span>
                                       <Show when={isV2()}>
                                         <span class="num text-[10.5px] text-ink-3">
@@ -887,19 +858,14 @@ export const RunsPage: Component<Props> = props => {
                   <button
                     type="button"
                     data-row
-                    class="hairline-b block w-full cursor-pointer py-4 text-left"
+                    class="solo-score hairline-b block w-full cursor-pointer py-4 text-left"
                     onClick={() => navigate(withBatch(`#/run/${r.run_id}`))}
                   >
                     <div class="flex items-start justify-between gap-3">
                       <span class="text-[13.5px] text-ink">
                         {props.modelNames.get(r.model_key) ?? r.model_key}
                       </span>
-                      <span
-                        class={[
-                          'shrink-0 rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
-                          r.won ? 'bg-gold/12 text-gold' : 'text-ink-3',
-                        ].join(' ')}
-                      >
+                      <span class="outcome" data-won={r.won}>
                         {runOutcome(r)}
                       </span>
                     </div>
@@ -919,17 +885,7 @@ export const RunsPage: Component<Props> = props => {
                         class="flex items-center gap-[3px]"
                         title={t(isV2() ? RC.stages : COPY.columns.maxAnte)}
                       >
-                        <For each={Array.from({ length: stageMax() }, (_, i) => i)}>
-                          {i => (
-                            <span
-                              class="block h-[4px] w-[7px] rounded-full"
-                              style={{
-                                'background-color':
-                                  i < stagesOf(r) ? 'var(--color-cobalt)' : 'rgba(245, 242, 235, 0.1)',
-                              }}
-                            />
-                          )}
-                        </For>
+                        <StageStrip stages={stagesOf(r)} max={stageMax()} />
                       </span>
                       <Show when={isV2()}>
                         <span class="num text-[10.5px] text-ink-3">
@@ -977,7 +933,7 @@ export const RunsPage: Component<Props> = props => {
                   {r => (
                     <tr
                       data-row
-                      class="hairline-b cursor-pointer transition-colors hover:bg-[rgba(245,242,235,0.035)]"
+                      class="solo-score hairline-b cursor-pointer transition-colors hover:bg-[rgba(245,242,235,0.035)]"
                       onClick={() => navigate(withBatch(`#/run/${r.run_id}`))}
                     >
                       <td class="px-4 py-4 align-middle">
@@ -999,12 +955,7 @@ export const RunsPage: Component<Props> = props => {
                       </Show>
                       <td class="num px-4 py-4 align-middle text-[12.5px] text-ink-2">{r.seed}</td>
                       <td class="px-4 py-4 align-middle">
-                        <span
-                          class={[
-                            'rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
-                            r.won ? 'bg-gold/12 text-gold' : 'text-ink-3',
-                          ].join(' ')}
-                        >
+                        <span class="outcome" data-won={r.won}>
                           {runOutcome(r)}
                         </span>
                       </td>
@@ -1016,17 +967,7 @@ export const RunsPage: Component<Props> = props => {
                           class="flex items-center justify-end gap-[3px]"
                           title={t(isV2() ? RC.stages : COPY.columns.maxAnte)}
                         >
-                          <For each={Array.from({ length: stageMax() }, (_, i) => i)}>
-                            {i => (
-                              <span
-                                class="block h-[4px] w-[7px] rounded-full"
-                                style={{
-                                  'background-color':
-                                    i < stagesOf(r) ? 'var(--color-cobalt)' : 'rgba(245, 242, 235, 0.1)',
-                                }}
-                              />
-                            )}
-                          </For>
+                          <StageStrip stages={stagesOf(r)} max={stageMax()} />
                           <span class="num ml-2 w-[28px] text-right text-ink-2">
                             {isV2() ? `${stagesOf(r)}/${stageMax()}` : stagesOf(r)}
                           </span>

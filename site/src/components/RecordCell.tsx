@@ -129,7 +129,7 @@ export const RecordCell: Component<Props> = props => {
           </Show>
         </span>
         <Show when={props.model.wins > 0}>
-          <span class="shrink-0 rounded-full bg-gold/12 px-1.5 py-[2.5px] font-sans text-[10.5px] leading-none font-medium tracking-[0.03em] text-gold">
+          <span class="outcome shrink-0 px-1.5 py-[2.5px] font-sans text-[10.5px] leading-none font-medium tracking-[0.03em]" data-won="true">
             <span class="num">{props.model.wins}</span>
             {t(COPY.badge.winCount)}
           </span>

@@ -9,6 +9,7 @@ import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { handName } from '../../lib/i18n';
 import { formatInt } from '../../lib/format';
+import { chartPath, DitherArea } from '../DitherArea';
 import { blindLabel, RC, t } from './replayI18n';
 import type { ReplayModel } from './replayState';
 
@@ -62,17 +63,8 @@ export const RunTelemetryChart: Component<Props> = props => {
     return out;
   });
 
-  const scorePath = createMemo(() =>
-    plays()
-      .map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)} ${yScore(p.score).toFixed(1)}`)
-      .join(' '),
-  );
-
-  const moneyPath = createMemo(() =>
-    plays()
-      .map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)} ${yMoney(p.dollars).toFixed(1)}`)
-      .join(' '),
-  );
+  const values = createMemo(() => plays().map(p => mode() === 'score' ? p.score : p.dollars));
+  const yAt = (value: number) => mode() === 'score' ? yScore(value) : yMoney(value);
 
   // Ante dividers: the first hand of each ante, plus the blind type of the
   // round that hand belongs to.
@@ -206,7 +198,6 @@ export const RunTelemetryChart: Component<Props> = props => {
                   <text x={W - PAD_R} y={yMoney(25) - 5} text-anchor="end" class="fill-[#E6C27A] text-[9.5px]">
                     {t(RC.chart.interest)}
                   </text>
-                  <path d={moneyPath()} fill="none" stroke="#E6C27A" stroke-width="1.4" />
                 </g>
               }
             >
@@ -227,9 +218,19 @@ export const RunTelemetryChart: Component<Props> = props => {
                     </g>
                   )}
                 </For>
-                <path d={scorePath()} fill="none" stroke="rgba(78, 141, 245, 0.55)" stroke-width="1.4" />
               </g>
             </Show>
+
+            <DitherArea
+              d={chartPath(values(), xAt, yAt, H - PAD_B)}
+              color={mode() === 'score' ? '#4E8DF5' : '#E6C27A'}
+            />
+            <path
+              d={chartPath(values(), xAt, yAt)}
+              fill="none"
+              stroke={mode() === 'score' ? 'rgba(78, 141, 245, 0.55)' : '#E6C27A'}
+              stroke-width="1.4"
+            />
 
             <Show when={activePlayIndex() >= 0}>
               <line

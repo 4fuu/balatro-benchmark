@@ -255,13 +255,17 @@ export const Legend: Component<{
             <Show
               when={props.onToggle}
               fallback={
-                <>
-                  <span
-                    class="block h-[2px] w-[14px] rounded-full"
-                    style={{ 'background-color': series().color }}
-                  />
+                <span
+                  class="model-key flex items-center gap-2 rounded-sm focus-visible:outline-1 focus-visible:outline-cobalt/60"
+                  tabindex="0"
+                  onPointerEnter={() => props.onPreview?.(i)}
+                  onPointerLeave={() => props.onPreview?.(null)}
+                  onFocus={() => props.onPreview?.(i)}
+                  onBlur={() => props.onPreview?.(null)}
+                >
+                  <span class="legend-mark" style={{ color: series().color }} />
                   <span style={{ color: toneOf(series().color) }}>{props.names[i]}</span>
-                </>
+                </span>
               }
             >
               <button
@@ -282,10 +286,7 @@ export const Legend: Component<{
                 }}
                 onKeyDown={event => moveFocus(event, i)}
               >
-                <span
-                  class="block h-[2px] w-[14px] rounded-full"
-                  style={{ 'background-color': series().color }}
-                />
+                <span class="legend-mark" style={{ color: series().color }} />
                 <span style={{ color: toneOf(series().color) }}>{props.names[i]}</span>
               </button>
             </Show>

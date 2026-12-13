@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { gsap, reducedMotion } from '../lib/motion';
+import { chartPath, DitherArea } from './DitherArea';
 
 /** Text colour that stays readable on the dark surface with any slot colour. */
 const TONE: Record<string, string> = {
@@ -76,19 +77,7 @@ export const LineChart: Component<Props> = props => {
   const hitEnd = (i: number) =>
     i >= props.labels.length - 1 ? W - PAD_R : (xAt(i) + xAt(i + 1)) / 2;
 
-  const path = (series: Series): string => {
-    let d = '';
-    let open = false;
-    series.values.forEach((v, i) => {
-      if (v === null) {
-        open = false;
-        return;
-      }
-      d += `${open ? 'L' : 'M'}${xAt(i).toFixed(1)} ${yAt(v).toFixed(1)}`;
-      open = true;
-    });
-    return d;
-  };
+  const comparing = () => props.series.length > 1 && props.series.every(s => s.emphasis);
 
   const ticks = () => [0, 0.5, 1].map(k => Math.round(max() * k));
   const labelsFit = (indices: number[], widths: number[]): boolean => {
@@ -206,6 +195,16 @@ export const LineChart: Component<Props> = props => {
             )}
           </For>
 
+          <For each={props.series} keyed={false}>
+            {series => (
+              <DitherArea
+                d={chartPath(series().values, xAt, yAt, height() - PAD_B)}
+                color={series().color}
+                opacity={comparing() ? 0.4 / props.series.length : series().emphasis ? 0.6 : 0}
+              />
+            )}
+          </For>
+
           <Show when={hover() !== null}>
             <line
               x1={xAt(hover()!)}
@@ -221,7 +220,7 @@ export const LineChart: Component<Props> = props => {
             {series => (
               <path
                 data-series
-                d={path(series)}
+                d={chartPath(series.values, xAt, yAt)}
                 fill="none"
                 stroke={series.color}
                 stroke-width={px(series.emphasis ? 1.6 : 1.1)}
