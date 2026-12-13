@@ -1,6 +1,6 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, Errored, Loading, Match, Show, Switch } from 'solid-js';
-import { DotBar } from './components/DotBar';
+import { DitherMeter } from './components/DitherMeter';
 import { Footer } from './components/Footer';
 import { TopNav } from './components/TopNav';
 import { COMPARE_MAX } from './lib/compare';
@@ -50,11 +50,12 @@ const RunsLoading: Component = () => {
     const state = load();
     return !!state && state.total > 0;
   };
-  const percent = () => {
+  const ratio = () => {
     const state = load();
     if (!state || state.total <= 0) return 0;
-    return Math.min(100, Math.round((state.loaded / state.total) * 100));
+    return Math.min(1, state.loaded / state.total);
   };
+  const percent = () => Math.round(ratio() * 100);
   const count = () => {
     const state = load();
     if (!state) return '';
@@ -78,9 +79,8 @@ const RunsLoading: Component = () => {
           <span class="num text-ink-3">{count()}</span>
         </div>
         <div class="mt-3 w-full">
-          <DotBar
-            value={knownTotal() ? percent() / 100 : 0}
-            dots={52}
+          <DitherMeter
+            value={ratio()}
             loading
             indeterminate={!knownTotal()}
             label={count() ? `${t(COPY.runs.loading)} · ${count()}` : t(COPY.runs.loading)}

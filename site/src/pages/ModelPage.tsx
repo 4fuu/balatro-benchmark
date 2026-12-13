@@ -1,6 +1,6 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
-import { DotBar } from '../components/DotBar';
+import { DitherMeter } from '../components/DitherMeter';
 import { V2Overview, V2PanelStrip, V2Performance, V2Runs } from '../components/ModelV2';
 import { ProviderMark } from '../components/ProviderMark';
 import { RadarChart } from '../components/RadarChart';
@@ -123,7 +123,9 @@ export const ModelPage: Component<Props> = props => {
         </div>
 
         <div class="flex shrink-0 items-end gap-3">
-          <DotBar value={props.model.score / 100} dots={20} label={`${props.model.score} / 100`} />
+          <span class="block w-[160px]">
+            <DitherMeter value={props.model.score / 100} label={`${props.model.score} / 100`} />
+          </span>
           <ScoreNumber value={props.model.score} class="text-[34px] leading-none text-ink" />
         </div>
       </header>
@@ -153,9 +155,8 @@ export const ModelPage: Component<Props> = props => {
                       </div>
                     </div>
                     <div class="w-0 min-w-0 flex-1">
-                      <DotBar
+                      <DitherMeter
                         value={props.model.group_scores[group] / groupMax(props.manifest, group)}
-                        dots={24}
                         label={`${props.model.group_scores[group]} / ${groupMax(
                           props.manifest,
                           group,
@@ -314,11 +315,12 @@ export const ModelPage: Component<Props> = props => {
                               </span>
                             </div>
                             <div class="mt-2.5 flex items-center justify-between gap-3">
-                              <DotBar
-                                value={axis.value}
-                                dots={12}
-                                label={`${Math.round(axis.value * 100)}%`}
-                              />
+                              <span class="block w-[96px]">
+                                <DitherMeter
+                                  value={axis.value}
+                                  label={`${Math.round(axis.value * 100)}%`}
+                                />
+                              </span>
                               <span class="num w-[24px] text-right text-[12.5px] text-ink">
                                 {Math.round(axis.value * 100)}
                               </span>

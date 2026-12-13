@@ -1,6 +1,6 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
-import { DotBar } from '../components/DotBar';
+import { DitherMeter } from '../components/DitherMeter';
 import { LineChart, toneOf, type Series } from '../components/LineChart';
 import { Legend, MultiRadar } from '../components/MultiRadar';
 import {
@@ -654,7 +654,7 @@ export const ComparePage: Component<Props> = props => {
                         <span class="num text-[11px] text-ink-3">/ 100</span>
                       </div>
                       <div class="mt-2.5">
-                        <DotBar value={e.model.score / 100} dots={20} label={`${e.model.score} / 100`} />
+                        <DitherMeter value={e.model.score / 100} label={`${e.model.score} / 100`} />
                       </div>
                     </td>
                   )}

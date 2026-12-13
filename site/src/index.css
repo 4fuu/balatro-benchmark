@@ -144,6 +144,35 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   mask-position: left top;
 }
 
+.dither-track[data-indeterminate="true"] .dither-fill {
+  box-shadow: none;
+}
+
+.dither-track[data-loading="true"]::before,
+.dither-track[data-loading="true"] .dither-fill::before,
+.dither-track[data-loading="true"] .dither-fill::after {
+  animation: dither-drift 900ms linear infinite;
+  will-change: mask-position;
+}
+
+@keyframes dither-drift {
+  from {
+    mask-position: 0 0;
+  }
+  to {
+    mask-position: 12px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dither-track[data-loading="true"]::before,
+  .dither-track[data-loading="true"] .dither-fill::before,
+  .dither-track[data-loading="true"] .dither-fill::after {
+    animation: none;
+    will-change: auto;
+  }
+}
+
 .display {
   font-family: var(--font-serif);
   font-weight: 700;

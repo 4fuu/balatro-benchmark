@@ -1,7 +1,7 @@
 import type { Component } from 'solid-js';
 import { createMemo, For, Show } from 'solid-js';
 import { formatScore } from '../../lib/format';
-import { DotBar } from '../DotBar';
+import { DitherMeter } from '../DitherMeter';
 import { t } from '../../lib/i18n';
 import { scoringHref } from '../../lib/router';
 import { roundScore, v2ScoreLadder, v2Stages } from '../../lib/scoring';
@@ -145,12 +145,13 @@ export const RunScorePanel: Component<Props> = props => {
                     </th>
                     <td class="min-w-0">
                       <div class="flex min-w-0 items-center gap-2 sm:gap-4">
-                        <DotBar
-                          value={score / 100}
-                          dots={24}
-                          tone={current() ? 'gold' : 'muted'}
-                          label={`${formatScore(score)} / 100`}
-                        />
+                        <span class="block min-w-0 flex-1">
+                          <DitherMeter
+                            value={score / 100}
+                            color={current() ? 'var(--color-gold)' : '#57647b'}
+                            label={`${formatScore(score)} / 100`}
+                          />
+                        </span>
                         <span class={`num w-[5ch] shrink-0 ${current() ? 'text-gold' : 'text-ink'}`}>
                           {formatScore(score)}
                         </span>

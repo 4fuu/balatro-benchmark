@@ -1,7 +1,6 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DitherMeter } from '../components/DitherMeter';
-import { DotBar } from '../components/DotBar';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { TokenUsage } from '../components/TokenUsage';
 import { AnteRoundBreakdown } from '../components/replay/AnteRoundBreakdown';
@@ -245,7 +244,9 @@ export const RunPage: Component<Props> = props => {
           fallback={<span class="text-[13px] text-ink-3">{tr(COPY.badge.unscored)}</span>}
         >
           <div class="flex items-end gap-3">
-            <DotBar value={(props.run.score ?? 0) / 100} dots={20} label={`${props.run.score} / 100`} />
+            <span class="block w-[160px]">
+              <DitherMeter value={(props.run.score ?? 0) / 100} label={`${props.run.score} / 100`} />
+            </span>
             <ScoreNumber value={props.run.score ?? 0} class="text-[34px] leading-none text-ink" />
           </div>
         </Show>
@@ -438,7 +439,12 @@ export const RunPage: Component<Props> = props => {
                                 </span>
                               </div>
                               <div class="mt-2.5 flex items-center justify-between gap-3">
-                                <DotBar value={axis.value} dots={12} label={`${Math.round(axis.value * 100)}%`} />
+                                <span class="block w-[96px]">
+                                  <DitherMeter
+                                    value={axis.value}
+                                    label={`${Math.round(axis.value * 100)}%`}
+                                  />
+                                </span>
                                 <span class="num w-[24px] text-right text-[12.5px] text-ink">
                                   {Math.round(axis.value * 100)}
                                 </span>
