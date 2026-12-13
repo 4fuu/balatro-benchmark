@@ -1,20 +1,64 @@
 import type { Component } from 'solid-js';
-import { createMemo, For, Show } from 'solid-js';
+import type { JSX } from '@solidjs/web';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { formatInt, formatPercent, totalTokens } from '../lib/format';
 import { COPY, t } from '../lib/i18n';
 import { createDitherReveal } from '../lib/motion';
 import type { Usage } from '../lib/types';
 
+type Mode = 'all' | 'direct';
+
 const PARTS = [
-  { key: 'input', field: 'input', label: COPY.run.tokenInput, color: 'var(--color-cobalt)', mask: 'var(--dither-grid)' },
-  { key: 'output', field: 'output', label: COPY.run.tokenOutputIncl, color: 'var(--color-gold)', mask: 'var(--dither-dense)' },
-  { key: 'cacheRead', field: 'cache_read', label: COPY.run.tokenCache, color: '#94B1DB', mask: 'var(--dither-mid)' },
-  { key: 'cacheWrite', field: 'cache_write', label: COPY.run.tokenCacheWrite, color: 'var(--color-ink)', mask: 'var(--dither-light)' },
+  { key: 'input', field: 'input', label: COPY.run.tokenInput, color: 'var(--color-cobalt)', texture: 'solid' },
+  { key: 'output', field: 'output', label: COPY.run.tokenOutputIncl, color: 'var(--color-gold)', texture: 'stripe' },
+  { key: 'cacheRead', field: 'cache_read', label: COPY.run.tokenCache, color: '#94B1DB', texture: 'dense' },
+  { key: 'cacheWrite', field: 'cache_write', label: COPY.run.tokenCacheWrite, color: 'var(--color-ink)', texture: 'sparse' },
 ] as const;
 
-function formatShare(share: number): string {
+type Part = (typeof PARTS)[number];
+type PartKey = Part['key'];
+type TokenPart = Part & {
+  value: number;
+  included: boolean;
+  share: number | null;
+};
+
+function formatShare(share: number | null): string {
+  if (share === null) return '—';
   return share > 0 && share < 0.001 ? '<0.1%' : formatPercent(share, 1);
 }
+
+/** The bar segment and the legend swatch share this exact fill. */
+function textureStyle(part: Pick<TokenPart, 'color' | 'texture'>): JSX.CSSProperties {
+  if (part.texture === 'stripe') {
+    return {
+      'background-color': 'transparent',
+      'background-image': `repeating-linear-gradient(135deg, ${part.color} 0 2px, transparent 2px 5px)`,
+    };
+  }
+  if (part.texture === 'solid') return { 'background-color': part.color };
+  return {
+    'background-color': part.color,
+    'mask-image': part.texture === 'dense' ? 'var(--dither-dense)' : 'var(--dither-light)',
+  };
+}
+
+const readBarKey = (
+  host: HTMLElement,
+  clientX: number,
+  parts: Array<{ key: PartKey; share: number }>,
+): PartKey | null => {
+  const rect = host.getBoundingClientRect();
+  if (rect.width <= 0 || parts.length === 0) return null;
+  const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  let acc = 0;
+  for (const part of parts) {
+    const next = acc + part.share;
+    if (ratio >= acc && ratio < next) return part.key;
+    acc = next;
+  }
+  return parts[parts.length - 1].key;
+};
 
 interface Props {
   usage: Usage;
@@ -22,82 +66,277 @@ interface Props {
 
 export const TokenUsage: Component<Props> = props => {
   const reveal = createDitherReveal();
+  let legend: HTMLDivElement | undefined;
+  const [mode, setMode] = createSignal<Mode>('all');
+  const [locked, setLocked] = createSignal<PartKey | null>(null);
+  const [hovered, setHovered] = createSignal<PartKey | null>(null);
+  const [focused, setFocused] = createSignal<PartKey | null>(null);
+
   const total = createMemo(() => totalTokens(props.usage));
-  const reasoningShare = createMemo(() => {
-    const sum = total();
-    return sum > 0 ? (props.usage.reasoning || 0) / sum : 0;
-  });
-  const parts = createMemo(() => {
-    const sum = total();
-    return PARTS.map(part => {
+  // `output` already contains `reasoning`, so the uncached denominator adds only input and output.
+  const direct = createMemo(() => (props.usage.input || 0) + (props.usage.output || 0));
+  const denominator = createMemo(() => (mode() === 'all' ? total() : direct()));
+  const parts = createMemo<TokenPart[]>(() =>
+    PARTS.map(part => {
       const value = props.usage[part.field] || 0;
-      const pattern = { background: part.color, 'mask-image': part.mask };
-      return { ...part, pattern, label: t(part.label), value, share: sum > 0 ? value / sum : 0 };
-    });
+      const included = mode() === 'all' || part.key === 'input' || part.key === 'output';
+      return {
+        ...part,
+        value,
+        included,
+        share: included && denominator() > 0 ? value / denominator() : null,
+      };
+    }),
+  );
+  const hasSegment = (part: TokenPart): part is TokenPart & { share: number } =>
+    part.share !== null && part.share > 0;
+  const barParts = createMemo(() => parts().filter(hasSegment));
+  const shownKey = createMemo(() => hovered() ?? focused() ?? locked());
+  const shownPart = createMemo(() => barParts().find(part => part.key === shownKey()));
+  const topPart = createMemo(() => [...barParts()].sort((a, b) => b.value - a.value)[0]);
+  const reasoningShare = createMemo(() => {
+    const sum = denominator();
+    return sum > 0 ? (props.usage.reasoning || 0) / sum : null;
   });
+  const shortLabel = (part: TokenPart) =>
+    t(part.key === 'output' ? COPY.run.tokenOutput : part.label);
   const summary = createMemo(() => {
+    const head =
+      mode() === 'all'
+        ? `${t(COPY.run.tokenTotal)}: ${formatInt(total())}`
+        : `${t(COPY.run.tokenDirect)}: ${formatInt(direct())}`;
     const details = parts()
-      .map(part => `${part.label}: ${formatInt(part.value)} (${formatShare(part.share)})`)
+      .map(part => {
+        const base = `${t(part.label)}: ${formatInt(part.value)}`;
+        if (!part.included) return `${base} (${t(COPY.run.tokenExcluded)})`;
+        return part.share === null ? base : `${base} (${formatShare(part.share)})`;
+      })
       .join(', ');
-    return `${t(COPY.model.tokens)}: ${formatInt(total())}. ${details}`;
+    return `${t(COPY.run.tokenParts)}. ${head}. ${details}`;
+  });
+  const readout = createMemo(() => {
+    const part = shownPart();
+    if (part) {
+      return {
+        label: shortLabel(part),
+        value: formatInt(part.value),
+        share: formatShare(part.share),
+      };
+    }
+    if (mode() === 'direct') {
+      return {
+        label: t(COPY.run.tokenDirect),
+        value: formatInt(direct()),
+        share: null,
+      };
+    }
+    const top = topPart();
+    if (top) {
+      return {
+        label: shortLabel(top),
+        value: null,
+        share: formatShare(top.share),
+      };
+    }
+    return { label: t(COPY.run.tokenEmpty), value: null, share: null };
   });
 
+  const clearSelection = () => {
+    setLocked(null);
+    setHovered(null);
+    setFocused(null);
+  };
+
+  const chooseMode = (next: Mode) => {
+    if (mode() === next) return;
+    setMode(next);
+    clearSelection();
+  };
+
+  const toggleLock = (key: PartKey) => {
+    setLocked(current => (current === key ? null : key));
+  };
+
+  const rowShare = (part: TokenPart) => {
+    if (!part.included) return t(COPY.run.tokenExcluded);
+    if (part.share === null) return '—';
+    const suffix = mode() === 'all' ? t(COPY.run.tokenOfTotal) : t(COPY.run.tokenOfDirect);
+    return `${formatShare(part.share)} ${suffix}`;
+  };
+
+  const rowLabel = (part: TokenPart) => {
+    const base = `${t(part.label)}: ${formatInt(part.value)}; ${rowShare(part)}`;
+    if (part.key !== 'output') return base;
+    return `${base}; ${t(COPY.run.tokenReasoning)}: ${formatInt(props.usage.reasoning || 0)} (${formatShare(
+      reasoningShare(),
+    )})`;
+  };
+
+  const moveFocus = (event: KeyboardEvent, key: PartKey) => {
+    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const buttons = Array.from(
+      legend?.querySelectorAll<HTMLButtonElement>('button[data-token-part]:not(:disabled)') ?? [],
+    );
+    const index = buttons.findIndex(button => button.dataset.tokenPart === key);
+    if (index < 0) return;
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? buttons.length - 1
+          : (index +
+              (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1) +
+              buttons.length) %
+            buttons.length;
+    const target = buttons[next];
+    const nextKey = target?.dataset.tokenPart as PartKey | undefined;
+    if (nextKey) setFocused(nextKey);
+    target?.focus();
+  };
+
+  createEffect(
+    () => props.usage,
+    () => clearSelection(),
+  );
+
   return (
-    <div class="flex flex-1 flex-col" data-token-usage data-total={total()}>
+    <div
+      class="flex flex-1 flex-col"
+      data-token-usage
+      data-total={total()}
+      data-mode={mode()}
+      onKeyDown={event => {
+        if (event.key === 'Escape') clearSelection();
+      }}
+    >
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div class="seg shrink-0 self-start sm:self-center" role="group" aria-label={t(COPY.run.tokenScope)}>
+          <button
+            type="button"
+            data-active={mode() === 'all' ? 'true' : 'false'}
+            aria-pressed={mode() === 'all' ? 'true' : 'false'}
+            onClick={() => chooseMode('all')}
+          >
+            {t(COPY.run.tokenAll)}
+          </button>
+          <button
+            type="button"
+            data-active={mode() === 'direct' ? 'true' : 'false'}
+            aria-pressed={mode() === 'direct' ? 'true' : 'false'}
+            title={t(COPY.run.tokenNoCacheHint)}
+            onClick={() => chooseMode('direct')}
+          >
+            {t(COPY.run.tokenNoCache)}
+          </button>
+        </div>
+
+        <div class="flex h-[18px] min-w-0 items-baseline justify-between gap-3 sm:flex-1 sm:justify-end">
+          <span class="min-w-0 truncate text-[11.5px] leading-none text-ink">{readout().label}</span>
+          <span class="num flex shrink-0 items-baseline gap-1.5 text-[11.5px] leading-none text-ink">
+            <Show when={readout().value}>
+              <span>{readout().value}</span>
+            </Show>
+            <Show when={readout().share}>
+              <span class="text-[10px] text-ink-2">
+                {readout().value ? `· ${readout().share}` : readout().share}
+              </span>
+            </Show>
+          </span>
+        </div>
+      </div>
+
       <div
         ref={reveal}
-        class="flex h-[23px] w-full overflow-hidden bg-table"
+        class="mt-2 flex h-[23px] w-full cursor-pointer touch-pan-y overflow-hidden bg-table"
         role="img"
         aria-label={summary()}
-        title={summary()}
         data-token-bar
+        onPointerMove={event => {
+          if (event.pointerType === 'touch') return;
+          setHovered(readBarKey(event.currentTarget, event.clientX, barParts()));
+        }}
+        onPointerLeave={event => {
+          if (event.pointerType !== 'touch') setHovered(null);
+        }}
+        onPointerCancel={event => {
+          if (event.pointerType === 'touch') setHovered(null);
+        }}
+        onClick={event => {
+          const key = readBarKey(event.currentTarget, event.clientX, barParts());
+          if (key) toggleLock(key);
+        }}
       >
-        <For each={parts()}>
+        <For each={barParts()}>
           {part => (
-            <Show when={part.share > 0}>
-              <span
-                data-token-segment={part.key}
-                data-share={part.share}
-                style={{ ...part.pattern, width: `${part.share * 100}%` }}
-              />
-            </Show>
+            <span
+              class="token-segment h-full shrink-0"
+              data-token-segment={part.key}
+              data-active={shownKey() === part.key ? 'true' : 'false'}
+              data-dim={shownKey() !== null && shownKey() !== part.key ? 'true' : 'false'}
+              style={{ ...textureStyle(part), width: `${part.share * 100}%` }}
+              aria-hidden="true"
+            />
           )}
         </For>
       </div>
 
-      <dl class="mt-3 grid flex-1">
+      <div ref={el => (legend = el)} class="mt-3 flex min-w-0 flex-1 flex-col" role="group" aria-label={t(COPY.run.tokenParts)}>
         <For each={parts()}>
           {part => (
-            <div
-              class="flex flex-col justify-center border-b border-hairline py-3 first:pt-0 last:border-b-0 last:pb-0"
+            <button
+              type="button"
+              class="token-row flex w-full min-w-0 flex-1 flex-col justify-center border-b border-hairline py-3 text-left outline-none first:pt-0 last:border-b-0 last:pb-0 disabled:cursor-default"
               data-token-part={part.key}
+              data-included={part.included ? 'true' : 'false'}
+              data-active={shownKey() === part.key && part.included ? 'true' : 'false'}
+              data-dim={shownKey() !== null && shownKey() !== part.key ? 'true' : 'false'}
+              aria-pressed={locked() === part.key ? 'true' : 'false'}
+              aria-label={rowLabel(part)}
+              disabled={!hasSegment(part)}
+              style={locked() === part.key ? { 'box-shadow': `inset 2px 0 0 ${part.color}` } : undefined}
+              onPointerEnter={event => {
+                if (event.pointerType !== 'touch' && hasSegment(part)) setHovered(part.key);
+              }}
+              onPointerLeave={event => {
+                if (event.pointerType !== 'touch' && hovered() === part.key) setHovered(null);
+              }}
+              onClick={() => toggleLock(part.key)}
+              onFocus={event => {
+                if (!event.currentTarget.matches(':focus-visible')) return;
+                setHovered(null);
+                setFocused(part.key);
+              }}
+              onBlur={() => {
+                if (focused() === part.key) setFocused(null);
+              }}
+              onKeyDown={event => moveFocus(event, part.key)}
             >
-              <div class="flex items-center justify-between gap-3">
-                <dt class="flex min-w-0 items-center gap-2 text-[12px] leading-tight text-ink-2">
-                  <span class="h-[11px] w-[11px] shrink-0" style={part.pattern} aria-hidden="true" />
-                  <span>{part.label}</span>
-                </dt>
-                <dd class="num flex shrink-0 items-baseline gap-2 text-[12px] leading-tight text-ink">
-                  <span class="text-[10px] text-ink-2">{formatShare(part.share)}</span>
+              <span class="flex w-full min-w-0 items-center justify-between gap-3">
+                <span class="flex min-w-0 items-center gap-2 text-[12px] leading-tight text-ink-2">
+                  <span class="token-swatch h-[11px] w-[11px] shrink-0" style={textureStyle(part)} aria-hidden="true" />
+                  <span class="min-w-0">{t(part.label)}</span>
+                </span>
+                <span class="num flex shrink-0 items-baseline gap-2 text-[12px] leading-tight text-ink">
+                  <span class="w-[42px] text-right text-[10px] text-ink-2">{formatShare(part.share)}</span>
                   <span>{formatInt(part.value)}</span>
-                </dd>
-              </div>
+                </span>
+              </span>
               <Show when={part.key === 'output'}>
-                <div
-                  class="ml-[19px] mt-[3px] flex items-baseline justify-between gap-3"
-                  data-token-part="reasoning"
-                >
-                  <dt class="text-[11px] leading-tight text-ink-2">↳ {t(COPY.run.tokenReasoning)}</dt>
-                  <dd class="num flex shrink-0 items-baseline gap-2 text-[11px] leading-tight text-ink-2">
-                    <span class="text-[10px]">{formatShare(reasoningShare())}</span>
+                <span class="ml-[19px] mt-[3px] flex min-w-0 items-baseline justify-between gap-3">
+                  <span class="min-w-0 text-[11px] leading-tight text-ink-2">
+                    ↳ {t(COPY.run.tokenReasoning)}
+                  </span>
+                  <span class="num flex shrink-0 items-baseline gap-2 text-[11px] leading-tight text-ink-2">
+                    <span class="w-[42px] text-right text-[10px]">{formatShare(reasoningShare())}</span>
                     <span>{formatInt(props.usage.reasoning || 0)}</span>
-                  </dd>
-                </div>
+                  </span>
+                </span>
               </Show>
-            </div>
+            </button>
           )}
         </For>
-      </dl>
+      </div>
     </div>
   );
 };

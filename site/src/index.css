@@ -255,6 +255,50 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   }
 }
 
+/* Token usage: one fill object paints a bar segment and its legend swatch. */
+.token-row,
+.token-segment,
+.token-swatch {
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.token-row[data-active="true"] {
+  background-color: rgba(245, 242, 235, 0.045);
+}
+
+.token-row[data-included="false"] {
+  opacity: 0.5;
+}
+
+.token-row[data-included="false"] .token-swatch {
+  opacity: 0.3;
+}
+
+.token-row[data-dim="true"]:not([data-included="false"]) {
+  opacity: 0.8;
+}
+
+.token-row[data-dim="true"] .token-swatch {
+  opacity: 0.35;
+}
+
+.token-segment[data-dim="true"] {
+  opacity: 0.22;
+}
+
+.token-row:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--color-cobalt) 70%, transparent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .token-row,
+  .token-segment,
+  .token-swatch {
+    transition: none;
+  }
+}
+
 .display {
   font-family: var(--font-serif);
   font-weight: 700;
@@ -476,7 +520,7 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
 .bento {
   display: grid;
   gap: 16px;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 @media (min-width: 1024px) {
