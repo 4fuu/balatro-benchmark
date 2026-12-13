@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
+import { DitherMeter } from '../components/DitherMeter';
 import { DotBar } from '../components/DotBar';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { TokenUsage } from '../components/TokenUsage';
@@ -520,17 +521,17 @@ export const RunPage: Component<Props> = props => {
           <div class="grid gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
             <div class="flex flex-col rounded-[14px] bg-elevated p-4 sm:p-5">
               <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.tools)}</h3>
+                <h3 class="text-[12px] tracking-[0.06em] text-ink">{t(RC.tokens.tools)}</h3>
                 <span class="num text-[18px] leading-none text-ink">
                   {formatInt(totalCalls())}
                 </span>
               </div>
-              <p class="mt-1.5 text-[11px] text-ink-3">
+              <p class="mt-2 text-[11px] text-ink-2">
                 <Show when={totalCalls() !== props.run.outcome.tool_calls}>
-                  {t(RC.tokens.actions)} <span class="num text-ink-2">{formatInt(props.run.outcome.tool_calls)}</span> ·{' '}
+                  {t(RC.tokens.actions)} <span class="num">{formatInt(props.run.outcome.tool_calls)}</span> ·{' '}
                 </Show>
                 {t(RC.tokens.invalidActionRate)}{' '}
-                <span class="num text-ink-2">
+                <span class="num">
                   {props.run.outcome.tool_calls > 0
                     ? `${((props.run.outcome.invalid_tool_calls / props.run.outcome.tool_calls) * 100).toFixed(1)}%`
                     : '—'}
@@ -540,12 +541,9 @@ export const RunPage: Component<Props> = props => {
                 <For each={tools()}>
                   {([name, n]) => (
                     <div class={`flex min-w-0 items-center gap-2 border-t border-hairline py-[7px] first:border-t-0 ${splitTools() ? 'sm:nth-2:border-t-0' : ''}`}>
-                      <span class="min-w-0 flex-1 text-[12px] leading-[1.25] text-ink-2">{toolLabel(name)}</span>
-                      <span class={`h-[3px] w-16 shrink-0 overflow-hidden rounded-full bg-[rgba(245,242,235,0.06)] ${splitTools() ? '' : 'sm:w-1/2'}`} aria-hidden="true">
-                        <span
-                          class="block h-full rounded-full bg-cobalt"
-                          style={{ width: `${(n / maxTool()) * 100}%` }}
-                        />
+                      <span class="min-w-0 flex-1 text-[12px] leading-[1.25] text-ink-2 [overflow-wrap:anywhere]">{toolLabel(name)}</span>
+                      <span class={`shrink-0 ${splitTools() ? 'w-[40%]' : 'w-1/2'}`}>
+                        <DitherMeter value={n / maxTool()} />
                       </span>
                       <span class="num w-7 shrink-0 text-right text-[12px] leading-none text-ink">{n}</span>
                     </div>
@@ -556,15 +554,15 @@ export const RunPage: Component<Props> = props => {
 
             <div class="flex flex-col rounded-[14px] bg-elevated p-4 sm:p-5">
               <div class="flex items-baseline justify-between gap-3">
-                <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(RC.tokens.total)}</h3>
+                <h3 class="text-[12px] tracking-[0.06em] text-ink">{t(RC.tokens.total)}</h3>
                 <span class="num text-[18px] leading-none text-ink">{formatInt(totalTokens(props.run.usage))}</span>
               </div>
-              <p class="mt-2 text-[11px] text-ink-3">{t(RC.tokens.formula)}</p>
-              <div class="mt-3 flex-1">
+              <p class="mt-2 text-[11px] text-ink-2">{t(RC.tokens.formula)}</p>
+              <div class="mt-3 flex flex-1 flex-col">
                 <TokenUsage usage={props.run.usage} />
               </div>
               <div class="mt-4 flex items-baseline justify-between gap-3 border-t border-hairline pt-3">
-                <span class="text-[11px] tracking-[0.06em] text-ink-3">{t(RC.tokens.wallTime)}</span>
+                <span class="text-[11px] tracking-[0.06em] text-ink-2">{t(RC.tokens.wallTime)}</span>
                 <span class="num text-[14px] text-ink">
                   {formatDuration(props.run.outcome.wall_time_seconds)}
                 </span>
