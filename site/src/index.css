@@ -817,28 +817,47 @@ thead .sticky-col {
   white-space: nowrap;
 }
 
-:is(.pill, .seg > button, .tabbar button, button.dock-control, button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *) {
-  --control-edge-opacity: 0;
+/* The base edge always shows; a denser, brighter aligned mask fades in over
+   it on hover, focus, and press, so the dots themselves thicken. */
+:is(.pill, .seg > button, .tabbar button, button.dock-control, button[aria-current="page"]):not([data-replay-controls] *, [data-replay-log] *, :disabled) {
+  --control-edge-opacity: 0.14;
+  --control-lift-opacity: 0;
   --control-edge-visible: 6px;
+  --control-edge-y: calc(100% + 12px - var(--control-edge-visible));
+  --control-edge-color: var(--color-cobalt);
+  --control-lift-color: color-mix(in srgb, var(--color-cobalt) 58%, var(--color-ink));
   --control-focus-width: 2px;
   --control-focus-offset: 2px;
+  --control-transition: 180ms cubic-bezier(0.22, 0.7, 0.25, 1);
   position: relative;
   isolation: isolate;
 
-  &::before {
+  &::before,
+  &::after {
     content: "";
     position: absolute;
     z-index: -1;
     inset: 0;
     border-radius: inherit;
-    background: var(--color-cobalt);
-    mask-image: var(--dither-edge);
-    mask-position: left calc(100% + 12px - var(--control-edge-visible));
+    mask-position: left var(--control-edge-y);
     mask-repeat: repeat-x;
     mask-size: 48px 12px;
-    opacity: var(--control-edge-opacity);
     pointer-events: none;
-    transition: opacity 140ms ease;
+    transition:
+      opacity var(--control-transition),
+      background-color var(--control-transition);
+  }
+
+  &::before {
+    background-color: var(--control-edge-color);
+    mask-image: var(--dither-edge);
+    opacity: var(--control-edge-opacity);
+  }
+
+  &::after {
+    background-color: var(--control-lift-color);
+    mask-image: var(--dither-edge-lift);
+    opacity: var(--control-lift-opacity);
   }
 
   &:is(.tabbar button) {
@@ -852,30 +871,49 @@ thead .sticky-col {
 
   &[data-active="true"],
   &:is(button[aria-current="page"]) {
-    --control-edge-opacity: 0.58;
+    --control-edge-opacity: 0.46;
+    --control-lift-opacity: 0.14;
   }
 
   @media (hover: hover) and (pointer: fine) {
-    &:not(:disabled):hover {
-      --control-edge-opacity: 0.36;
+    &:hover {
+      --control-edge-opacity: 0.3;
+      --control-lift-opacity: 0.34;
+      --control-edge-color: color-mix(in srgb, var(--color-cobalt) 62%, var(--color-ink));
     }
 
-    &[data-active="true"]:not(:disabled):hover,
+    &[data-active="true"]:hover,
     &:is(button[aria-current="page"]):hover {
-      --control-edge-opacity: 0.72;
+      --control-edge-opacity: 0.5;
+      --control-lift-opacity: 0.38;
+      --control-edge-color: color-mix(in srgb, var(--color-cobalt) 62%, var(--color-ink));
     }
   }
 
   &:focus-visible {
-    --control-edge-opacity: 0.8;
+    --control-edge-opacity: 0.3;
+    --control-lift-opacity: 0.34;
+    --control-edge-color: color-mix(in srgb, var(--color-cobalt) 62%, var(--color-ink));
     outline: var(--control-focus-width) solid var(--color-cobalt);
     outline-offset: var(--control-focus-offset);
   }
 
-  @media (hover: none) {
-    &:not(:disabled):active {
-      --control-edge-opacity: 0.58;
-    }
+  &[data-active="true"]:focus-visible,
+  &:is(button[aria-current="page"]):focus-visible {
+    --control-edge-opacity: 0.5;
+    --control-lift-opacity: 0.38;
+  }
+
+  &:active {
+    --control-edge-opacity: 0.64;
+    --control-lift-opacity: 1;
+    --control-edge-color: color-mix(in srgb, var(--color-cobalt) 42%, var(--color-ink));
+    --control-lift-color: color-mix(in srgb, var(--color-cobalt) 32%, var(--color-ink));
+  }
+
+  &[data-active="true"]:active,
+  &:is(button[aria-current="page"]):active {
+    --control-edge-opacity: 0.72;
   }
 }
 
@@ -951,20 +989,9 @@ thead .sticky-col {
   font-size: 13.5px;
   white-space: nowrap;
   color: var(--color-ink-3);
-  transition: color 160ms ease;
+  box-shadow: inset 0 -1px 0 rgba(78, 141, 245, 0);
+  transition: color 160ms ease, box-shadow 160ms ease;
   cursor: pointer;
-}
-
-.tabbar button::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  height: 1px;
-  background: var(--color-cobalt);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 140ms ease;
 }
 
 .tabbar button:hover {
@@ -973,10 +1000,7 @@ thead .sticky-col {
 
 .tabbar button[data-active="true"] {
   color: var(--color-ink);
-}
-
-.tabbar button[data-active="true"]::after {
-  opacity: 1;
+  box-shadow: inset 0 -1px 0 var(--color-cobalt);
 }
 
 .link-quiet {

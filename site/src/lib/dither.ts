@@ -6,6 +6,7 @@ const RANKS = [
 ];
 
 const EDGE_LEVELS = [14, 11, 8, 5] as const;
+const EDGE_LIFT_LEVELS = [15, 14, 12, 10] as const;
 
 export const TILE = 12;
 
@@ -28,6 +29,7 @@ export function installDither(): void {
   style.setProperty('--dither-mid', mask(8));
   style.setProperty('--dither-light', mask(4));
   style.setProperty('--dither-edge', mask(...EDGE_LEVELS));
+  style.setProperty('--dither-edge-lift', mask(...EDGE_LIFT_LEVELS));
 }
 
 export type DitherPoint = readonly [number, number];
