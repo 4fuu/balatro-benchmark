@@ -7,24 +7,17 @@ import { createDitherReveal } from '../lib/motion';
 import type { Usage } from '../lib/types';
 
 type Mode = 'all' | 'direct';
-type PartKey = 'input' | 'output' | 'cacheRead' | 'cacheWrite';
 
-interface PartSpec {
-  key: PartKey;
-  field: 'input' | 'output' | 'cache_read' | 'cache_write';
-  label: { zh: string; en: string };
-  color: string;
-  texture: 'solid' | 'stripe' | 'dense' | 'sparse';
-}
-
-const PARTS: PartSpec[] = [
+const PARTS = [
   { key: 'input', field: 'input', label: COPY.run.tokenInput, color: 'var(--color-cobalt)', texture: 'solid' },
   { key: 'output', field: 'output', label: COPY.run.tokenOutputIncl, color: 'var(--color-gold)', texture: 'stripe' },
   { key: 'cacheRead', field: 'cache_read', label: COPY.run.tokenCache, color: '#94B1DB', texture: 'dense' },
   { key: 'cacheWrite', field: 'cache_write', label: COPY.run.tokenCacheWrite, color: 'var(--color-ink)', texture: 'sparse' },
-];
+] as const;
 
-type TokenPart = PartSpec & {
+type Part = (typeof PARTS)[number];
+type PartKey = Part['key'];
+type TokenPart = Part & {
   value: number;
   included: boolean;
   share: number | null;
@@ -95,59 +88,73 @@ export const TokenUsage: Component<Props> = props => {
       };
     }),
   );
+  const hasSegment = (part: TokenPart) =>
+    part.included && part.share !== null && part.share > 0;
   const barParts = createMemo(() =>
-    parts().filter(
-      (part): part is TokenPart & { share: number } =>
-        part.included && part.share !== null && part.share > 0,
-    ),
+    parts().filter((part): part is TokenPart & { share: number } => hasSegment(part)),
   );
   const shownKey = createMemo(() => hovered() ?? focused() ?? locked());
   const shownPart = createMemo(() => {
     const key = shownKey();
     return key ? parts().find(part => part.key === key && part.included) : undefined;
   });
+  const barShownKey = createMemo(() => {
+    const part = shownPart();
+    return part && hasSegment(part) ? part.key : null;
+  });
+  const topPart = createMemo(() => {
+    let best: TokenPart | undefined;
+    for (const part of parts()) {
+      if (!hasSegment(part)) continue;
+      if (!best || (part.share ?? 0) > (best.share ?? 0)) best = part;
+    }
+    return best;
+  });
   const reasoningShare = createMemo(() => {
     const sum = denominator();
     return sum > 0 ? (props.usage.reasoning || 0) / sum : null;
   });
+  const shortLabel = (part: TokenPart) =>
+    t(part.key === 'output' ? COPY.run.tokenOutput : part.label);
   const summary = createMemo(() => {
     const head =
       mode() === 'all'
-        ? `${t(COPY.run.tokenGrandTotal)}: ${formatInt(total())}`
+        ? `${t(COPY.run.tokenTotal)}: ${formatInt(total())}`
         : `${t(COPY.run.tokenDirect)}: ${formatInt(direct())}`;
     const details = parts()
       .map(part => {
         const base = `${t(part.label)}: ${formatInt(part.value)}`;
-        return part.included
-          ? `${base} (${formatShare(part.share)})`
-          : `${base} (${t(COPY.run.tokenExcluded)})`;
+        if (!part.included) return `${base} (${t(COPY.run.tokenExcluded)})`;
+        return part.share === null ? base : `${base} (${formatShare(part.share)})`;
       })
       .join(', ');
     return `${t(COPY.run.tokenParts)}. ${head}. ${details}`;
   });
   const readout = createMemo(() => {
     const part = shownPart();
-    if (!part) {
+    if (part) {
       return {
-        label: t(COPY.run.tokenGrandTotal),
-        value: formatInt(total()),
-        share: null as string | null,
-        suffix: null as string | null,
-        note: mode() === 'direct' ? `${t(COPY.run.tokenDenom)} ${formatInt(direct())}` : null,
+        label: shortLabel(part),
+        value: formatInt(part.value),
+        share: formatShare(part.share),
       };
     }
-    return {
-      label: t(part.key === 'output' ? COPY.run.tokenOutput : part.label),
-      value: formatInt(part.value),
-      share: formatShare(part.share),
-      suffix:
-        part.share === null
-          ? null
-          : mode() === 'all'
-            ? t(COPY.run.tokenOfTotal)
-            : t(COPY.run.tokenOfDirect),
-      note: null,
-    };
+    if (mode() === 'direct') {
+      return {
+        label: t(COPY.run.tokenDirect),
+        value: formatInt(direct()),
+        share: null,
+      };
+    }
+    const top = topPart();
+    if (top) {
+      return {
+        label: shortLabel(top),
+        value: null,
+        share: formatShare(top.share),
+      };
+    }
+    return { label: t(COPY.run.tokenEmpty), value: null, share: null };
   });
 
   const clearSelection = () => {
@@ -169,7 +176,8 @@ export const TokenUsage: Component<Props> = props => {
   };
 
   const rowShare = (part: TokenPart) => {
-    if (part.share === null) return t(COPY.run.tokenExcluded);
+    if (!part.included) return t(COPY.run.tokenExcluded);
+    if (part.share === null) return '—';
     const suffix = mode() === 'all' ? t(COPY.run.tokenOfTotal) : t(COPY.run.tokenOfDirect);
     return `${formatShare(part.share)} ${suffix}`;
   };
@@ -183,11 +191,6 @@ export const TokenUsage: Component<Props> = props => {
   };
 
   const moveFocus = (event: KeyboardEvent, key: PartKey) => {
-    if (event.key === 'Escape') {
-      clearSelection();
-      (event.currentTarget as HTMLElement).blur();
-      return;
-    }
     if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const buttons = Array.from(
@@ -221,8 +224,6 @@ export const TokenUsage: Component<Props> = props => {
       data-token-usage
       data-total={total()}
       data-mode={mode()}
-      data-denominator={denominator()}
-      data-inspecting={shownKey() !== null ? 'true' : 'false'}
       onKeyDown={event => {
         if (event.key === 'Escape') clearSelection();
       }}
@@ -249,27 +250,15 @@ export const TokenUsage: Component<Props> = props => {
         </div>
 
         <div class="flex h-[18px] min-w-0 items-baseline justify-between gap-3 sm:flex-1 sm:justify-end">
-          <span
-            class="min-w-0 truncate text-[11.5px] leading-none text-ink"
-            title={readout().label}
-            data-token-readout-label
-          >
-            {readout().label}
-          </span>
+          <span class="min-w-0 truncate text-[11.5px] leading-none text-ink">{readout().label}</span>
           <span class="num flex shrink-0 items-baseline gap-1.5 text-[11.5px] leading-none text-ink">
-            <span>{readout().value}</span>
-            <Show
-              when={readout().share}
-              fallback={
-                <Show when={readout().note}>
-                  <span class="text-[10px] text-ink-3">· {readout().note}</span>
-                </Show>
-              }
-            >
-              <span class="text-[10px] text-ink-2">· {readout().share}</span>
-              <Show when={readout().suffix}>
-                <span class="text-[10px] text-ink-3">{readout().suffix}</span>
-              </Show>
+            <Show when={readout().value}>
+              <span>{readout().value}</span>
+            </Show>
+            <Show when={readout().share}>
+              <span class="text-[10px] text-ink-2">
+                {readout().value ? `· ${readout().share}` : readout().share}
+              </span>
             </Show>
           </span>
         </div>
@@ -277,7 +266,7 @@ export const TokenUsage: Component<Props> = props => {
 
       <div
         ref={reveal}
-        class="relative mt-2 flex h-[23px] w-full cursor-pointer touch-pan-y overflow-hidden bg-table"
+        class="mt-2 flex h-[23px] w-full cursor-pointer touch-pan-y overflow-hidden bg-table"
         role="img"
         aria-label={summary()}
         data-token-bar
@@ -301,35 +290,28 @@ export const TokenUsage: Component<Props> = props => {
             <span
               class="token-segment h-full shrink-0"
               data-token-segment={part.key}
-              data-active={shownKey() === part.key ? 'true' : 'false'}
-              data-dim={shownKey() !== null && shownKey() !== part.key ? 'true' : 'false'}
+              data-active={barShownKey() === part.key ? 'true' : 'false'}
+              data-dim={barShownKey() !== null && barShownKey() !== part.key ? 'true' : 'false'}
               style={{ ...textureStyle(part), width: `${part.share * 100}%` }}
               aria-hidden="true"
             />
           )}
         </For>
-        <Show when={barParts().length === 0}>
-          <span class="absolute inset-0 flex items-center justify-center text-[10px] text-ink-3">
-            {mode() === 'direct' ? t(COPY.run.tokenEmptyDirect) : t(COPY.run.tokenEmpty)}
-          </span>
-        </Show>
       </div>
 
-      <div ref={el => (legend = el)} class="mt-3 flex flex-1 flex-col" role="group" aria-label={t(COPY.run.tokenParts)}>
+      <div ref={el => (legend = el)} class="mt-3 flex min-w-0 flex-1 flex-col" role="group" aria-label={t(COPY.run.tokenParts)}>
         <For each={parts()}>
           {part => (
             <button
               type="button"
-              class="token-row flex w-full flex-1 flex-col justify-center border-b border-hairline py-3 text-left outline-none first:pt-0 last:border-b-0 last:pb-0 disabled:cursor-default"
+              class="token-row flex w-full min-w-0 flex-1 flex-col justify-center border-b border-hairline py-3 text-left outline-none first:pt-0 last:border-b-0 last:pb-0 disabled:cursor-default"
               data-token-part={part.key}
               data-included={part.included ? 'true' : 'false'}
               data-active={shownKey() === part.key && part.included ? 'true' : 'false'}
-              data-locked={locked() === part.key ? 'true' : 'false'}
               data-dim={shownKey() !== null && shownKey() !== part.key ? 'true' : 'false'}
               aria-pressed={locked() === part.key ? 'true' : 'false'}
               aria-label={rowLabel(part)}
               disabled={!part.included}
-              title={part.included ? rowLabel(part) : t(COPY.run.tokenExcluded)}
               style={locked() === part.key ? { 'box-shadow': `inset 2px 0 0 ${part.color}` } : undefined}
               onPointerEnter={event => {
                 if (event.pointerType !== 'touch' && part.included) setHovered(part.key);
@@ -348,12 +330,10 @@ export const TokenUsage: Component<Props> = props => {
               }}
               onKeyDown={event => moveFocus(event, part.key)}
             >
-              <span class="flex w-full items-center justify-between gap-3">
+              <span class="flex w-full min-w-0 items-center justify-between gap-3">
                 <span class="flex min-w-0 items-center gap-2 text-[12px] leading-tight text-ink-2">
-                  <span class="h-[11px] w-[11px] shrink-0" style={textureStyle(part)} aria-hidden="true" />
-                  <span class="truncate" title={t(part.label)}>
-                    {t(part.label)}
-                  </span>
+                  <span class="token-swatch h-[11px] w-[11px] shrink-0" style={textureStyle(part)} aria-hidden="true" />
+                  <span class="min-w-0 truncate">{t(part.label)}</span>
                 </span>
                 <span class="num flex shrink-0 items-baseline gap-2 text-[12px] leading-tight text-ink">
                   <span class="w-[42px] text-right text-[10px] text-ink-2">{formatShare(part.share)}</span>
@@ -361,10 +341,7 @@ export const TokenUsage: Component<Props> = props => {
                 </span>
               </span>
               <Show when={part.key === 'output'}>
-                <span
-                  class="ml-[19px] mt-[3px] flex items-baseline justify-between gap-3"
-                  data-token-part="reasoning"
-                >
+                <span class="ml-[19px] mt-[3px] flex min-w-0 items-baseline justify-between gap-3">
                   <span class="min-w-0 truncate text-[11px] leading-tight text-ink-2">
                     ↳ {t(COPY.run.tokenReasoning)}
                   </span>
