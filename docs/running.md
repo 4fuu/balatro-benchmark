@@ -240,6 +240,14 @@ disclosing a budget makes an agent play conservatively and biases the comparison
 Run one loop per model, each with its own `COMPOSE_PROJECT_NAME`, concurrently.
 `run-bench.sh` starts the containers detached and waits only on its own agent.
 
+Within one key, `tools/run_panel.py run --parallel-sequences N` uses the same
+isolation: up to N independent sequences run at once, each with its own project
+and history volumes. The panel runner keeps one process and one key lock, gives
+each sequence at most one game in flight, and records a game in the accepted
+roster before that sequence starts its next one. The default is serial. More
+concurrent sequences mean more simultaneous provider requests and containers,
+so confirm the provider's limits and host capacity first.
+
 Do not switch it to `up --abort-on-container-exit`: Podman's Compose provider
 aborts on any container exit on the socket, so two parallel projects kill each
 other's agents mid-game and the games never write a result.

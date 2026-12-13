@@ -5,7 +5,9 @@ The panel is public: it locks five sequences of twenty seeds and a list of
 public model keys. The actual model behind a key is private. Each batch and key
 records a hash of the operator's MODEL and PROVIDER in an ignored state file, so
 resuming cannot switch models silently. ``run`` drives one key through
-``run-bench.sh`` and accepts only fully verified runs.
+``run-bench.sh`` and accepts only fully verified runs. Independent sequences may
+run concurrently inside that one process while the key lock still excludes a
+second writer.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ import re
 import secrets
 import subprocess
 import sys
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
@@ -678,15 +681,13 @@ def _adopt(
     slot = next((item for item in panel.slots if item.seed == seed), None)
     if slot is None:
         raise PanelError("orphan result has an unknown seed")
-    accepted_positions = set(positions.values())
-    next_position = next(
-        (position for position in range(len(panel.slots)) if position not in accepted_positions),
-        None,
+    next_index = sum(
+        panel.slots[position].sequence == slot.sequence for position in positions.values()
     )
-    if next_position is None:
-        raise PanelError("all games are already accepted")
-    if slot.position != next_position:
-        raise PanelError("orphan is not the next unaccepted game")
+    if slot.index != next_index:
+        raise PanelError(
+            f"orphan is not the next unaccepted game in sequence {slot.sequence}"
+        )
     project = projects[str(slot.sequence)]
     if not _history_volumes_present(project):
         raise PanelError(
@@ -708,6 +709,7 @@ def run_panel(
     key: str,
     *,
     limit: int | None = None,
+    parallel_sequences: int = 1,
     recover_sequence: int | None = None,
     adopt_orphan: str | None = None,
     launcher: Callable[[Slot, str], Path] | None = None,
@@ -720,6 +722,12 @@ def run_panel(
         raise PanelError(f"key {key!r} is not in this panel")
     if limit is not None and (not isinstance(limit, int) or limit < 1):
         raise PanelError("--limit must be a positive integer")
+    if not isinstance(parallel_sequences, int) or not (
+        1 <= parallel_sequences <= SEQUENCE_COUNT
+    ):
+        raise PanelError(
+            f"--parallel-sequences must be between 1 and {SEQUENCE_COUNT}"
+        )
     if recover_sequence is not None and recover_sequence not in range(1, SEQUENCE_COUNT + 1):
         raise PanelError(f"--recover-sequence must be between 1 and {SEQUENCE_COUNT}")
     if adopt_orphan is not None and (limit is not None or recover_sequence is not None):
@@ -833,14 +841,14 @@ def run_panel(
             else list(panel.slots)
         )
         pending = [slot for slot in scheduled if slot.position not in accepted_positions]
-        launching = pending[:limit] if limit is not None else pending
-        for sequence in sorted({slot.sequence for slot in launching} & accepted_sequences):
-            if not _history_volumes_present(projects[str(sequence)]):
-                raise PanelError(
-                    f"sequence {sequence} lost its persistent history volumes; "
-                    f"use --recover-sequence {sequence}"
-                )
+        by_sequence: dict[int, list[Slot]] = {}
+        for slot in pending:
+            by_sequence.setdefault(slot.sequence, []).append(slot)
+        cursors = {sequence: 0 for sequence in by_sequence}
         launched = 0
+        stop_error: BaseException | None = None
+        in_flight: dict[Future, Slot] = {}
+        in_flight_sequences: set[int] = set()
 
         def launch(slot: Slot, project: str) -> Path:
             if launcher is not None:
@@ -858,42 +866,119 @@ def run_panel(
                 provider=provider,
             )
 
-        for slot in scheduled:
-            if slot.position in accepted_positions:
-                continue
-            if limit is not None and launched >= limit:
-                break
-            if recover_sequence is None:
-                attempts = [
-                    run_id
-                    for run_id in _matching_attempts(runs_root, label, slot.seed)
-                    if run_id not in accepted_names and run_id not in ignored[slot.sequence]
-                ]
-                if attempts:
-                    raise PanelError(
-                        f"sequence {slot.sequence} seed {slot.seed} has an unaccepted "
-                        f"attempt ({attempts[0]}); inspect it, then use "
-                        f"--adopt-orphan {attempts[0]} or "
-                        f"--recover-sequence {slot.sequence}"
-                    )
-            project = projects[str(slot.sequence)]
+        def check_attempts(slot: Slot) -> None:
+            if recover_sequence is not None:
+                return
+            attempts = [
+                run_id
+                for run_id in _matching_attempts(runs_root, label, slot.seed)
+                if run_id not in accepted_names and run_id not in ignored[slot.sequence]
+            ]
+            if attempts:
+                raise PanelError(
+                    f"sequence {slot.sequence} seed {slot.seed} has an unaccepted "
+                    f"attempt ({attempts[0]}); inspect it, then use "
+                    f"--adopt-orphan {attempts[0]} or "
+                    f"--recover-sequence {slot.sequence}"
+                )
+
+        for sequence, slots in sorted(by_sequence.items()):
+            if sequence in accepted_sequences and not _history_volumes_present(
+                projects[str(sequence)]
+            ):
+                raise PanelError(
+                    f"sequence {sequence} lost its persistent history volumes; "
+                    f"use --recover-sequence {sequence}"
+                )
+            check_attempts(slots[0])
+
+        def launch_and_verify(
+            slot: Slot, project: str
+        ) -> tuple[Path, dict[str, object]]:
             run_dir = launch(slot, project)
-            if run_dir.name in accepted_names:
-                raise PanelError("launcher returned an already accepted run")
             facts = _verify_run(run_dir, slot, label=label, runs_root=runs_root)
-            accepted.append(run_dir.name)
-            positions[run_dir.name] = slot.position
-            accepted.sort(key=lambda run_id: positions[run_id])
-            accepted_names.add(run_dir.name)
-            accepted_positions.add(slot.position)
-            accepted_sequences.add(slot.sequence)
-            _write_state(batch_dir / f"{key}.json", accepted, positions)
-            launched += 1
+            return run_dir, facts
+
+        def record(future: Future) -> None:
+            nonlocal stop_error
+            slot = in_flight.pop(future)
+            in_flight_sequences.discard(slot.sequence)
+            try:
+                run_dir, facts = future.result()
+                if run_dir.name in accepted_names:
+                    raise PanelError("launcher returned an already accepted run")
+                accepted.append(run_dir.name)
+                positions[run_dir.name] = slot.position
+                accepted_names.add(run_dir.name)
+                accepted_positions.add(slot.position)
+                _write_state(batch_dir / f"{key}.json", accepted, positions)
+                cursors[slot.sequence] += 1
+            except BaseException as exc:
+                if stop_error is None:
+                    stop_error = exc
+                return
             print(
                 f"run_panel: accepted {facts['run_id']} "
                 f"(ended={facts['ended']} max_ante={facts['max_ante']} "
                 f"tool_calls={facts['tool_calls']} tokens={facts['tokens']})"
             )
+
+        executor = ThreadPoolExecutor(
+            max_workers=parallel_sequences, thread_name_prefix="run-panel"
+        )
+
+        def dispatch() -> None:
+            nonlocal launched
+            capacity = parallel_sequences - len(in_flight)
+            if limit is not None:
+                capacity = min(capacity, limit - launched)
+            if capacity < 1:
+                return
+            chosen: list[Slot] = []
+            for sequence in sorted(by_sequence):
+                if len(chosen) >= capacity:
+                    break
+                if sequence in in_flight_sequences:
+                    continue
+                cursor = cursors[sequence]
+                if cursor < len(by_sequence[sequence]):
+                    chosen.append(by_sequence[sequence][cursor])
+            for slot in chosen:
+                check_attempts(slot)
+            for slot in chosen:
+                if any(task.done() and task.exception() is not None for task in in_flight):
+                    return
+                future = executor.submit(
+                    launch_and_verify, slot, projects[str(slot.sequence)]
+                )
+                in_flight[future] = slot
+                in_flight_sequences.add(slot.sequence)
+                launched += 1
+
+        try:
+            while True:
+                if stop_error is None:
+                    dispatch()
+                if not in_flight:
+                    break
+                done, _ = wait(tuple(in_flight), return_when=FIRST_COMPLETED)
+                for future in sorted(
+                    done, key=lambda item: in_flight[item].position
+                ):
+                    record(future)
+        except BaseException as exc:
+            if stop_error is None:
+                stop_error = exc
+            while in_flight:
+                done, _ = wait(tuple(in_flight), return_when=FIRST_COMPLETED)
+                for future in sorted(
+                    done, key=lambda item: in_flight[item].position
+                ):
+                    record(future)
+        finally:
+            executor.shutdown(wait=True)
+        if stop_error is not None:
+            raise stop_error
 
         remaining = any(slot.position not in accepted_positions for slot in scheduled)
         if launched == 0:
@@ -931,7 +1016,18 @@ def build_parser() -> argparse.ArgumentParser:
     run = subparsers.add_parser("run", help="run one key's five sequences")
     run.add_argument("--panel", type=Path, required=True)
     run.add_argument("--key", required=True)
-    run.add_argument("--limit", type=int, help="stop after this many games")
+    run.add_argument(
+        "--limit",
+        type=int,
+        help="stop after this many newly started games, including in-flight games",
+    )
+    run.add_argument(
+        "--parallel-sequences",
+        type=int,
+        choices=range(1, SEQUENCE_COUNT + 1),
+        default=1,
+        help="run up to this many independent sequences concurrently",
+    )
     run.add_argument(
         "--recover-sequence",
         type=int,
@@ -966,6 +1062,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         args.panel,
         args.key,
         limit=args.limit,
+        parallel_sequences=args.parallel_sequences,
         recover_sequence=args.recover_sequence,
         adopt_orphan=args.adopt_orphan,
     )
