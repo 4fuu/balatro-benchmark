@@ -869,8 +869,7 @@ thead .sticky-col {
     --control-edge-visible: 5px;
   }
 
-  &[data-active="true"],
-  &:is(button[aria-current="page"]) {
+  &:where([data-active="true"], [aria-current="page"]) {
     --control-edge-opacity: 0.46;
     --control-lift-opacity: 0.14;
   }
@@ -882,11 +881,9 @@ thead .sticky-col {
       --control-edge-color: color-mix(in srgb, var(--color-cobalt) 62%, var(--color-ink));
     }
 
-    &[data-active="true"]:hover,
-    &:is(button[aria-current="page"]):hover {
+    &:where([data-active="true"], [aria-current="page"]):hover {
       --control-edge-opacity: 0.5;
       --control-lift-opacity: 0.38;
-      --control-edge-color: color-mix(in srgb, var(--color-cobalt) 62%, var(--color-ink));
     }
   }
 
@@ -898,8 +895,7 @@ thead .sticky-col {
     outline-offset: var(--control-focus-offset);
   }
 
-  &[data-active="true"]:focus-visible,
-  &:is(button[aria-current="page"]):focus-visible {
+  &:where([data-active="true"], [aria-current="page"]):focus-visible {
     --control-edge-opacity: 0.5;
     --control-lift-opacity: 0.38;
   }
@@ -911,8 +907,7 @@ thead .sticky-col {
     --control-lift-color: color-mix(in srgb, var(--color-cobalt) 32%, var(--color-ink));
   }
 
-  &[data-active="true"]:active,
-  &:is(button[aria-current="page"]):active {
+  &:where([data-active="true"], [aria-current="page"]):active {
     --control-edge-opacity: 0.72;
   }
 }
