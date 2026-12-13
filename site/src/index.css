@@ -724,9 +724,21 @@ thead .sticky-col {
   z-index: 4;
 }
 
-/* Keep clipping below the nav after the header reaches the end of the table. */
+/* Keep clipping below the nav after the header reaches the end of the table.
+   The surface lives on the table so its right edge can fade with the content;
+   the wrapper fades the pinned rank column at the viewport edge. Both 10px
+   ramps stay inside the cells' 12px padding, so glyphs and focus stay opaque. */
 .lb-table {
+  background: transparent;
   clip-path: inset(var(--table-clip, 0px) 0 0);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 10px);
+  mask-image: linear-gradient(to right, transparent 0, #000 10px);
+}
+
+.lb-table > table {
+  background: var(--color-table);
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 10px);
+  mask-image: linear-gradient(to left, transparent 0, #000 10px);
 }
 
 .lb-table thead {
