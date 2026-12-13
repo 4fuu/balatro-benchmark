@@ -5,6 +5,7 @@ import { COPY, t } from '../lib/i18n';
 import { withBatch } from '../lib/router';
 import { roundScore } from '../lib/scoring';
 import type { LeaderboardModel } from '../lib/types';
+import { DitherMeter } from './DitherMeter';
 import { toneOf } from './LineChart';
 
 const LINE_HEIGHT = 164;
@@ -352,14 +353,13 @@ const BarPanel: Component<{
                 >
                   {item.name}
                 </span>
-                <span class="relative h-[8px] flex-1 overflow-hidden rounded-full bg-[rgba(245,242,235,0.07)]">
-                  <span
-                    class="block h-full rounded-full"
-                    style={{
-                      width: `${item.value === null ? 0 : clamp(item.value, 0, 100)}%`,
-                      'background-color': item.color,
-                      opacity: highlighted() !== null && highlighted() !== item.key ? 0.55 : 1,
-                    }}
+                <span
+                  class="min-w-0 flex-1"
+                  style={{ opacity: highlighted() !== null && highlighted() !== item.key ? 0.55 : 1 }}
+                >
+                  <DitherMeter
+                    value={item.value === null ? 0 : clamp(item.value, 0, 100) / 100}
+                    color={item.color}
                   />
                 </span>
                 <span class="num w-[46px] shrink-0 text-right text-[11.5px] text-ink">

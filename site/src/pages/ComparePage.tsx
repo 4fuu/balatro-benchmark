@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DotBar } from '../components/DotBar';
+import { DitherMeter } from '../components/DitherMeter';
 import { LineChart, toneOf, type Series } from '../components/LineChart';
 import { Legend, MultiRadar } from '../components/MultiRadar';
 import {
@@ -935,14 +936,13 @@ export const ComparePage: Component<Props> = props => {
                                   onPointerEnter={() => setHover(entries()[i()].slot)}
                                   onPointerLeave={() => setHover(null)}
                                 >
-                                  <span class="h-[3px] flex-1 bg-[rgba(245,242,235,0.06)]">
-                                    <span
-                                      class="block h-[3px]"
-                                      style={{
-                                        width: `${Math.max(1.5, v)}%`,
-                                        'background-color': colorOf(entries()[i()].slot),
-                                        opacity: row.lead === i() ? 1 : 0.45,
-                                      }}
+                                  <span
+                                    class="min-w-0 flex-1"
+                                    style={{ opacity: row.lead === i() ? 1 : 0.45 }}
+                                  >
+                                    <DitherMeter
+                                      value={v / 100}
+                                      color={colorOf(entries()[i()].slot)}
                                     />
                                   </span>
                                   <span
