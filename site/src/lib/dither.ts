@@ -5,6 +5,8 @@ const RANKS = [
   [10, 2, 15, 7],
 ];
 
+const EDGE_LEVELS = [14, 11, 8, 5] as const;
+
 export const TILE = 12;
 
 export function ditherPath(level: number, offset = 0): string {
@@ -25,5 +27,69 @@ export function installDither(): void {
   style.setProperty('--dither-dense', mask(12));
   style.setProperty('--dither-mid', mask(8));
   style.setProperty('--dither-light', mask(4));
-  style.setProperty('--dither-edge', mask(14, 11, 8, 5));
+  style.setProperty('--dither-edge', mask(...EDGE_LEVELS));
+}
+
+export type DitherPoint = readonly [number, number];
+
+/** Ordered dots that thin toward the centre and stay dense at the shape edge. */
+export function radialDitherPath(
+  points: readonly DitherPoint[],
+  size: number,
+  center: number,
+): string {
+  if (points.length < 3) return '';
+
+  const radius = Math.max(
+    1,
+    ...points.map(([x, y]) => Math.hypot(x - center, y - center)),
+  );
+  const minX = Math.max(0, Math.floor((center - radius - 2) / 3) * 3);
+  const maxX = Math.min(size, Math.ceil((center + radius + 2) / 3) * 3);
+  const minY = Math.max(0, Math.floor((center - radius - 2) / 3) * 3);
+  const maxY = Math.min(size, Math.ceil((center + radius + 2) / 3) * 3);
+  const path: string[] = [];
+
+  for (let y = minY; y < maxY; y += 3) {
+    const row = RANKS[(y / 3) % 4];
+    for (let x = minX; x < maxX; x += 3) {
+      const distance = Math.hypot(x + 1 - center, y + 1 - center);
+      const level = Math.min(16, 4 + Math.round((distance / radius) * 12));
+      if (row[(x / 3) % 4] < level) path.push(`M${x} ${y}h2v2h-2Z`);
+    }
+  }
+
+  return path.join('');
+}
+
+const barTextureCache = new Map<number, Record<string, string>>();
+
+/** A per-height mask: the top uses the edge levels, the bottom stays dense. */
+export function ditherBarTexture(height: number): Record<string, string> {
+  const rows = Math.max(1, Math.ceil(height / 3));
+  const cached = barTextureCache.get(rows);
+  if (cached) return cached;
+
+  const path: string[] = [];
+  const topLevel = EDGE_LEVELS[EDGE_LEVELS.length - 1];
+  for (let row = 0; row < rows; row += 1) {
+    const level =
+      rows === 1
+        ? 16
+        : Math.round(topLevel + (16 - topLevel) * (row / (rows - 1)));
+    for (let column = 0; column < 4; column += 1) {
+      if (RANKS[row % 4][column] < level) path.push(`M${column * 3} ${row * 3}h2v2h-2Z`);
+    }
+  }
+
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${TILE}" height="${rows * 3}">` +
+    `<path d="${path.join('')}" fill="white" shape-rendering="crispEdges"/></svg>`;
+  const texture = {
+    '--dither-mask': `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+    '--dither-mask-size': `${TILE}px ${rows * 3}px`,
+    '--dither-mask-repeat': 'repeat-x',
+  };
+  barTextureCache.set(rows, texture);
+  return texture;
 }
