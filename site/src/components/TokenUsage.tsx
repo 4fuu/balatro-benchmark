@@ -2,6 +2,7 @@ import type { Component } from 'solid-js';
 import { createMemo, For, Show } from 'solid-js';
 import { formatInt, formatPercent, totalTokens } from '../lib/format';
 import { COPY, t } from '../lib/i18n';
+import { createDitherReveal } from '../lib/motion';
 import type { Usage } from '../lib/types';
 
 const PARTS = [
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export const TokenUsage: Component<Props> = props => {
+  const reveal = createDitherReveal();
   const total = createMemo(() => totalTokens(props.usage));
   const reasoningShare = createMemo(() => {
     const sum = total();
@@ -43,6 +45,7 @@ export const TokenUsage: Component<Props> = props => {
   return (
     <div class="flex flex-1 flex-col" data-token-usage data-total={total()}>
       <div
+        ref={reveal}
         class="flex h-[23px] w-full overflow-hidden bg-table"
         role="img"
         aria-label={summary()}

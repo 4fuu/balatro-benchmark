@@ -1,5 +1,6 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { onCleanup } from 'solid-js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -12,6 +13,29 @@ export { gsap, ScrollTrigger };
 export const reducedMotion = (): boolean =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let ditherObserver: IntersectionObserver | undefined;
+
+export function createDitherReveal() {
+  let host: Element | undefined;
+  onCleanup(() => {
+    if (host) ditherObserver?.unobserve(host);
+  });
+
+  return (el: Element) => {
+    if (reducedMotion()) return;
+    ditherObserver ??= new IntersectionObserver((entries, observer) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        entry.target.setAttribute('data-dither-enter', 'active');
+      }
+    });
+    host = el;
+    el.setAttribute('data-dither-enter', 'pending');
+    ditherObserver.observe(el);
+  };
+}
 
 /** Run `fn` after Solid has flushed the DOM for the current write. */
 export const afterFlush = (fn: () => void): void => {

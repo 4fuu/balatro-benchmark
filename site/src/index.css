@@ -111,6 +111,23 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   height: 11px;
 }
 
+@keyframes dither-sweep {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dither-track[data-dither-enter="pending"] .dither-fill,
+  [data-token-bar][data-dither-enter="pending"] {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  .dither-track[data-dither-enter="active"] .dither-fill,
+  [data-token-bar][data-dither-enter="active"] {
+    animation: dither-sweep 540ms cubic-bezier(0.22, 0.7, 0.25, 1) var(--dither-delay, 0ms) backwards;
+  }
+}
+
 .dither-track::before,
 .dither-fill::before,
 .dither-fill::after {

@@ -1,4 +1,5 @@
 import type { Component } from 'solid-js';
+import { createDitherReveal } from '../lib/motion';
 
 interface Props {
   /** 0..1 */
@@ -13,8 +14,10 @@ const clamp = (value: number): number => Math.max(0, Math.min(1, value));
 
 export const DitherMeter: Component<Props> = props => {
   const value = () => clamp(props.value);
+  const reveal = createDitherReveal();
   return (
     <span
+      ref={props.loading ? undefined : reveal}
       class="dither-track"
       role={props.loading ? 'progressbar' : props.label ? 'img' : undefined}
       aria-label={props.label}
