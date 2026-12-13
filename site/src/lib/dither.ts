@@ -84,6 +84,12 @@ export function radialDitherPath(
   return path.join('');
 }
 
+/** Start delay for one bar in a 900 ms wave; the first 55% spreads the starts. */
+export function barDelay(index: number, total: number): string {
+  const spread = Math.max(1, total - 1);
+  return `${Math.round((index / spread) * 495)}ms`;
+}
+
 const barTextureCache = new Map<number, string>();
 
 /** A per-height mask: the top uses the edge levels, the bottom stays dense. */

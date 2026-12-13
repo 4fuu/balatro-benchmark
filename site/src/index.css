@@ -116,6 +116,10 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   to { clip-path: inset(0); }
 }
 
+@keyframes bar-rise {
+  from { transform: scaleY(0); }
+}
+
 @keyframes radar-expand {
   from { opacity: 0; transform: scale(0.04); }
   to { opacity: 1; transform: scale(1); }
@@ -153,6 +157,14 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   .dither-track[data-dither-enter="active"] .dither-fill,
   [data-token-bar][data-dither-enter="active"] {
     animation: dither-sweep 540ms cubic-bezier(0.22, 0.7, 0.25, 1) var(--dither-delay, 0ms) backwards;
+  }
+
+  [data-bar-group][data-dither-enter="pending"] .dither-bar {
+    transform: scaleY(0);
+  }
+
+  [data-bar-group][data-dither-enter="active"] .dither-bar {
+    animation: bar-rise 405ms cubic-bezier(0.22, 0.7, 0.25, 1) var(--bar-delay, 0ms) backwards;
   }
 }
 
@@ -268,6 +280,45 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   background-color: var(--dither-color);
   mask: var(--dither-mask, var(--dither-grid)) left bottom repeat;
   pointer-events: none;
+}
+
+[data-bar-group] .dither-bar {
+  transform-origin: bottom center;
+  transition:
+    opacity 160ms ease,
+    filter 160ms ease;
+}
+
+[data-bar-group] .dither-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--dither-color);
+  mask: var(--dither-grid) left bottom repeat;
+  opacity: var(--bar-highlight, 0);
+  transition: opacity 160ms ease;
+  pointer-events: none;
+}
+
+[data-bar-group]:has([data-bar-item]:is(:hover, :focus-visible)) .dither-bar,
+[data-bar-group]:has(.dither-bar:hover) .dither-bar {
+  opacity: 0.45;
+}
+
+/* Keyboard focus wins over a hovered item so Tab remains visible. */
+[data-bar-group] [data-bar-item]:focus-visible .dither-bar,
+[data-bar-group]:not(:has([data-bar-item]:focus-visible)) [data-bar-item]:hover .dither-bar,
+[data-bar-group]:not(:has([data-bar-item]:focus-visible)) .dither-bar:hover {
+  --bar-highlight: 1;
+  opacity: 1;
+  filter: brightness(1.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-bar-group] .dither-bar,
+  [data-bar-group] .dither-bar::after {
+    transition: none;
+  }
 }
 
 .legend-button {

@@ -1,9 +1,10 @@
 import type { Component } from 'solid-js';
 import { createMemo, For, Show } from 'solid-js';
 import { DitherMeter } from './DitherMeter';
-import { ditherBarTexture } from '../lib/dither';
+import { barDelay, ditherBarTexture } from '../lib/dither';
 import { formatPercent } from '../lib/format';
 import { COPY, t } from '../lib/i18n';
+import { createDitherReveal } from '../lib/motion';
 import { navigate, withBatch } from '../lib/router';
 import { v2Stages } from '../lib/scoring';
 import type { ModelDetail, ModelRunRef } from '../lib/types';
@@ -129,11 +130,12 @@ const ReachBars: Component<{
       const value = props.counts[index];
       return typeof value === 'number' ? value : 0;
     });
+  const reveal = createDitherReveal();
   const share = (count: number) => (props.total > 0 ? count / props.total : 0);
   const barHeight = () => props.height ?? 42;
 
   return (
-    <div class="mt-4">
+    <div ref={reveal} data-bar-group class="mt-4">
       <div
         class="flex items-end gap-1"
         style={{ height: `${barHeight()}px` }}
@@ -152,6 +154,7 @@ const ReachBars: Component<{
                   height: `${height()}px`,
                   '--dither-color': 'var(--color-cobalt)',
                   '--dither-mask': ditherBarTexture(height()),
+                  '--bar-delay': barDelay(index(), values().length),
                 }}
                 title={`A${index() + 1} · ${count}/${props.total}`}
               />
@@ -297,41 +300,45 @@ const SequenceRows: Component<{ groups: SequenceGroup[] }> = props => (
   </div>
 );
 
-const HistoryBlocks: Component<{ values: number[] }> = props => (
-  <Show
-    when={props.values.length > 0}
-    fallback={<p class="mt-4 text-[12px] text-ink-3">—</p>}
-  >
-    <div class="mt-4 grid grid-cols-4 gap-2">
-      <For each={props.values}>
-        {(value, index) => {
-          const height = Math.max(0, Math.min(100, value)) / 100 * HISTORY_HEIGHT;
-          return (
-            <div class="flex min-w-0 flex-col items-center gap-1">
-              <span class="num text-[11px] leading-none text-ink">{value.toFixed(1)}</span>
-              <span
-                class="flex w-full items-end rounded-[3px] bg-[rgba(245,242,235,0.06)]"
-                style={{ height: `${HISTORY_HEIGHT}px` }}
-              >
+const HistoryBlocks: Component<{ values: number[] }> = props => {
+  const reveal = createDitherReveal();
+  return (
+    <Show
+      when={props.values.length > 0}
+      fallback={<p class="mt-4 text-[12px] text-ink-3">—</p>}
+    >
+      <div ref={reveal} data-bar-group class="mt-4 grid grid-cols-4 gap-2">
+        <For each={props.values}>
+          {(value, index) => {
+            const height = Math.max(0, Math.min(100, value)) / 100 * HISTORY_HEIGHT;
+            return (
+              <div class="flex min-w-0 flex-col items-center gap-1">
+                <span class="num text-[11px] leading-none text-ink">{value.toFixed(1)}</span>
                 <span
-                  class="dither-bar block w-full rounded-t-[2px]"
-                  style={{
-                    height: `${height}px`,
-                    '--dither-color': 'var(--color-gold)',
-                    '--dither-mask': ditherBarTexture(height),
-                  }}
-                />
-              </span>
-              <span class="num text-[9px] text-ink-3">
-                {index() * 5 + 1}-{index() * 5 + 5}
-              </span>
-            </div>
-          );
-        }}
-      </For>
-    </div>
-  </Show>
-);
+                  class="flex w-full items-end rounded-[3px] bg-[rgba(245,242,235,0.06)]"
+                  style={{ height: `${HISTORY_HEIGHT}px` }}
+                >
+                  <span
+                    class="dither-bar block w-full rounded-t-[2px]"
+                    style={{
+                      height: `${height}px`,
+                      '--dither-color': 'var(--color-gold)',
+                      '--dither-mask': ditherBarTexture(height),
+                      '--bar-delay': barDelay(index(), props.values.length),
+                    }}
+                  />
+                </span>
+                <span class="num text-[9px] text-ink-3">
+                  {index() * 5 + 1}-{index() * 5 + 5}
+                </span>
+              </div>
+            );
+          }}
+        </For>
+      </div>
+    </Show>
+  );
+};
 
 export const V2Performance: Component<{ model: ModelDetail }> = props => {
   const groups = createMemo(() => sequenceGroups(props.model));
@@ -390,6 +397,55 @@ export const V2Performance: Component<{ model: ModelDetail }> = props => {
   );
 };
 
+const PanelRow: Component<{ group: SequenceGroup }> = props => {
+  const reveal = createDitherReveal();
+  return (
+    <div ref={reveal} data-bar-group class="flex items-center gap-2">
+      <span class="num w-[18px] shrink-0 text-[9px] text-ink-3">
+        S{props.group.index + 1}
+      </span>
+      <div
+        class="flex min-w-0 flex-1 items-end gap-[2px]"
+        style={{ height: `${PANEL_HEIGHT}px` }}
+      >
+        <For each={props.group.runs}>
+          {(run, index) => {
+            const stages = () => v2Stages(run.depth, run.won);
+            const color = run.won
+              ? 'var(--color-gold)'
+              : run.scored
+                ? 'var(--color-cobalt)'
+                : 'rgba(245, 242, 235, 0.22)';
+            const height = (stages() / MAX_STAGES) * PANEL_HEIGHT;
+            return (
+              <button
+                type="button"
+                data-bar-item={stages() > 0 ? 'true' : undefined}
+                title={`${run.seed} · ${stages()}/8 ${t(C.stages)}`}
+                aria-label={`${run.seed} · ${stages()}/8 ${t(C.stages)}`}
+                class="flex h-full min-w-0 flex-1 cursor-pointer items-end"
+                onClick={() => navigate(withBatch(`#/run/${run.run_id}`))}
+              >
+                <Show when={stages() > 0}>
+                  <span
+                    class="dither-bar block w-full rounded-[1px]"
+                    style={{
+                      height: `${height}px`,
+                      '--dither-color': color,
+                      '--dither-mask': ditherBarTexture(height),
+                      '--bar-delay': barDelay(index(), props.group.runs.length),
+                    }}
+                  />
+                </Show>
+              </button>
+            );
+          }}
+        </For>
+      </div>
+    </div>
+  );
+};
+
 export const V2PanelStrip: Component<{ model: ModelDetail }> = props => {
   const groups = createMemo(() =>
     sequenceGroups(props.model).filter(group => group.runs.length > 0),
@@ -402,52 +458,98 @@ export const V2PanelStrip: Component<{ model: ModelDetail }> = props => {
         meta={`${props.model.runs.length} ${t(COPY.batch.games)}`}
       />
       <div class="mt-3 space-y-1.5">
-        <For each={groups()}>
-          {group => (
-            <div class="flex items-center gap-2">
-              <span class="num w-[18px] shrink-0 text-[9px] text-ink-3">
-                S{group.index + 1}
-              </span>
-              <div
-                class="flex min-w-0 flex-1 items-end gap-[2px]"
-                style={{ height: `${PANEL_HEIGHT}px` }}
-              >
-                <For each={group.runs}>
-                  {run => {
-                    const stages = () => v2Stages(run.depth, run.won);
-                    const color = run.won
-                      ? 'var(--color-gold)'
-                      : run.scored
-                        ? 'var(--color-cobalt)'
-                        : 'rgba(245, 242, 235, 0.22)';
-                    const height = (stages() / MAX_STAGES) * PANEL_HEIGHT;
-                    return (
-                      <button
-                        type="button"
-                        title={`${run.seed} · ${stages()}/8 ${t(C.stages)}`}
-                        aria-label={`${run.seed} · ${stages()}/8 ${t(C.stages)}`}
-                        class="flex h-full min-w-0 flex-1 cursor-pointer items-end"
-                        onClick={() => navigate(withBatch(`#/run/${run.run_id}`))}
-                      >
-                        <span
-                          class="dither-bar block w-full rounded-[1px] transition-opacity hover:opacity-80"
-                          style={{
-                            height: `${height}px`,
-                            '--dither-color': color,
-                            '--dither-mask': ditherBarTexture(height),
-                          }}
-                        />
-                      </button>
-                    );
-                  }}
-                </For>
-              </div>
-            </div>
-          )}
-        </For>
+        <For each={groups()}>{group => <PanelRow group={group} />}</For>
       </div>
       <p class="mt-2 text-[10px] leading-[1.5] text-ink-3">{t(C.runProgressNote)}</p>
     </>
+  );
+};
+
+const RunSection: Component<{ group: SequenceGroup }> = props => {
+  const reveal = createDitherReveal();
+  return (
+    <section>
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 class="text-[13.5px] text-ink">
+          {t(C.sequence)} {props.group.index + 1}
+        </h3>
+        <p class="num text-[11px] text-ink-3">
+          {props.group.start}-{props.group.end} {t(COPY.batch.games)} · {t(C.mean)}{' '}
+          {props.group.score === null ? '—' : props.group.score.toFixed(1)} ·{' '}
+          {props.group.wins}/{props.group.runs.length} {t(C.wins)}
+        </p>
+      </div>
+
+      <div ref={reveal} data-bar-group class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <For each={props.group.runs}>
+          {(run, index) => {
+            const position = () => props.group.start + index();
+            const stages = () => v2Stages(run.depth, run.won);
+            return (
+              <button
+                type="button"
+                data-bar-item={stages() > 0 ? 'true' : undefined}
+                class="group cursor-pointer rounded-[12px] bg-elevated p-4 text-left transition-colors hover:bg-hover"
+                onClick={() => navigate(withBatch(`#/run/${run.run_id}`))}
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="num min-w-0 truncate text-[11px] text-ink-3">
+                    <span>#{String(position()).padStart(3, '0')}</span>
+                    <span class="ml-1.5 text-ink-2">{run.seed}</span>
+                  </span>
+                  <span
+                    class={[
+                      'shrink-0 rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
+                      run.won ? 'bg-gold/12 text-gold' : 'text-ink-3',
+                    ].join(' ')}
+                  >
+                    {run.scored
+                      ? run.won
+                        ? t(COPY.badge.win)
+                        : t(C.notCleared)
+                      : t(COPY.badge.unscored)}
+                  </span>
+                </div>
+
+                <div class="mt-4 flex items-end gap-1">
+                  <For each={Array.from({ length: MAX_STAGES }, (_, i) => i)}>
+                    {i => {
+                      const height = 10 + i * 3;
+                      return i < stages() ? (
+                        <span
+                          class="dither-bar block w-[8px] rounded-t-[2px]"
+                          style={{
+                            height: `${height}px`,
+                            '--dither-color': 'var(--color-cobalt)',
+                            '--dither-mask': ditherBarTexture(height),
+                            '--bar-delay': barDelay(
+                              index() * MAX_STAGES + i,
+                              props.group.runs.length * MAX_STAGES,
+                            ),
+                          }}
+                        />
+                      ) : (
+                        <span
+                          class="block w-[8px] rounded-t-[2px] bg-[rgba(245,242,235,0.08)]"
+                          style={{ height: `${height}px` }}
+                        />
+                      );
+                    }}
+                  </For>
+                  <span class="num ml-auto text-[22px] leading-none text-ink transition-colors group-hover:text-cobalt">
+                    {run.score === null ? '—' : run.score.toFixed(1)}
+                  </span>
+                </div>
+                <div class="mt-3 text-[11.5px] text-ink-3">
+                  <span class="num text-ink-2">{stages()}</span>/{MAX_STAGES}{' '}
+                  {t(C.stages)}
+                </div>
+              </button>
+            );
+          }}
+        </For>
+      </div>
+    </section>
   );
 };
 
@@ -462,87 +564,7 @@ export const V2Runs: Component<{ model: ModelDetail }> = props => {
       fallback={<p class="text-[13px] text-ink-3">{t(COPY.model.noRuns)}</p>}
     >
       <div class="space-y-8">
-        <For each={groups()}>
-          {group => (
-            <section>
-              <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 class="text-[13.5px] text-ink">
-                  {t(C.sequence)} {group.index + 1}
-                </h3>
-                <p class="num text-[11px] text-ink-3">
-                  {group.start}-{group.end} {t(COPY.batch.games)} · {t(C.mean)}{' '}
-                  {group.score === null ? '—' : group.score.toFixed(1)} · {group.wins}/
-                  {group.runs.length} {t(C.wins)}
-                </p>
-              </div>
-
-              <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <For each={group.runs}>
-                  {(run, index) => {
-                    const position = () => group.start + index();
-                    const stages = () => v2Stages(run.depth, run.won);
-                    return (
-                      <button
-                        type="button"
-                        class="group cursor-pointer rounded-[12px] bg-elevated p-4 text-left transition-colors hover:bg-hover"
-                        onClick={() => navigate(withBatch(`#/run/${run.run_id}`))}
-                      >
-                        <div class="flex items-center justify-between gap-2">
-                          <span class="num min-w-0 truncate text-[11px] text-ink-3">
-                            <span>#{String(position()).padStart(3, '0')}</span>
-                            <span class="ml-1.5 text-ink-2">{run.seed}</span>
-                          </span>
-                          <span
-                            class={[
-                              'shrink-0 rounded-full px-1.5 py-[2px] text-[10px] leading-none tracking-[0.04em]',
-                              run.won ? 'bg-gold/12 text-gold' : 'text-ink-3',
-                            ].join(' ')}
-                          >
-                            {run.scored
-                              ? run.won
-                                ? t(COPY.badge.win)
-                                : t(C.notCleared)
-                              : t(COPY.badge.unscored)}
-                          </span>
-                        </div>
-
-                        <div class="mt-4 flex items-end gap-1">
-                          <For each={Array.from({ length: MAX_STAGES }, (_, i) => i)}>
-                            {i => {
-                              const height = 10 + i * 3;
-                              return i < stages() ? (
-                                <span
-                                  class="dither-bar block w-[8px] rounded-t-[2px]"
-                                  style={{
-                                    height: `${height}px`,
-                                    '--dither-color': 'var(--color-cobalt)',
-                                    '--dither-mask': ditherBarTexture(height),
-                                  }}
-                                />
-                              ) : (
-                                <span
-                                  class="block w-[8px] rounded-t-[2px] bg-[rgba(245,242,235,0.08)]"
-                                  style={{ height: `${height}px` }}
-                                />
-                              );
-                            }}
-                          </For>
-                          <span class="num ml-auto text-[22px] leading-none text-ink transition-colors group-hover:text-cobalt">
-                            {run.score === null ? '—' : run.score.toFixed(1)}
-                          </span>
-                        </div>
-                        <div class="mt-3 text-[11.5px] text-ink-3">
-                          <span class="num text-ink-2">{stages()}</span>/{MAX_STAGES}{' '}
-                          {t(C.stages)}
-                        </div>
-                      </button>
-                    );
-                  }}
-                </For>
-              </div>
-            </section>
-          )}
-        </For>
+        <For each={groups()}>{group => <RunSection group={group} />}</For>
       </div>
     </Show>
   );

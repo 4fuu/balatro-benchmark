@@ -8,7 +8,8 @@ import { ScoreNumber } from '../components/ScoreNumber';
 import { TokenUsage } from '../components/TokenUsage';
 import { AXIS_LABEL, COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
 import { formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
-import { afterFlush, panelEnter, revealOnScroll } from '../lib/motion';
+import { barDelay, ditherBarTexture } from '../lib/dither';
+import { afterFlush, createDitherReveal, panelEnter, revealOnScroll } from '../lib/motion';
 import { navigate, withBatch } from '../lib/router';
 import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
 
@@ -39,6 +40,7 @@ const CardHead: Component<{ title: string; meta?: string }> = props => (
 export const ModelPage: Component<Props> = props => {
   let root: HTMLElement | undefined;
   let panel: HTMLDivElement | undefined;
+  const revealBars = createDitherReveal();
 
   onSettled(() => {
     const cleanups: Array<() => void> = [];
@@ -201,11 +203,16 @@ export const ModelPage: Component<Props> = props => {
                 title={t(COPY.model.seedStrip)}
                 meta={`${props.model.runs_scored} / ${runs().length}`}
               />
-              <div class="mt-3 grid grid-cols-10 gap-1.5">
+              <div
+                ref={revealBars}
+                data-bar-group
+                class="mt-3 grid grid-cols-10 gap-1.5"
+              >
                 <For each={runs()}>
-                  {run => (
+                  {(run, runIndex) => (
                     <button
                       type="button"
+                      data-bar-item={run.depth > 0 ? 'true' : undefined}
                       title={`${run.seed} · ${run.depth}/${MAX_ANTE}`}
                       aria-label={`${run.seed} · ${run.depth}/${MAX_ANTE}`}
                       class="group flex cursor-pointer flex-col items-center gap-1.5"
@@ -223,6 +230,11 @@ export const ModelPage: Component<Props> = props => {
                                     : run.scored
                                       ? 'var(--color-cobalt)'
                                       : 'rgba(245, 242, 235, 0.22)',
+                                  '--dither-mask': ditherBarTexture(5),
+                                  '--bar-delay': barDelay(
+                                    runIndex() * MAX_ANTE + i,
+                                    runs().length * MAX_ANTE,
+                                  ),
                                 }}
                               />
                             ) : (
