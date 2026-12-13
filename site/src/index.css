@@ -116,7 +116,35 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   to { clip-path: inset(0); }
 }
 
+@keyframes radar-expand {
+  from { opacity: 0; transform: scale(0.04); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.radar-svg {
+  outline: none;
+}
+
+.radar-svg:focus-visible {
+  outline: 1px solid rgba(78, 141, 245, 0.6);
+  outline-offset: 6px;
+}
+
+.radar-plot {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .radar-svg[data-dither-enter="pending"] .radar-plot {
+    opacity: 0;
+    transform: scale(0.04);
+  }
+
+  .radar-svg[data-dither-enter="active"] .radar-plot {
+    animation: radar-expand 760ms cubic-bezier(0.22, 0.7, 0.25, 1) backwards;
+  }
+
   .dither-track[data-dither-enter="pending"] .dither-fill,
   [data-token-bar][data-dither-enter="pending"] {
     clip-path: inset(0 100% 0 0);

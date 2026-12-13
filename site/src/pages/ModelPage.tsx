@@ -175,7 +175,10 @@ export const ModelPage: Component<Props> = props => {
           <CardHead title={t(COPY.model.behavior)} />
           <div class="flex flex-1 items-center justify-center">
             <div class="w-full max-w-[300px]">
-              <RadarChart items={radar().map(r => ({ label: r.label, value: r.value }))} />
+              <RadarChart
+                label={t(COPY.model.behavior)}
+                items={radar().map(r => ({ label: r.label, value: r.value }))}
+              />
             </div>
           </div>
         </article>
