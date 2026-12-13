@@ -185,12 +185,47 @@ export const BalatroStage3D: Component = () => {
     const deck = createPixelJokerDeck();
     const cards = deck.cards;
     for (const c of cards) stage.add(c.group);
+
+    // The deal starts from this compact diagonal stack, in card order: main
+    // card, blueprint, triboulet, perkeo. The back cards arc out and the main
+    // card lands last. All angles stay well short of a half turn, so no card
+    // ever shows a blank back.
+    const DEAL_START = [
+      { pos: [2.08, 0.56, 1.42], rot: [-0.12, 0.82, -0.24] },
+      { pos: [1.9, 0.42, 1.24], rot: [-0.04, 0.3, 0.12] },
+      { pos: [1.72, 0.28, 1.06], rot: [-0.04, 0.34, 0.08] },
+      { pos: [1.54, 0.14, 0.88], rot: [-0.04, 0.38, 0.04] },
+    ] as const;
+    const cardEntrance = cards.map(() => ({ p: reduced ? 1 : 0 }));
+    const entrance = { sweep: reduced ? 1 : 0 };
+    let engaged = false;
+    let entranceStarted = false;
+    let entranceSettled = false;
+    let entranceTl: gsap.core.Timeline | undefined;
+    let settleTl: gsap.core.Timeline | undefined;
+    let disposed = false;
+
     // A static frame (reduced motion, or a resize before the first tick) has to
-    // wait for the sprites, otherwise it would paint empty card slabs.
+    // wait for the sprites, otherwise it would paint empty card slabs. The
+    // deal itself also waits, so its first pose is never missed.
     let spritesReady = false;
     void deck.ready.then(() => {
+      if (disposed) return;
       spritesReady = true;
-      if (reduced && started) drawFrame();
+      if (reduced) {
+        if (started) drawFrame();
+        return;
+      }
+      if (engaged || window.scrollY > 1) {
+        finishEntrance();
+        drawFrame();
+        return;
+      }
+      // Paint the opening stack before timing the deal. On a slow first
+      // texture upload that frame can take a while, and without this pause the
+      // timeline would jump straight to its final pose.
+      drawFrame();
+      requestAnimationFrame(() => requestAnimationFrame(() => maybeStartEntrance()));
     });
 
     const dustCount = 170;
@@ -292,9 +327,11 @@ export const BalatroStage3D: Component = () => {
     const clock = new THREE.Clock();
 
     const drawFrame = () => {
+      if (scroll.depth > 0.001) engaged = true;
       // The card slabs are in the scene from the first tick, but the pixel art
       // arrives a moment later; drawing before then would only show bare slabs.
       if (!spritesReady) return;
+      if (engaged && entranceStarted && !entranceSettled) settleEntrance();
       const t = reduced ? 0 : clock.getElapsedTime();
       const depth = scroll.depth;
       const intro = scroll.intro;
@@ -302,39 +339,58 @@ export const BalatroStage3D: Component = () => {
       pointer.x += (pointer.tx - pointer.x) * 0.08;
       pointer.y += (pointer.ty - pointer.y) * 0.08;
       const live = (1 - depth) * intro;
-      // Fan: the cards open out through the middle of the runway and glide back
-      // into depth at the end, so the scroll reads as a move, not a fade.
-      const fan = Math.sin(Math.min(1, depth * 1.08) * Math.PI * 0.92);
+      // Fan: one-way unfold that eases to a stop at 78% depth, then hands over
+      // to the recede. The zero slope there keeps the hand-off from snapping.
+      const fan = 1 - Math.pow(1 - Math.min(1, depth / 0.78), 3);
       const recede = THREE.MathUtils.smoothstep(depth, 0.62, 1);
 
       for (let i = 0; i < cards.length; i++) {
         const c = cards[i];
         const f = c.float;
-        // entrance: cards start deep in the fog and settle into place
-        const introZ = -(1 - intro) * (5 + i * 1.4);
-        const introRot = (1 - intro) * (i % 2 === 0 ? 0.5 : -0.5);
         const side = i % 2 === 0 ? -1 : 1;
+        const p = cardEntrance[i].p;
+        const q = 1 - p;
+        const start = DEAL_START[i];
+        const finalX =
+          THREE.MathUtils.lerp(c.base.pos.x, c.spread.x, fan) + pointer.x * 0.26 * live;
+        const finalY =
+          THREE.MathUtils.lerp(c.base.pos.y, c.spread.y, fan) +
+          Math.sin(t * f.speed + f.phase) * f.amp +
+          pointer.y * 0.16 * live;
+        const finalZ =
+          THREE.MathUtils.lerp(c.base.pos.z, c.spread.z, fan) - recede * 2.4;
+        // A quadratic arc lifts the back cards over the stack before they
+        // settle; the main card takes a shallower path so its landing reads.
+        const controlX =
+          start.pos[0] + (finalX - start.pos[0]) * 0.55 + (finalX - CLUSTER.cx) * 0.12;
+        const controlY = Math.max(start.pos[1], finalY) + (i === 0 ? 0.14 : 0.5);
+        const controlZ = Math.max(start.pos[2], finalZ) + 0.1;
 
         c.group.position.set(
-          THREE.MathUtils.lerp(c.base.pos.x, c.spread.x, fan) + pointer.x * 0.26 * live,
-          THREE.MathUtils.lerp(c.base.pos.y, c.spread.y, fan) +
-            Math.sin(t * f.speed + f.phase) * f.amp +
-            pointer.y * 0.16 * live,
-          THREE.MathUtils.lerp(c.base.pos.z, c.spread.z, fan) + introZ - recede * 2.4,
+          q * q * start.pos[0] + 2 * q * p * controlX + p * p * finalX,
+          q * q * start.pos[1] + 2 * q * p * controlY + p * p * finalY,
+          q * q * start.pos[2] + 2 * q * p * controlZ + p * p * finalZ,
         );
-        c.group.rotation.set(
+
+        const rotX =
           c.base.rot.x +
-            Math.sin(t * f.speed * 0.8 + f.phase) * f.tilt -
-            pointer.y * 0.12 * live +
-            fan * 0.22 * side,
+          Math.sin(t * f.speed * 0.8 + f.phase) * f.tilt -
+          pointer.y * 0.12 * live +
+          fan * 0.22 * side;
+        const rotY =
           c.base.rot.y +
-            Math.cos(t * f.speed * 0.6 + f.phase) * f.tilt +
-            pointer.x * 0.2 * live +
-            introRot +
-            fan * (i === 0 ? -0.5 : 0.62 * side),
+          Math.cos(t * f.speed * 0.6 + f.phase) * f.tilt +
+          pointer.x * 0.2 * live +
+          fan * (i === 0 ? -0.5 : 0.62 * side);
+        const rotZ =
           c.base.rot.z +
-            Math.sin(t * f.speed * 0.5 + f.phase * 1.3) * f.tilt * 0.5 +
-            fan * 0.16 * side,
+          Math.sin(t * f.speed * 0.5 + f.phase * 1.3) * f.tilt * 0.5 +
+          fan * 0.16 * side;
+
+        c.group.rotation.set(
+          start.rot[0] + (rotX - start.rot[0]) * p,
+          start.rot[1] + (rotY - start.rot[1]) * p,
+          start.rot[2] + (rotZ - start.rot[2]) * p,
         );
       }
 
@@ -355,17 +411,23 @@ export const BalatroStage3D: Component = () => {
       viewDir.copy(camera.position).sub(heroPos).normalize();
       mirror.copy(heroNormal).multiplyScalar(2 * viewDir.dot(heroNormal)).sub(viewDir);
 
+      const sweepWave = Math.sin(Math.PI * entrance.sweep);
       const slide =
         (THREE.MathUtils.lerp(pointer.x, pointer.tx, 0.35) * KEY_SWEEP +
           Math.sin(t * 0.55) * 0.06) *
-        heroHalfW *
-        live;
+          heroHalfW *
+          live +
+        (1 - 2 * entrance.sweep) * sweepWave * 2.4 * heroHalfW;
       key.position
         .copy(heroPos)
         .addScaledVector(mirror, KEY_DISTANCE)
         .addScaledVector(heroRight, slide);
       key.target.position.copy(heroPos).addScaledVector(heroRight, slide);
-      key.intensity = (0.95 + Math.sin(t * 0.7) * 0.08) * intro * (1 - recede * 0.6);
+      key.intensity =
+        (0.95 + Math.sin(t * 0.7) * 0.08) *
+        intro *
+        (1 - recede * 0.6) *
+        (1 + sweepWave * 0.35);
       deck.setKeyLight({
         position: key.position,
         target: key.target.position,
@@ -398,11 +460,58 @@ export const BalatroStage3D: Component = () => {
       drawFrame();
     };
 
+    /** Drop the deal straight to its final pose, without animating. */
+    const finishEntrance = () => {
+      entranceTl?.kill();
+      settleTl?.kill();
+      for (const e of cardEntrance) e.p = 1;
+      entrance.sweep = 1;
+      scroll.intro = 1;
+      entranceStarted = true;
+      entranceSettled = true;
+    };
+
+    /** Let scrolling take over mid-deal; never reverse or replay it. */
+    const settleEntrance = () => {
+      if (entranceSettled) return;
+      entranceSettled = true;
+      entranceTl?.kill();
+      settleTl = gsap.timeline();
+      for (const e of cardEntrance) {
+        settleTl.to(e, { p: 1, duration: 0.34, ease: 'power2.out' }, 0);
+      }
+      settleTl.to(scroll, { intro: 1, duration: 0.34, ease: 'power2.out' }, 0);
+      settleTl.to(entrance, { sweep: 1, duration: 0.24, ease: 'power2.out' }, 0);
+    };
+
+    const maybeStartEntrance = () => {
+      if (disposed || reduced || entranceStarted || !started || !spritesReady) return;
+      if (document.hidden) return;
+      // A restored scroll position, or any scroll while the textures loaded,
+      // means the first screen is already moving: skip the deal entirely.
+      if (engaged || window.scrollY > 1) {
+        finishEntrance();
+        return;
+      }
+      entranceStarted = true;
+      const tl = gsap.timeline({ onComplete: () => (entranceSettled = true) });
+      entranceTl = tl;
+      tl.to(scroll, { intro: 1, duration: 1.5, ease: 'power2.out' }, 0);
+      tl.to(cardEntrance[3], { p: 1, duration: 0.86, ease: 'power2.out' }, 0.04);
+      tl.to(cardEntrance[2], { p: 1, duration: 0.9, ease: 'power2.out' }, 0.14);
+      tl.to(cardEntrance[1], { p: 1, duration: 0.94, ease: 'power2.out' }, 0.24);
+      tl.to(cardEntrance[0], { p: 1, duration: 1.0, ease: 'power3.out' }, 0.42);
+      // One foil pass across the main card as it lands; the envelope returns
+      // the light to the pointer position when the sweep ends.
+      tl.to(entrance, { sweep: 1, duration: 0.34, ease: 'power2.inOut' }, 1.14);
+    };
+
     const start = () => {
       if (running || document.hidden) return;
       running = true;
       clock.getDelta();
       raf = requestAnimationFrame(frameLoop);
+      maybeStartEntrance();
     };
     const stop = () => {
       running = false;
@@ -420,11 +529,12 @@ export const BalatroStage3D: Component = () => {
     } else {
       started = true;
       start();
-      // entrance timeline: the card group unfolds out of the depth of field
-      gsap.to(scroll, { intro: 1, duration: 1.5, ease: 'power3.out' });
     }
 
     return () => {
+      disposed = true;
+      entranceTl?.kill();
+      settleTl?.kill();
       stop();
       ctx.revert();
       window.removeEventListener('pointermove', onPointerMove);
