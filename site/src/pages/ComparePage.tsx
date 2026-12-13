@@ -56,7 +56,7 @@ export const ComparePage: Component<Props> = props => {
   });
 
   const [hover, setHover] = createSignal<number | null>(null);
-  const [radarSelection, setRadarSelection] = createSignal<number | null>(null);
+  const [radarSelection, setRadarSelection] = createSignal<string | null>(null);
   const [query, setQuery] = createSignal('');
   const [picker, setPicker] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
@@ -67,6 +67,12 @@ export const ComparePage: Component<Props> = props => {
   createEffect(
     () => props.keys.join(','),
     joined => setCompare(joined ? joined.split(',') : []),
+  );
+  createEffect(
+    () => ({ selected: radarSelection(), keys: props.keys }),
+    ({ selected, keys }) => {
+      if (selected !== null && !keys.includes(selected)) setRadarSelection(null);
+    },
   );
 
   const modelNames = createMemo(() => new Map(props.leaderboard.models.map(m => [m.key, m.name] as const)));
@@ -151,8 +157,8 @@ export const ComparePage: Component<Props> = props => {
 
   const radarLabels = createMemo(() => RADAR_ORDER.map(key => t(RADAR_LABEL[key])));
   const radarActive = createMemo(() => {
-    const selected = radarSelection();
-    return selected !== null && selected < entries().length ? selected : (hover() ?? 0);
+    const selected = entries().findIndex(entry => entry.key === radarSelection());
+    return selected >= 0 ? selected : (hover() ?? 0);
   });
   const radarSeries = createMemo(() =>
     entries().map((e, slot) => ({
@@ -612,12 +618,11 @@ export const ComparePage: Component<Props> = props => {
               <Legend
                 series={radarSeries()}
                 names={names()}
+                keys={entries().map(entry => entry.key)}
                 active={radarActive()}
-                selected={radarSelection()}
+                selectedKey={radarSelection()}
                 onPreview={index => setHover(index)}
-                onToggle={index =>
-                  setRadarSelection(current => (current === index ? null : index))
-                }
+                onToggle={key => setRadarSelection(current => (current === key ? null : key))}
               />
             </div>
           </article>

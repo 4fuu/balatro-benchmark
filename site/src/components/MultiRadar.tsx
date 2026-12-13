@@ -1,7 +1,7 @@
 import type { Component } from 'solid-js';
-import { createMemo, createUniqueId, For, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import { toneOf, type Series } from './LineChart';
-import { RadarDitherDefs, RadarDitherPath, RadarLabel } from './RadarPrimitives';
+import { RadarDitherPath, RadarLabel } from './RadarPrimitives';
 
 interface Props {
   labels: string[];
@@ -20,7 +20,6 @@ export const MultiRadar: Component<Props> = props => {
   const size = () => props.size ?? 260;
   const center = () => size() / 2;
   const radius = () => size() / 2 - 54;
-  const ditherId = createUniqueId();
 
   const angle = (i: number) => -Math.PI / 2 + (i / props.labels.length) * Math.PI * 2;
   const point = (i: number, r: number) => {
@@ -38,12 +37,11 @@ export const MultiRadar: Component<Props> = props => {
       })
       .join(' ') + ' Z';
 
+  const shapePoints = (values: Array<number | null>) =>
+    values.map((v, i) => point(i, valueRadius(v)));
   const shape = (values: Array<number | null>) =>
-    values
-      .map((v, i) => {
-        const [x, y] = point(i, valueRadius(v));
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
-      })
+    shapePoints(values)
+      .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`)
       .join(' ') + ' Z';
 
   const ordered = createMemo(() => [...props.series].sort((a, b) => Number(a.emphasis ?? false) - Number(b.emphasis ?? false)));
@@ -55,7 +53,6 @@ export const MultiRadar: Component<Props> = props => {
       role="img"
       aria-label={props.labels.join(', ')}
     >
-      <RadarDitherDefs id={ditherId} size={size()} center={center()} radius={radius()} />
       <Show when={props.rings !== false}>
         <For each={[0.25, 0.5, 0.75, 1]}>
           {k => <path d={ringPath(k)} fill="none" stroke="rgba(245,242,235,0.08)" stroke-width="1" />}
@@ -81,7 +78,14 @@ export const MultiRadar: Component<Props> = props => {
         {series => (
           <>
             <Show when={series.emphasis}>
-              <RadarDitherPath id={ditherId} d={shape(series.values)} color={series.color} />
+              <RadarDitherPath
+                d={shape(series.values)}
+                points={shapePoints(series.values)}
+                color={series.color}
+                size={size()}
+                center={center()}
+                radius={radius()}
+              />
             </Show>
             <path
               d={shape(series.values)}
@@ -128,10 +132,11 @@ export const MultiRadar: Component<Props> = props => {
 export const Legend: Component<{
   series: Series[];
   names: string[];
+  keys?: string[];
   active?: number | null;
-  selected?: number | null;
+  selectedKey?: string | null;
   onPreview?: (index: number | null) => void;
-  onToggle?: (index: number) => void;
+  onToggle?: (key: string) => void;
 }> = props => {
   const moveFocus = (event: KeyboardEvent, index: number) => {
     if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -143,13 +148,13 @@ export const Legend: Component<{
       target.closest('ul')?.querySelectorAll<HTMLButtonElement>('button') ?? [],
     );
     if (buttons.length === 0) return;
+    const direction = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
     const next =
       event.key === 'Home'
         ? 0
         : event.key === 'End'
           ? buttons.length - 1
-          : (index + (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1) + buttons.length) %
-            buttons.length;
+          : (index + direction + buttons.length) % buttons.length;
     buttons[next]?.focus();
   };
 
@@ -172,14 +177,20 @@ export const Legend: Component<{
             >
               <button
                 type="button"
-                class="flex items-center gap-2 py-0.5 text-left focus-visible:outline-1 focus-visible:outline-cobalt/60"
-                aria-pressed={props.selected === i ? 'true' : 'false'}
+                class="legend-button flex items-center gap-2 py-0.5 text-left
+                  focus-visible:outline-1 focus-visible:outline-cobalt/60"
+                style={{ '--legend-color': series().color }}
+                aria-pressed={props.selectedKey === props.keys?.[i] ? 'true' : 'false'}
                 data-active={props.active === i ? 'true' : 'false'}
+                data-selected={props.selectedKey === props.keys?.[i] ? 'true' : 'false'}
                 onPointerEnter={() => props.onPreview?.(i)}
                 onPointerLeave={() => props.onPreview?.(null)}
                 onFocus={() => props.onPreview?.(i)}
                 onBlur={() => props.onPreview?.(null)}
-                onClick={() => props.onToggle?.(i)}
+                onClick={() => {
+                  const key = props.keys?.[i];
+                  if (key !== undefined) props.onToggle?.(key);
+                }}
                 onKeyDown={event => moveFocus(event, i)}
               >
                 <span

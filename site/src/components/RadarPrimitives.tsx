@@ -1,119 +1,36 @@
 import type { Component } from 'solid-js';
-import { For, Show } from 'solid-js';
-import {
-  BAYER_4X4,
-  DITHER_CELL,
-  DITHER_LEVELS,
-  DITHER_PATTERN_SIZE,
-} from '../lib/dither';
+import { createMemo, createUniqueId, For, Show } from 'solid-js';
+import { orderedDitherPath, type DitherPoint } from '../lib/dither';
 
-export const RadarDitherDefs: Component<{
-  id: string;
+export const RadarDitherPath: Component<{
+  d: string;
+  points: readonly DitherPoint[];
+  color: string;
   size: number;
   center: number;
   radius: number;
-}> = props => (
-  <>
-    <For each={DITHER_LEVELS}>
-      {level => (
-        <pattern
-          id={`${props.id}-pattern-${level}`}
-          width={DITHER_PATTERN_SIZE}
-          height={DITHER_PATTERN_SIZE}
-          patternUnits="userSpaceOnUse"
-        >
-          <For each={BAYER_4X4.flat()}>
-            {(threshold, cellIndex) => (
-              <Show when={threshold < level}>
-                <rect
-                  x={(cellIndex() % 4) * DITHER_CELL}
-                  y={Math.floor(cellIndex() / 4) * DITHER_CELL}
-                  width={DITHER_CELL}
-                  height={DITHER_CELL}
-                  fill="#fff"
-                  shape-rendering="crispEdges"
-                />
-              </Show>
-            )}
-          </For>
-        </pattern>
-      )}
-    </For>
-    <For each={DITHER_LEVELS}>
-      {level => (
-        <radialGradient
-          id={`${props.id}-band-${level}`}
-          gradientUnits="userSpaceOnUse"
-          cx={props.center}
-          cy={props.center}
-          r={props.radius}
-        >
-          <stop
-            offset={`${((level - 1) / DITHER_LEVELS.length) * 100}%`}
-            stop-color="#fff"
-            stop-opacity="0"
-          />
-          <stop
-            offset={`${((level - 1) / DITHER_LEVELS.length) * 100}%`}
-            stop-color="#fff"
-            stop-opacity="1"
-          />
-          <stop
-            offset={`${(level / DITHER_LEVELS.length) * 100}%`}
-            stop-color="#fff"
-            stop-opacity="1"
-          />
-          <stop
-            offset={`${(level / DITHER_LEVELS.length) * 100}%`}
-            stop-color="#fff"
-            stop-opacity="0"
-          />
-        </radialGradient>
-      )}
-    </For>
-    <For each={DITHER_LEVELS}>
-      {level => (
-        <mask
-          id={`${props.id}-band-mask-${level}`}
-          maskUnits="userSpaceOnUse"
-          maskContentUnits="userSpaceOnUse"
-          x="0"
-          y="0"
-          width={props.size}
-          height={props.size}
-        >
-          <rect width={props.size} height={props.size} fill={`url(#${props.id}-band-${level})`} />
-        </mask>
-      )}
-    </For>
-    <For each={DITHER_LEVELS}>
-      {level => (
-        <mask
-          id={`${props.id}-mask-${level}`}
-          maskUnits="userSpaceOnUse"
-          maskContentUnits="userSpaceOnUse"
-          x="0"
-          y="0"
-          width={props.size}
-          height={props.size}
-        >
-          <rect
-            width={props.size}
-            height={props.size}
-            fill={`url(#${props.id}-pattern-${level})`}
-            mask={`url(#${props.id}-band-mask-${level})`}
-          />
-        </mask>
-      )}
-    </For>
-  </>
-);
+}> = props => {
+  const clipId = createUniqueId();
+  const cells = createMemo(() =>
+    orderedDitherPath(props.points, props.size, props.center, props.radius),
+  );
 
-export const RadarDitherPath: Component<{ id: string; d: string; color: string }> = props => (
-  <For each={DITHER_LEVELS}>
-    {level => <path d={props.d} fill={props.color} mask={`url(#${props.id}-mask-${level})`} />}
-  </For>
-);
+  return (
+    <>
+      <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
+        <path d={props.d} />
+      </clipPath>
+      <Show when={cells()}>
+        <path
+          d={cells()!}
+          fill={props.color}
+          clip-path={`url(#${clipId})`}
+          shape-rendering="crispEdges"
+        />
+      </Show>
+    </>
+  );
+};
 
 function labelLines(label: string): string[] {
   const words = label.trim().split(/\s+/);

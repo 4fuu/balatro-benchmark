@@ -1,6 +1,6 @@
 import type { Component } from 'solid-js';
-import { createMemo, createUniqueId, For } from 'solid-js';
-import { RadarDitherDefs, RadarDitherPath, RadarLabel } from './RadarPrimitives';
+import { createMemo, For } from 'solid-js';
+import { RadarDitherPath, RadarLabel } from './RadarPrimitives';
 
 interface Item {
   label: string;
@@ -23,7 +23,6 @@ export const RadarChart: Component<Props> = props => {
   const center = () => size() / 2;
   // leave room for the longest label on the left and right vertices
   const radius = () => size() / 2 - 54;
-  const ditherId = createUniqueId();
   const color = '#4E8DF5';
 
   const angle = (i: number) => -Math.PI / 2 + (i / props.items.length) * Math.PI * 2;
@@ -41,13 +40,13 @@ export const RadarChart: Component<Props> = props => {
       })
       .join(' ') + ' Z';
 
+  const shapePoints = createMemo(() =>
+    props.items.map((item, i) => point(i, valueRadius(item.value))),
+  );
   const shape = createMemo(
     () =>
-      props.items
-        .map((item, i) => {
-          const [x, y] = point(i, valueRadius(item.value));
-          return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
-        })
+      shapePoints()
+        .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`)
         .join(' ') + ' Z',
   );
 
@@ -58,7 +57,6 @@ export const RadarChart: Component<Props> = props => {
       role="img"
       aria-label="行为画像雷达图"
     >
-      <RadarDitherDefs id={ditherId} size={size()} center={center()} radius={radius()} />
       <For each={RINGS}>
         {k => <path d={ringPath(k)} fill="none" stroke="rgba(245, 242, 235, 0.08)" stroke-width="1" />}
       </For>
@@ -77,7 +75,14 @@ export const RadarChart: Component<Props> = props => {
           );
         }}
       </For>
-      <RadarDitherPath id={ditherId} d={shape()} color={color} />
+      <RadarDitherPath
+        d={shape()}
+        points={shapePoints()}
+        color={color}
+        size={size()}
+        center={center()}
+        radius={radius()}
+      />
       <path d={shape()} fill="none" stroke={color} stroke-width="1.25" />
       <For each={props.items}>
         {(item, i) => {

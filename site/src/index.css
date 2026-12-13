@@ -118,10 +118,30 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   mask-image: var(--dither-mask);
   -webkit-mask-size: var(--dither-mask-size);
   mask-size: var(--dither-mask-size);
-  -webkit-mask-position: var(--dither-mask-position);
-  mask-position: var(--dither-mask-position);
   -webkit-mask-repeat: repeat-x;
   mask-repeat: repeat-x;
+}
+
+.legend-button {
+  border-radius: 999px;
+  padding-inline: 8px;
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease,
+    opacity 140ms ease;
+}
+
+.legend-button[data-active="false"] {
+  opacity: 0.62;
+}
+
+.legend-button[data-active="true"] {
+  background-color: rgba(245, 242, 235, 0.06);
+}
+
+.legend-button[data-selected="true"] {
+  background-color: color-mix(in srgb, var(--legend-color) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--legend-color) 58%, transparent);
 }
 
 .display {
