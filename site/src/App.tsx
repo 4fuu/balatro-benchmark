@@ -93,16 +93,13 @@ const RunsLoading: Component = () => {
 };
 
 const HomeLoading: Component = () => (
-  <>
-    <Hero />
-    <main class="shell relative z-10">
-      <div class="relative z-20 pt-10">
-        <div class="h-[28px] w-[180px] bg-[rgba(245,242,235,0.05)]" />
-        <div class="mt-6 h-[32px] w-full max-w-[520px] bg-[rgba(245,242,235,0.03)]" />
-        <div class="mt-5 h-[220px] w-full bg-[rgba(245,242,235,0.025)]" />
-      </div>
-    </main>
-  </>
+  <main class="shell relative z-10">
+    <div class="relative z-20 pt-10">
+      <div class="h-[28px] w-[180px] bg-[rgba(245,242,235,0.05)]" />
+      <div class="mt-6 h-[32px] w-full max-w-[520px] bg-[rgba(245,242,235,0.03)]" />
+      <div class="mt-5 h-[220px] w-full bg-[rgba(245,242,235,0.025)]" />
+    </div>
+  </main>
 );
 
 const PageFallback: Component = () => {
@@ -170,7 +167,6 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
   return (
     <Switch fallback={<NotFound />}>
       <Match when={current().name === 'home'}>
-        <Hero standard={manifest().standard} batchId={props.site.selection.id ?? undefined} />
         <Home
           manifest={manifest()}
           leaderboard={leaderboard()}
@@ -255,20 +251,18 @@ const Routes: Component = () => {
   const site = createMemo(() => loadSiteData(requestedBatch()));
 
   return (
-    <Loading fallback={<PageFallback />}>
-      <Errored
-        fallback={err => (
-          <>
-            <Show when={route().name === 'home'}>
-              <Hero />
-            </Show>
-            <LoadError message={String(err())} />
-          </>
-        )}
-      >
-        <Show when={site()}>{resolved => <SiteRoutes site={resolved()} />}</Show>
-      </Errored>
-    </Loading>
+    <>
+      {/* The hero owns the 3D canvas, so it must outlive the loading, data,
+          and error branches; its standard and batch update in place. */}
+      <Show when={route().name === 'home'}>
+        <Hero />
+      </Show>
+      <Loading fallback={<PageFallback />}>
+        <Errored fallback={err => <LoadError message={String(err())} />}>
+          <Show when={site()}>{resolved => <SiteRoutes site={resolved()} />}</Show>
+        </Errored>
+      </Loading>
+    </>
   );
 };
 

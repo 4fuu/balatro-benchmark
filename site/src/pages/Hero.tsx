@@ -2,7 +2,7 @@ import type { Component } from 'solid-js';
 import { createSignal, onSettled, Show } from 'solid-js';
 import { BalatroStage3D } from '../components/BalatroStage3D';
 import { PrismLogo } from '../components/PrismLogo';
-import { resolvedStandard } from '../lib/data';
+import { resolvedBatchId, resolvedStandard } from '../lib/data';
 import { COPY, locale, t } from '../lib/i18n';
 import { gsap, reducedMotion } from '../lib/motion';
 import { scoringHref, scrollToId, withBatch } from '../lib/router';
@@ -24,6 +24,7 @@ export const Hero: Component<Props> = props => {
   let cue: HTMLElement | undefined;
   const [dim, setDim] = createSignal(0);
   const standard = () => props.standard ?? resolvedStandard();
+  const batchId = () => props.batchId ?? resolvedBatchId() ?? undefined;
 
   onSettled(() => {
     const el = root;
@@ -98,10 +99,10 @@ export const Hero: Component<Props> = props => {
                 <span class="num tracking-[0.12em] text-gold">{standard()}</span>
               </Show>
             </p>
-            <Show when={props.batchId}>
+            <Show when={batchId()}>
               <p data-hero class="mt-2 text-[11.5px] tracking-[0.08em] text-ink-3 select-none">
                 <span class="uppercase">{t(COPY.batch.label)}</span>
-                <span class="num ml-2 text-ink-2">{props.batchId}</span>
+                <span class="num ml-2 text-ink-2">{batchId()}</span>
               </p>
             </Show>
             <h1
