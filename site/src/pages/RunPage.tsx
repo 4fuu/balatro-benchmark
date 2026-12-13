@@ -243,7 +243,7 @@ export const RunPage: Component<Props> = props => {
           when={props.run.score !== null}
           fallback={<span class="text-[13px] text-ink-3">{tr(COPY.badge.unscored)}</span>}
         >
-          <div class="flex items-end gap-3">
+          <div class="flex items-center gap-3">
             <span class="block w-[160px]">
               <DitherMeter value={(props.run.score ?? 0) / 100} label={`${props.run.score} / 100`} />
             </span>

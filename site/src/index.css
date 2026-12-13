@@ -148,11 +148,13 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   box-shadow: none;
 }
 
-.dither-track[data-loading="true"]::before,
-.dither-track[data-loading="true"] .dither-fill::before,
-.dither-track[data-loading="true"] .dither-fill::after {
-  animation: dither-drift 900ms linear infinite;
-  will-change: mask-position;
+.dither-track[data-indeterminate="true"] .dither-fill::before {
+  right: 0;
+  mask-image: var(--dither-mid);
+}
+
+.dither-track[data-indeterminate="true"] .dither-fill::after {
+  display: none;
 }
 
 @keyframes dither-drift {
@@ -164,12 +166,9 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .dither-track[data-loading="true"]::before,
-  .dither-track[data-loading="true"] .dither-fill::before,
-  .dither-track[data-loading="true"] .dither-fill::after {
-    animation: none;
-    will-change: auto;
+@media (prefers-reduced-motion: no-preference) {
+  .dither-track[data-loading="true"] .dither-fill::before {
+    animation: dither-drift 900ms linear infinite;
   }
 }
 

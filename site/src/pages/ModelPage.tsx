@@ -122,7 +122,7 @@ export const ModelPage: Component<Props> = props => {
           <p class="num mt-2 break-all text-[12.5px] text-ink-3">{props.model.model_id}</p>
         </div>
 
-        <div class="flex shrink-0 items-end gap-3">
+        <div class="flex shrink-0 items-center gap-3">
           <span class="block w-[160px]">
             <DitherMeter value={props.model.score / 100} label={`${props.model.score} / 100`} />
           </span>
