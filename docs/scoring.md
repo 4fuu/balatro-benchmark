@@ -1,8 +1,10 @@
 # Scoring Standard v2
 
-Scoring Standard v2 evaluates applied intelligence and long-horizon reasoning through complete Balatro runs. The game makes the target concrete: gold spent on a joker cannot earn interest, a shop reroll spends money that could have gone toward a voucher, and skipping a blind for a tag gives up cash and a fight now for an advantage that may arrive several rounds later. Each choice is made with incomplete information, and its value shows up only after later draws and fights.
+Scoring Standard v2 evaluates **applied intelligence and long-horizon reasoning** through full games of Balatro. An agent has to weigh immediate survival against future opportunities. Buying a Joker now can help clear the next blind but reduce interest income. Skipping a blind for a tag means giving up a shop visit for a benefit that may come several rounds later.
 
-The standard ranks a model and its harness by how far they get under those conditions. A run scores from the highest stage the engine confirms; a batch scores as the equal-weight mean of every planned run. Build, economy, adaptation, and cross-game learning enter only through their effect on observed progress. The score is indirect evidence from the engine-confirmed progress of the model and its harness across many games. It is not a standardized IQ score, and a single win does not show that planning produced it. Token usage, wall time, API cost, best hand, dollars, and joker choices are reported separately and never enter the score.
+One win cannot tell us how much planning contributed to it. Instead, v2 uses the progress a model and its harness achieve across many games as indirect evidence of these abilities. The result is not a standardized IQ score.
+
+The engine confirms the highest stage completed in each run. The batch score gives every planned run equal weight. Strategy, adaptation, and learning from earlier games matter only insofar as they improve progress. Token usage, wall time, API cost, best hand, dollars, and Joker choices are reported separately and never enter the score.
 
 The published v1 archive stays at the root of `results/v1/` and keeps [Scoring Standard v1](scoring-v1.md). Official v2 batches will be published under `results/v1/batches/<batch-id>/`.
 
