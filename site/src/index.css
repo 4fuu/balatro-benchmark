@@ -158,7 +158,9 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
 
 .dither-track::before,
 .dither-fill::before,
-.dither-fill::after {
+.dither-fill::after,
+.dither-boost::before,
+.dither-boost::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -177,16 +179,79 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   box-shadow: inset -1px 0 currentColor;
 }
 
-.dither-fill::before {
+.dither-fill::before,
+.dither-boost::before {
   right: 48px;
 }
 
-.dither-fill::after {
+.dither-fill::after,
+.dither-boost::after {
   left: auto;
   width: 48px;
   max-width: 100%;
   mask-image: var(--dither-edge);
   mask-position: left top;
+}
+
+.dither-boost {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dither-boost::before {
+  mask-image: var(--dither-gap);
+}
+
+.dither-boost::after {
+  mask-image: var(--dither-edge-gap);
+}
+
+[data-dither-group]:not(:has([data-dither-row] :focus-visible))
+  [data-dither-row]:hover
+  .dither-fill,
+[data-dither-row]:has(:focus-visible) .dither-fill {
+  background-color: color-mix(in srgb, currentColor 23%, var(--color-elevated));
+  box-shadow:
+    inset -1px 0 currentColor,
+    0 0 12px color-mix(in srgb, currentColor 26%, transparent);
+}
+
+[data-dither-group]:not(:has([data-dither-row] :focus-visible))
+  [data-dither-row]:hover
+  .dither-boost,
+[data-dither-row]:has(:focus-visible) .dither-boost {
+  opacity: 0.55;
+}
+
+/* Keep labels and numbers readable; only recede the other meters. Keyboard
+   focus wins over hover only while a visible focus is inside the group. */
+[data-dither-group]:not(:has([data-dither-row] :focus-visible)):has(
+    [data-dither-row]:hover
+  )
+  [data-dither-row]:not(:hover)
+  .dither-track,
+[data-dither-group]:has([data-dither-row] :focus-visible)
+  [data-dither-row]:not(:has(:focus-visible))
+  .dither-track {
+  opacity: 0.42;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dither-track {
+    transition: opacity 180ms ease;
+  }
+
+  .dither-fill {
+    transition:
+      background-color 180ms ease,
+      box-shadow 180ms ease;
+  }
+
+  .dither-boost {
+    transition: opacity 180ms ease;
+  }
 }
 
 .dither-bar {

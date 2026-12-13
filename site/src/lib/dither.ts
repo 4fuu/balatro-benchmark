@@ -10,26 +10,30 @@ const EDGE_LIFT_LEVELS = [15, 14, 12, 10] as const;
 
 export const TILE = 12;
 
-export function ditherPath(level: number, offset = 0): string {
+function ditherPath(level: number, offset: number, gap: boolean): string {
+  const shift = gap ? 2 : 0;
+  const dot = gap ? 'h1v1h-1Z' : 'h2v2h-2Z';
   return RANKS.map((row, y) => row.map((rank, x) =>
-    rank < level ? `M${offset + x * 3} ${y * 3}h2v2h-2Z` : '',
+    rank < level ? `M${offset + x * 3 + shift} ${y * 3 + shift}${dot}` : '',
   ).join('')).join('');
 }
 
-function mask(...levels: number[]): string {
-  const path = levels.map((level, i) => ditherPath(level, i * TILE)).join('');
+function mask(levels: readonly number[], gap = false): string {
+  const path = levels.map((level, i) => ditherPath(level, i * TILE, gap)).join('');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${levels.length * TILE}" height="${TILE}"><path d="${path}"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
 export function installDither(): void {
   const style = document.documentElement.style;
-  style.setProperty('--dither-grid', mask(16));
-  style.setProperty('--dither-dense', mask(12));
-  style.setProperty('--dither-mid', mask(8));
-  style.setProperty('--dither-light', mask(4));
-  style.setProperty('--dither-edge', mask(...EDGE_LEVELS));
-  style.setProperty('--dither-edge-lift', mask(...EDGE_LIFT_LEVELS));
+  style.setProperty('--dither-grid', mask([16]));
+  style.setProperty('--dither-dense', mask([12]));
+  style.setProperty('--dither-mid', mask([8]));
+  style.setProperty('--dither-light', mask([4]));
+  style.setProperty('--dither-edge', mask(EDGE_LEVELS));
+  style.setProperty('--dither-edge-lift', mask(EDGE_LIFT_LEVELS));
+  style.setProperty('--dither-gap', mask([16], true));
+  style.setProperty('--dither-edge-gap', mask(EDGE_LEVELS, true));
 }
 
 export type DitherPoint = readonly [number, number];

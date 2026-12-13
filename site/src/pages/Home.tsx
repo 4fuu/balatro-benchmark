@@ -9,7 +9,7 @@ import { latestBatchId, type BundleSelection } from '../lib/data';
 import { formatCompact, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { COPY, GROUP_LABEL, handName, t } from '../lib/i18n';
 import { attachHomeScroll } from '../lib/homeScroll';
-import { afterFlush, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
+import { afterFlush, ditherDelay, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
 import { flagParam, listParam, writeParam } from '../lib/query';
 import { navigate, route, scrollToId, setQuery, withBatch } from '../lib/router';
 import { rankByScore, roundScore } from '../lib/scoring';
@@ -477,7 +477,7 @@ export const Home: Component<Props> = props => {
     </Show>
   );
 
-  const cell = (m: LeaderboardModel, key: SortKey) => {
+  const cell = (m: LeaderboardModel, key: SortKey, index: number) => {
     switch (key) {
       case 'score':
         return (
@@ -485,12 +485,20 @@ export const Home: Component<Props> = props => {
             <div class="flex items-center justify-end gap-3">
               <Show when={!isV2()}>
                 <span class="block w-[112px]">
-                  <DitherMeter value={m.score / 100} label={`${m.score} / 100`} />
+                  <DitherMeter
+                    value={m.score / 100}
+                    label={`${m.score} / 100`}
+                    delay={ditherDelay(index)}
+                  />
                 </span>
               </Show>
               <Show when={isV2()}>
                 <span class="hidden w-[48px] xl:block">
-                  <DitherMeter value={m.score / 100} label={`${m.score} / 100`} />
+                  <DitherMeter
+                    value={m.score / 100}
+                    label={`${m.score} / 100`}
+                    delay={ditherDelay(index)}
+                  />
                 </span>
               </Show>
               <ScoreNumber
@@ -864,7 +872,11 @@ export const Home: Component<Props> = props => {
 
           {/* Desktop: the table. The two leading columns stay put while the
               rest scrolls sideways, so a name is never lost. */}
-          <div ref={el => (tableWrap = el)} class="lb-table lb-scroll mt-5 hidden md:block">
+          <div
+            ref={el => (tableWrap = el)}
+            class="lb-table lb-scroll mt-5 hidden md:block"
+            data-dither-group
+          >
             <table
               class="w-full border-collapse"
               style={{
@@ -920,11 +932,12 @@ export const Home: Component<Props> = props => {
                     </tr>
                   }
                 >
-                  {m => {
+                  {(m, index) => {
                     const rank = () => rankOf(m.key);
                     return (
                       <tr
                         class="hairline-b cursor-pointer"
+                        data-dither-row
                         onClick={() => navigate(withBatch(`#/model/${m.key}`))}
                       >
                         <td class="sticky-col px-3 py-[16px] align-middle">
@@ -957,7 +970,7 @@ export const Home: Component<Props> = props => {
                           </Show>
                           <div class="mt-1 truncate text-[12px] text-ink-3">{m.provider}</div>
                         </td>
-                        <For each={visibleColumns()}>{col => cell(m, col.key)}</For>
+                        <For each={visibleColumns()}>{col => cell(m, col.key, index())}</For>
                       </tr>
                     );
                   }}
@@ -967,7 +980,7 @@ export const Home: Component<Props> = props => {
           </div>
 
           {/* Phones: one card per model, sorted by the same key. */}
-          <div class="mt-5 md:hidden">
+          <div class="mt-5 md:hidden" data-dither-group>
             <div class={isV2()
               ? 'flex flex-wrap items-center gap-1.5 pb-1'
               : 'flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}>
@@ -1062,10 +1075,10 @@ export const Home: Component<Props> = props => {
                 each={pageRows()}
                 fallback={<p class="py-10 text-center text-[13px] text-ink-3">{t(COPY.board.empty)}</p>}
               >
-                {m => {
+                {(m, index) => {
                   const rank = () => rankOf(m.key);
                   return (
-                    <article class="hairline-b py-4">
+                    <article class="hairline-b py-4" data-dither-row>
                       <a href={withBatch(`#/model/${m.key}`)} class="block">
                         <div class="flex items-start gap-3">
                           <div class="min-w-0 flex-1">
@@ -1085,7 +1098,11 @@ export const Home: Component<Props> = props => {
                           <span class="num shrink-0 text-[20px] leading-none text-ink">{m.score.toFixed(1)}</span>
                         </div>
                         <div class="mt-3">
-                          <DitherMeter value={m.score / 100} label={`${m.score} / 100`} />
+                          <DitherMeter
+                            value={m.score / 100}
+                            label={`${m.score} / 100`}
+                            delay={ditherDelay(index())}
+                          />
                         </div>
                         <dl class="mt-3 grid grid-cols-3 gap-3">
                           <div>
@@ -1211,16 +1228,17 @@ export const Home: Component<Props> = props => {
                         <span class="text-[15px] text-ink">{t(GROUP_LABEL[group])}</span>
                         <span class="num text-[12px] text-ink-3">/{max()}</span>
                       </div>
-                      <div class="mt-5 space-y-4">
+                      <div class="mt-5 space-y-4" data-dither-group>
                         <For each={rows().slice(0, 6)}>
-                          {m => (
-                            <div class="flex items-center justify-between gap-3">
+                          {(m, index) => (
+                            <div class="flex items-center justify-between gap-3" data-dither-row>
                               <span class="truncate text-[13px] text-ink-2">{m.name}</span>
                               <span class="flex shrink-0 items-center gap-3">
                                 <span class="block w-[96px]">
                                   <DitherMeter
                                     value={(m.group_scores?.[group] ?? 0) / max()}
                                     label={`${m.group_scores?.[group] ?? 0} / ${max()}`}
+                                    delay={ditherDelay(index())}
                                   />
                                 </span>
                                 <span class="num w-[32px] text-right text-[13px] text-ink">

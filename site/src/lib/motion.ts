@@ -16,6 +16,14 @@ export const reducedMotion = (): boolean =>
 
 let ditherObserver: IntersectionObserver | undefined;
 
+// One row's sweep starts this long after the row above it. The cap keeps the
+// last rows of a long list from waiting on a delay longer than the sweep.
+const DITHER_STAGGER_MS = 34;
+const DITHER_STAGGER_MAX_MS = 238;
+
+export const ditherDelay = (index: number): number =>
+  Math.min(Math.max(0, index) * DITHER_STAGGER_MS, DITHER_STAGGER_MAX_MS);
+
 export function createDitherReveal() {
   let host: Element | undefined;
   onCleanup(() => {
