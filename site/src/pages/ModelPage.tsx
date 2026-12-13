@@ -210,21 +210,22 @@ export const ModelPage: Component<Props> = props => {
                     >
                       <span class="flex h-[62px] w-full flex-col-reverse gap-[2px]">
                         <For each={Array.from({ length: MAX_ANTE }, (_, i) => i)}>
-                          {i => (
-                            <span
-                              class="block w-full flex-1 rounded-[1px] transition-colors"
-                              style={{
-                                'background-color':
-                                  i < run.depth
-                                    ? run.won
-                                      ? 'var(--color-gold)'
-                                      : run.scored
-                                        ? 'var(--color-cobalt)'
-                                        : 'rgba(245, 242, 235, 0.22)'
-                                    : 'rgba(245, 242, 235, 0.07)',
-                              }}
-                            />
-                          )}
+                          {i =>
+                            i < run.depth ? (
+                              <span
+                                class="dither-bar block w-full flex-1 rounded-[1px] transition-colors"
+                                style={{
+                                  '--dither-color': run.won
+                                    ? 'var(--color-gold)'
+                                    : run.scored
+                                      ? 'var(--color-cobalt)'
+                                      : 'rgba(245, 242, 235, 0.22)',
+                                }}
+                              />
+                            ) : (
+                              <span class="block w-full flex-1 rounded-[1px] bg-[rgba(245,242,235,0.07)] transition-colors" />
+                            )
+                          }
                         </For>
                       </span>
                       <span class="num text-[10.5px] text-ink-2 transition-colors group-hover:text-ink">

@@ -144,6 +144,44 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   mask-position: left top;
 }
 
+.dither-bar {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--dither-color) 9%, transparent);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--dither-color) 88%, transparent);
+}
+
+.dither-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--dither-color);
+  mask: var(--dither-mask, var(--dither-grid)) left bottom repeat;
+  pointer-events: none;
+}
+
+.legend-button {
+  border-radius: 999px;
+  padding-inline: 8px;
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease,
+    opacity 140ms ease;
+}
+
+.legend-button[data-active="false"] {
+  opacity: 0.62;
+}
+
+.legend-button[data-active="true"] {
+  background-color: rgba(245, 242, 235, 0.06);
+}
+
+.legend-button[data-selected="true"] {
+  background-color: color-mix(in srgb, var(--legend-color) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--legend-color) 58%, transparent);
+}
+
 .dither-track[data-indeterminate="true"] .dither-fill {
   box-shadow: none;
 }
