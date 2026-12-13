@@ -20,7 +20,7 @@ import {
   toolLabel,
 } from '../lib/i18n';
 import { formatCompact, formatDuration, formatInt } from '../lib/format';
-import { afterFlush, panelEnter, revealOnScroll, setExpanded } from '../lib/motion';
+import { afterFlush, ditherDelay, panelEnter, revealOnScroll, setExpanded } from '../lib/motion';
 import { withBatch } from '../lib/router';
 import type { GroupKey, Manifest, RunDetail } from '../lib/types';
 
@@ -544,18 +544,16 @@ export const RunPage: Component<Props> = props => {
               <div
                 class={`mt-3 grid flex-1 grid-cols-1 gap-x-5 ${splitTools() ? 'sm:grid-cols-2' : ''}`}
                 data-dither-group
-                data-dither-dim="rows"
               >
                 <For each={tools()}>
-                  {([name, n]) => (
+                  {([name, n], index) => (
                     <div
-                      tabindex="0"
                       data-dither-row
                       class={`flex min-w-0 items-center gap-2 border-t border-hairline py-[7px] first:border-t-0 ${splitTools() ? 'sm:nth-2:border-t-0' : ''}`}
                     >
                       <span class="min-w-0 flex-1 text-[12px] leading-[1.25] text-ink-2 [overflow-wrap:anywhere]">{toolLabel(name)}</span>
                       <span class={`shrink-0 ${splitTools() ? 'w-[40%]' : 'w-1/2'}`}>
-                        <DitherMeter value={n / maxTool()} />
+                        <DitherMeter value={n / maxTool()} delay={ditherDelay(index())} />
                       </span>
                       <span class="num w-7 shrink-0 text-right text-[12px] leading-none text-ink">{n}</span>
                     </div>

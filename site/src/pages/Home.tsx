@@ -9,7 +9,7 @@ import { latestBatchId, type BundleSelection } from '../lib/data';
 import { formatCompact, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { COPY, GROUP_LABEL, handName, t } from '../lib/i18n';
 import { attachHomeScroll } from '../lib/homeScroll';
-import { afterFlush, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
+import { afterFlush, ditherDelay, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
 import { flagParam, listParam, writeParam } from '../lib/query';
 import { navigate, route, scrollToId, setQuery, withBatch } from '../lib/router';
 import { rankByScore, roundScore } from '../lib/scoring';
@@ -477,7 +477,7 @@ export const Home: Component<Props> = props => {
     </Show>
   );
 
-  const cell = (m: LeaderboardModel, key: SortKey) => {
+  const cell = (m: LeaderboardModel, key: SortKey, index: number) => {
     switch (key) {
       case 'score':
         return (
@@ -485,12 +485,20 @@ export const Home: Component<Props> = props => {
             <div class="flex items-center justify-end gap-3">
               <Show when={!isV2()}>
                 <span class="block w-[112px]">
-                  <DitherMeter value={m.score / 100} label={`${m.score} / 100`} />
+                  <DitherMeter
+                    value={m.score / 100}
+                    label={`${m.score} / 100`}
+                    delay={ditherDelay(index)}
+                  />
                 </span>
               </Show>
               <Show when={isV2()}>
                 <span class="hidden w-[48px] xl:block">
-                  <DitherMeter value={m.score / 100} label={`${m.score} / 100`} />
+                  <DitherMeter
+                    value={m.score / 100}
+                    label={`${m.score} / 100`}
+                    delay={ditherDelay(index)}
+                  />
                 </span>
               </Show>
               <ScoreNumber
@@ -924,7 +932,7 @@ export const Home: Component<Props> = props => {
                     </tr>
                   }
                 >
-                  {m => {
+                  {(m, index) => {
                     const rank = () => rankOf(m.key);
                     return (
                       <tr
@@ -962,7 +970,7 @@ export const Home: Component<Props> = props => {
                           </Show>
                           <div class="mt-1 truncate text-[12px] text-ink-3">{m.provider}</div>
                         </td>
-                        <For each={visibleColumns()}>{col => cell(m, col.key)}</For>
+                        <For each={visibleColumns()}>{col => cell(m, col.key, index())}</For>
                       </tr>
                     );
                   }}
@@ -1067,7 +1075,7 @@ export const Home: Component<Props> = props => {
                 each={pageRows()}
                 fallback={<p class="py-10 text-center text-[13px] text-ink-3">{t(COPY.board.empty)}</p>}
               >
-                {m => {
+                {(m, index) => {
                   const rank = () => rankOf(m.key);
                   return (
                     <article class="hairline-b py-4" data-dither-row>
@@ -1090,7 +1098,11 @@ export const Home: Component<Props> = props => {
                           <span class="num shrink-0 text-[20px] leading-none text-ink">{m.score.toFixed(1)}</span>
                         </div>
                         <div class="mt-3">
-                          <DitherMeter value={m.score / 100} label={`${m.score} / 100`} />
+                          <DitherMeter
+                            value={m.score / 100}
+                            label={`${m.score} / 100`}
+                            delay={ditherDelay(index())}
+                          />
                         </div>
                         <dl class="mt-3 grid grid-cols-3 gap-3">
                           <div>

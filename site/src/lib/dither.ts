@@ -15,10 +15,25 @@ export function ditherPath(level: number, offset = 0): string {
   ).join('')).join('');
 }
 
-function mask(...levels: number[]): string {
-  const path = levels.map((level, i) => ditherPath(level, i * TILE)).join('');
+/** 1px dots in the gaps of {@link ditherPath}, so both layers can add points. */
+function ditherGapPath(level: number, offset = 0): string {
+  return RANKS.map((row, y) => row.map((rank, x) =>
+    rank < level ? `M${offset + x * 3 + 2} ${y * 3 + 2}h1v1h-1Z` : '',
+  ).join('')).join('');
+}
+
+function maskFrom(pathFor: (level: number, offset: number) => string, levels: number[]): string {
+  const path = levels.map((level, i) => pathFor(level, i * TILE)).join('');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${levels.length * TILE}" height="${TILE}"><path d="${path}"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+function mask(...levels: number[]): string {
+  return maskFrom(ditherPath, levels);
+}
+
+function gapMask(...levels: number[]): string {
+  return maskFrom(ditherGapPath, levels);
 }
 
 export function installDither(): void {
@@ -28,6 +43,8 @@ export function installDither(): void {
   style.setProperty('--dither-mid', mask(8));
   style.setProperty('--dither-light', mask(4));
   style.setProperty('--dither-edge', mask(...EDGE_LEVELS));
+  style.setProperty('--dither-gap', gapMask(16));
+  style.setProperty('--dither-edge-gap', gapMask(...EDGE_LEVELS));
 }
 
 export type DitherPoint = readonly [number, number];
