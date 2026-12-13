@@ -227,6 +227,37 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   }
 }
 
+/* Token usage: one fill object paints a bar segment and its legend swatch. */
+.token-row,
+.token-segment {
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.token-row[data-active="true"] {
+  background-color: rgba(245, 242, 235, 0.045);
+}
+
+.token-row[data-included="false"],
+.token-row[data-dim="true"] {
+  opacity: 0.38;
+}
+
+.token-segment[data-dim="true"] {
+  opacity: 0.25;
+}
+
+.token-row:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--color-cobalt) 70%, transparent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .token-row,
+  .token-segment {
+    transition: none;
+  }
+}
+
 .display {
   font-family: var(--font-serif);
   font-weight: 700;
