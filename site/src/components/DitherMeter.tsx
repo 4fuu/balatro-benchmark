@@ -1,13 +1,35 @@
 import type { Component } from 'solid-js';
 
-export const DitherMeter: Component<{ value: number; color?: string; label?: string }> = props => (
-  <span
-    class="dither-track"
-    role={props.label ? 'img' : undefined}
-    aria-label={props.label}
-    aria-hidden={props.label ? undefined : 'true'}
-    style={{ color: props.color ?? 'var(--color-cobalt)' }}
-  >
-    <span class="dither-fill" style={{ width: `${Math.max(0, Math.min(1, props.value)) * 100}%` }} />
-  </span>
-);
+interface Props {
+  /** 0..1 */
+  value: number;
+  color?: string;
+  label?: string;
+  loading?: boolean;
+  indeterminate?: boolean;
+}
+
+const clamp = (value: number): number => Math.max(0, Math.min(1, value));
+
+export const DitherMeter: Component<Props> = props => {
+  const value = () => clamp(props.value);
+  return (
+    <span
+      class="dither-track"
+      role={props.loading ? 'progressbar' : props.label ? 'img' : undefined}
+      aria-label={props.label}
+      aria-hidden={props.loading || props.label ? undefined : 'true'}
+      aria-valuemin={props.loading ? 0 : undefined}
+      aria-valuemax={props.loading ? 100 : undefined}
+      aria-valuenow={props.loading && !props.indeterminate ? value() * 100 : undefined}
+      data-loading={props.loading ? 'true' : 'false'}
+      data-indeterminate={props.indeterminate ? 'true' : 'false'}
+      style={{ color: props.color ?? 'var(--color-cobalt)' }}
+    >
+      <span
+        class="dither-fill"
+        style={{ width: props.indeterminate ? '100%' : `${value() * 100}%` }}
+      />
+    </span>
+  );
+};
