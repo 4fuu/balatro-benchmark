@@ -1,5 +1,5 @@
 import type { Component } from 'solid-js';
-import { createSignal, For, onSettled, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { gsap, reducedMotion } from '../lib/motion';
 
 /** Text colour that stays readable on the dark surface with any slot colour. */
@@ -31,10 +31,10 @@ interface Props {
 }
 
 const W = 640;
-const PAD_L = 8;
-const PAD_R = 8;
-const PAD_T = 10;
-const PAD_B = 22;
+const PAD_L = 36;
+const PAD_R = 18;
+const PAD_T = 18;
+const PAD_B = 30;
 
 const niceMax = (values: number[]): number => {
   const max = Math.max(0, ...values);
@@ -52,6 +52,9 @@ export const LineChart: Component<Props> = props => {
   let host: HTMLDivElement | undefined;
   const [hover, setHover] = createSignal<number | null>(null);
   const [hostW, setHostW] = createSignal(0);
+  const [fontReady, setFontReady] = createSignal(false);
+  const [visibleLabels, setVisibleLabels] = createSignal<number[]>([]);
+  const visibleLabelSet = createMemo(() => new Set(visibleLabels()));
 
   // The viewBox is 640 units wide at every size, so strokes, dots and text are
   // sized in viewBox units per CSS pixel; otherwise they shrink to nothing on
@@ -68,6 +71,10 @@ export const LineChart: Component<Props> = props => {
 
   const xAt = (i: number) => PAD_L + (i / count()) * (W - PAD_L - PAD_R);
   const yAt = (v: number) => PAD_T + (1 - Math.min(1, Math.max(0, v / max()))) * plotH();
+  const hitStart = (i: number) =>
+    i <= 0 ? PAD_L : (xAt(i - 1) + xAt(i)) / 2;
+  const hitEnd = (i: number) =>
+    i >= props.labels.length - 1 ? W - PAD_R : (xAt(i) + xAt(i + 1)) / 2;
 
   const path = (series: Series): string => {
     let d = '';
@@ -84,33 +91,88 @@ export const LineChart: Component<Props> = props => {
   };
 
   const ticks = () => [0, 0.5, 1].map(k => Math.round(max() * k));
-  const showEvery = () => (props.labels.length > 12 ? 3 : props.labels.length > 6 ? 2 : 1);
+  const labelsFit = (indices: number[], widths: number[]): boolean => {
+    const last = props.labels.length - 1;
+    const leftEdge = (i: number) =>
+      i === 0 ? xAt(i) : i === last ? xAt(i) - widths[i] : xAt(i) - widths[i] / 2;
+    const rightEdge = (i: number) =>
+      i === 0 ? xAt(i) + widths[i] : i === last ? xAt(i) : xAt(i) + widths[i] / 2;
+    return indices.every((index, position) => {
+      const next = indices[position + 1];
+      return next === undefined || leftEdge(next) - rightEdge(index) >= px(6);
+    });
+  };
+
+  createEffect(
+    () => [props.labels, hostW(), fontReady()] as const,
+    ([labels, width]) => {
+      const el = host;
+      if (!el || width <= 0 || labels.length === 0) {
+        setVisibleLabels([]);
+        return;
+      }
+      const nodes = el.querySelectorAll<SVGTextElement>('text[data-chart-label]');
+      if (nodes.length !== labels.length) return;
+      const widths = Array.from(nodes, (node, index) => {
+        const measured = node.getComputedTextLength();
+        return measured > 0 ? measured : labels[index].length * Number.parseFloat(fontSize()) * 0.6;
+      });
+      const last = labels.length - 1;
+      if (last === 0) {
+        setVisibleLabels([0]);
+        return;
+      }
+      for (let step = 1; step <= labels.length; step++) {
+        const indices = [0];
+        for (let i = step; i < last; i += step) indices.push(i);
+        indices.push(last);
+        if (labelsFit(indices, widths)) {
+          setVisibleLabels(indices);
+          return;
+        }
+      }
+      setVisibleLabels([0, last]);
+    },
+  );
 
   onSettled(() => {
     const el = host;
     if (!el) return;
     const observer = new ResizeObserver(entries => setHostW(entries[0].contentRect.width));
     observer.observe(el);
-    if (reducedMotion()) return () => observer.disconnect();
+    let disposed = false;
+    document.fonts?.ready.then(() => {
+      if (!disposed) setFontReady(true);
+    });
 
-    const paths = el.querySelectorAll<SVGPathElement>('path[data-series]');
-    for (const p of paths) {
-      const length = p.getTotalLength();
-      if (length <= 0) continue;
-      gsap.fromTo(
-        p,
-        { strokeDasharray: length, strokeDashoffset: length },
-        { strokeDashoffset: 0, duration: 0.7, ease: 'power2.out' },
-      );
+    if (!reducedMotion()) {
+      const paths = el.querySelectorAll<SVGPathElement>('path[data-series]');
+      for (const p of paths) {
+        const length = p.getTotalLength();
+        if (length <= 0) continue;
+        gsap.fromTo(
+          p,
+          { strokeDasharray: length, strokeDashoffset: length },
+          { strokeDashoffset: 0, duration: 0.7, ease: 'power2.out' },
+        );
+      }
     }
-    return () => observer.disconnect();
+    return () => {
+      disposed = true;
+      observer.disconnect();
+    };
   });
 
   return (
     <div
       ref={el => (host = el)}
       class="relative"
-      onPointerLeave={() => setHover(null)}
+      tabindex="-1"
+      onBlur={() => setHover(null)}
+      onPointerCancel={() => setHover(null)}
+      onPointerLeave={event => {
+        if (event.pointerType !== 'touch') setHover(null);
+      }}
     >
       <Show when={values().length > 0} fallback={<p class="py-8 text-center text-[12.5px] text-ink-3">{props.empty}</p>}>
         <svg
@@ -131,11 +193,12 @@ export const LineChart: Component<Props> = props => {
                   stroke-width="1"
                 />
                 <text
-                  x={PAD_L}
-                  y={yAt(tick) - 4}
+                  x={PAD_L - 7}
+                  y={yAt(tick)}
+                  text-anchor="end"
                   class="num fill-[#5E5B55]"
                   font-size={fontSize()}
-                  dominant-baseline="auto"
+                  dominant-baseline="middle"
                 >
                   {tick}
                 </text>
@@ -190,27 +253,30 @@ export const LineChart: Component<Props> = props => {
 
           <For each={props.labels}>
             {(label, i) => (
-              <Show when={i() % showEvery() === 0}>
-                <text
-                  x={xAt(i())}
-                  y={height() - 6}
-                  text-anchor="middle"
-                  class="num fill-[#5E5B55]"
-                  font-size={fontSize()}
-                >
-                  {label}
-                </text>
-              </Show>
+              <text
+                data-chart-label={i()}
+                visibility={visibleLabelSet().has(i()) ? 'visible' : 'hidden'}
+                aria-hidden={visibleLabelSet().has(i()) ? undefined : 'true'}
+                x={xAt(i())}
+                y={height() - 8}
+                text-anchor={
+                  i() === 0 ? 'start' : i() === props.labels.length - 1 ? 'end' : 'middle'
+                }
+                class="num pointer-events-none fill-[#5E5B55]"
+                font-size={fontSize()}
+              >
+                {label}
+              </text>
             )}
           </For>
 
-          {/* One wide hit strip per point, so a thumb can target it. */}
           <For each={props.labels}>
             {(_, i) => (
               <rect
-                x={xAt(i()) - W / props.labels.length / 2}
+                data-hit-index={i()}
+                x={hitStart(i())}
                 y={0}
-                width={W / props.labels.length}
+                width={hitEnd(i()) - hitStart(i())}
                 height={height()}
                 fill="transparent"
                 onPointerEnter={() => setHover(i())}

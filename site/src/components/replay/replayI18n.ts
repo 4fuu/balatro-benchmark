@@ -141,7 +141,8 @@ export const RC = {
     tools: { zh: '工具调用次数', en: 'Tool calls' },
     wallTime: { zh: '对局用时', en: 'Wall time' },
     invalidRate: { zh: '无效调用率', en: 'Invalid call rate' },
-    calls: { zh: '工具调用', en: 'Tool calls' },
+    actions: { zh: '对局操作', en: 'Game actions' },
+    invalidActionRate: { zh: '无效操作率', en: 'Invalid action rate' },
   },
 };
 
