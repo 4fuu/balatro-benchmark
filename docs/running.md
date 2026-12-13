@@ -96,8 +96,15 @@ pi's default for `retry.provider.maxRetries` is zero. Backoff starts at
 `retry.baseDelayMs` (2 s) and doubles per attempt, capped at
 `retry.maxAgentDelayMs` (60 s): 2, 4, 8, 16, 32, then 60 seconds. Thirty failed
 retries therefore take about 26 minutes before pi reports the provider error.
-That error is classified and handled by the existing rules; the run is not
-restarted and scoring is unchanged.
+
+Exhaustion can still leave pi with process exit code 0; the final assistant
+message carries `stopReason: error`, so the harness classifies from the event
+log, not from the exit code. pi 1.10.0 does this after 31 consecutive 503
+responses. With `CLIENT=pi HISTORY=1`, that state is the input to the same-game
+recovery described under [Session history](#session-history): the exact session
+may be started up to three more times against the game already in progress.
+Without that pairing, or when recovery is unsafe, the existing provider-error
+rules apply and scoring is unchanged.
 
 #### Unlisted model aliases
 
@@ -247,6 +254,35 @@ pi writes JSONL sessions under `<agent-dir>/sessions`. Its image ships cairn and
 the `cairn-session-search` skill at `/opt/skills/cairn-session-search/`; the
 entrypoint mentions earlier nights only when that store holds sessions.
 
+### Live restart after a pi failure
+
+Only `CLIENT=pi HISTORY=1` can restart an agent on the game already in progress.
+After every agent segment ends, `run-bench.sh` writes that segment's log and
+`.exit` file, then asks the host-side `balatro_bench.pi_recovery` module whether
+continuing is safe. Before each decision it copies the game's current
+`events.jsonl`; a failed or empty copy stops recovery, so an earlier snapshot is
+never reused. It also checks the live game container for
+`/run/result/server-result.json`; a result that is present, or a check that
+cannot run, stops recovery. The module refuses unless the original game is still
+running, the game has not ended, no server result exists, and the exact session
+recorded by the failed segment still exists locally and is complete.
+
+When it returns a session UUID, the harness starts the `agent` service alone with
+`docker compose run -T --no-deps`. The original game container, its ID, state,
+mounts, and event history stay untouched, and the opening prompt is not sent
+again. pi opens that exact session with `--session`; the continuation prompt asks
+it to read the current table first and not repeat its last action. A whole run
+gets at most three extra agent launches. Without a safe session, after the game
+ends, or after a voluntary stop, recovery stops and the normal wrap-up runs.
+
+Every segment keeps its own raw log. The first is `agent.log`; recovery launches
+use `agent.resume-1.log` through `agent.resume-3.log`. Each log's decimal process
+exit code sits next to it as `agent.log.exit` or `agent.resume-N.log.exit`.
+Transcript rebuilding reads `agent.log` and auto-detects the resume logs in the
+same directory, and the final exit classification uses the last segment's code.
+If pi itself is not running because a recovery launch failed, that failure stays
+visible in its log and exit code instead of being reported as a voluntary stop.
+
 `RESET_VOLUMES=1` clears the history along with the rest of the table.
 
 ## Output and export
@@ -258,9 +294,13 @@ runs/<run-id>/
   server-result.json      # the server's authoritative result
   events.jsonl            # one record per tool and resource call
   workspace/              # the agent's directory, including AGENTS.md
-  agent.log               # complete agent stdout and stderr
+  agent.log               # complete stdout and stderr of the first agent
+  agent.log.exit          # its decimal process exit code
+  agent.resume-N.log      # raw stdout and stderr of recovery launch N
+  agent.resume-N.log.exit # that launch's decimal process exit code
+  pi-recovery.err         # host recovery diagnostics
   compose.log             # compose and container output
-  transcript.json         # client transcript, rebuilt from agent.log
+  transcript.json         # client transcript, rebuilt from the agent logs
   agent-exit.json         # server response when an agent exit was recorded
   agent-exit.err          # private exit-classification diagnostics
 ```

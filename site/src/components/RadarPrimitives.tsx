@@ -1,33 +1,30 @@
 import type { Component } from 'solid-js';
-import { createMemo, createUniqueId, For, Show } from 'solid-js';
-import { orderedDitherPath, type DitherPoint } from '../lib/dither';
+import { createUniqueId, For } from 'solid-js';
+import { ditherPath, TILE } from '../lib/dither';
 
-export const RadarDitherPath: Component<{
-  d: string;
-  points: readonly DitherPoint[];
-  color: string;
-  size: number;
-  center: number;
-  radius: number;
-}> = props => {
+export const RadarDitherPath: Component<{ d: string; color: string }> = props => {
   const clipId = createUniqueId();
-  const cells = createMemo(() =>
-    orderedDitherPath(props.points, props.size, props.center, props.radius),
-  );
+  const patternId = createUniqueId();
 
   return (
     <>
+      <pattern
+        id={patternId}
+        width={TILE}
+        height={TILE}
+        patternUnits="userSpaceOnUse"
+      >
+        <path d={ditherPath(16)} fill={props.color} shape-rendering="crispEdges" />
+      </pattern>
       <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
         <path d={props.d} />
       </clipPath>
-      <Show when={cells()}>
-        <path
-          d={cells()!}
-          fill={props.color}
-          clip-path={`url(#${clipId})`}
-          shape-rendering="crispEdges"
-        />
-      </Show>
+      <path
+        d={props.d}
+        fill={`url(#${patternId})`}
+        clip-path={`url(#${clipId})`}
+        shape-rendering="crispEdges"
+      />
     </>
   );
 };

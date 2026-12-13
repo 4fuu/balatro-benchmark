@@ -40,13 +40,13 @@ export const RadarChart: Component<Props> = props => {
       })
       .join(' ') + ' Z';
 
-  const shapePoints = createMemo(() =>
-    props.items.map((item, i) => point(i, valueRadius(item.value))),
-  );
   const shape = createMemo(
     () =>
-      shapePoints()
-        .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`)
+      props.items
+        .map((item, i) => {
+          const [x, y] = point(i, valueRadius(item.value));
+          return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+        })
         .join(' ') + ' Z',
   );
 
@@ -75,14 +75,7 @@ export const RadarChart: Component<Props> = props => {
           );
         }}
       </For>
-      <RadarDitherPath
-        d={shape()}
-        points={shapePoints()}
-        color={color}
-        size={size()}
-        center={center()}
-        radius={radius()}
-      />
+      <RadarDitherPath d={shape()} color={color} />
       <path d={shape()} fill="none" stroke={color} stroke-width="1.25" />
       <For each={props.items}>
         {(item, i) => {

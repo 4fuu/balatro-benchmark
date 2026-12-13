@@ -27,6 +27,7 @@ from typing import Any, Iterable, Mapping, Sequence
 from .events import read_event_stream, verified_events
 from .metrics import radar_metrics
 from .pi_client import is_verified_wrap_up
+from .pi_segments import RecoveryError, verify_recovered_archive
 from .scoring import (
     RADAR_KEYS,
     STANDARD,
@@ -1896,6 +1897,12 @@ def publish_results(
     )
     if not refs:
         raise ValueError("no recorded runs matched the selection")
+
+    for ref in refs:
+        try:
+            verify_recovered_archive(ref.run_dir)
+        except RecoveryError as exc:
+            raise ValueError(f"run {ref.run_id}: {exc}") from exc
 
     wanted = [label for label in _items(labels) if label]
     present = {ref.label for ref in refs}

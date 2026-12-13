@@ -181,6 +181,13 @@ if [ "${HISTORY:-0}" = "1" ] && [ -f "docker/clients/$CLIENT/history.compose.yam
 fi
 compose=(docker compose "${compose_files[@]}")
 
+# pi's history volume keeps its session store across agent containers. Only that
+# pairing can restart the agent on the game already in progress.
+recovery_enabled=0
+if [ "$CLIENT" = "pi" ] && [ "${HISTORY:-0}" = "1" ]; then
+  recovery_enabled=1
+fi
+
 export CLIENT
 export CLIENT_CONFIG="${CLIENT_CONFIG:-$repo_root/docker/empty-config}"
 export WIKI_DIR="/app/data/wiki"
@@ -225,8 +232,31 @@ briefing_flags="--workspace /run/agent --seed $SEED --deck $DECK --stake $STAKE"
 
 echo
 echo "running: client=$CLIENT seed=$SEED deck=$DECK stake=$STAKE"
-run_dir="runs/$(date -u +%Y%m%d-%H%M%S)Z-${LABEL:-$CLIENT}-$(printf '%s' "$SEED" | tr -c 'A-Za-z0-9._-' '-')"
-mkdir -p "$run_dir/workspace"
+run_seed="$(printf '%s' "$SEED" | tr -c 'A-Za-z0-9._-' '-')"
+mkdir -p "$repo_root/runs"
+# mkdir is the lock: a run never reuses or clears a directory that another run
+# already owns. Keep the standard <timestamp>Z-<label>-<seed> id, which the panel
+# matches exactly, and take a new real timestamp on a same-second collision.
+run_attempt=0
+while :; do
+  run_stamp="$(date -u +%Y%m%d-%H%M%S)"
+  run_dir="$repo_root/runs/${run_stamp}Z-${LABEL:-$CLIENT}-$run_seed"
+  if mkdir "$run_dir" 2>/dev/null; then
+    break
+  fi
+  if [ ! -e "$run_dir" ]; then
+    echo "cannot create run directory: $run_dir" >&2
+    exit 2
+  fi
+  run_attempt=$((run_attempt + 1))
+  if [ "$run_attempt" -ge 5 ]; then
+    echo "cannot create a unique run directory for $run_seed" >&2
+    exit 2
+  fi
+  echo "run directory already exists: $run_dir; retrying with a new timestamp" >&2
+  sleep 1
+done
+mkdir "$run_dir/workspace"
 # The agent's exit code is the run's outcome, but the artifacts are worth
 # keeping even when it fails. podman's compose provider aborts on ANY container
 # exit on the socket, so parallel projects would kill each other; start detached
@@ -237,6 +267,7 @@ mkdir -p "$run_dir/workspace"
   -c 'rm -f /run/result/server-result.json /run/result/events.jsonl' >/dev/null 2>&1 || true
 # Fresh containers keep docker logs free of a previous run's stdout.
 "${compose[@]}" up -d --force-recreate 2>&1 | tee "$run_dir/compose.log"
+game_id="$("${compose[@]}" ps -q -a game)"
 agent_id="$("${compose[@]}" ps -q -a agent)"
 # Follow only this project's agent: podman's compose logs -f streams every
 # container on the socket, which mixes other models' tokens into this log.
@@ -250,6 +281,9 @@ while :; do
     continue
   fi
   status="$(docker inspect --format '{{.State.ExitCode}}' "$agent_id" 2>/dev/null || echo 1)"
+  case "$status" in
+    ''|*[!0-9]*) status=1 ;;
+  esac
   break
 done
 kill "$logs_pid" 2>/dev/null || true
@@ -257,8 +291,88 @@ wait "$logs_pid" 2>/dev/null || true
 # The follower can be killed before its last lines reach the file. Read the
 # complete log once after exit and classify from that instead.
 docker logs "$agent_id" >"$run_dir/agent.log" 2>&1 || true
+printf '%s\n' "$status" >"$run_dir/agent.log.exit"
+
+# pi can end on a provider error, even with exit code 0, while the game is still
+# waiting for its next move. The host module decides from the live event stream
+# and the exact session whether another launch is safe. The game container is
+# never recreated; a recovery launch starts the agent service alone against the
+# volumes and network already in use, and keeps its own raw log and exit code.
+if [ "$recovery_enabled" = "1" ]; then
+  resume=0
+  while [ "$resume" -lt 3 ]; do
+    if [ -z "${game_id:-}" ]; then
+      echo "warning: no game container to resume against" >&2
+      break
+    fi
+    current_game_id="$("${compose[@]}" ps -q game 2>/dev/null || true)"
+    if [ "$current_game_id" != "$game_id" ]; then
+      echo "warning: the game container changed; not resuming the agent" >&2
+      break
+    fi
+    game_running="$(docker inspect --format '{{.State.Running}}' "$game_id" 2>/dev/null || echo false)"
+    if [ "$game_running" != "true" ]; then
+      echo "warning: the game is no longer running; not resuming the agent" >&2
+      break
+    fi
+
+    # Give the host module the game's current event stream. A failed or empty
+    # copy stops recovery: an earlier snapshot must never stand in for this one.
+    events_snapshot="$run_dir/events.jsonl"
+    events_tmp="$run_dir/events.jsonl.tmp"
+    rm -f "$events_snapshot" "$events_tmp"
+    if ! docker cp "$game_id:/run/result/events.jsonl" "$events_tmp" 2>/dev/null; then
+      rm -f "$events_tmp"
+      echo "warning: could not read the live event stream; not resuming" >&2
+      break
+    fi
+    if [ ! -s "$events_tmp" ]; then
+      rm -f "$events_tmp"
+      echo "warning: the live event stream is empty; not resuming" >&2
+      break
+    fi
+    mv "$events_tmp" "$events_snapshot"
+    if [ -e "$run_dir/server-result.json" ]; then
+      echo "warning: the run directory already has a game result; not resuming" >&2
+      break
+    fi
+    live_result="$(docker exec "$game_id" sh -c 'if [ -e /run/result/server-result.json ]; then echo present; else echo absent; fi' 2>/dev/null)" || live_result=""
+    case "$live_result" in
+      absent) ;;
+      present)
+        echo "warning: the game already wrote its result; not resuming" >&2
+        break
+        ;;
+      *)
+        echo "warning: could not check the live game result; not resuming" >&2
+        break
+        ;;
+    esac
+    session=""
+    if ! session="$(.venv/bin/python -m balatro_bench.pi_recovery --run-dir "$run_dir" 2>>"$run_dir/pi-recovery.err")"; then
+      echo "note: the host found no safe pi recovery; wrapping up" >&2
+      break
+    fi
+    if ! [[ "$session" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+      echo "warning: pi recovery returned no exact session id; not resuming" >&2
+      break
+    fi
+
+    resume=$((resume + 1))
+    resume_log="$run_dir/agent.resume-$resume.log"
+    status=0
+    "${compose[@]}" run -T --no-deps --rm \
+      -e "BALATRO_BENCH_PI_RESUME_SESSION=$session" \
+      agent >"$resume_log" 2>&1 || status=$?
+    printf '%s\n' "$status" >"$resume_log.exit"
+    echo "resumed pi in session $session (attempt $resume of 3), exit $status"
+  done
+fi
+
 transcript_log="$run_dir/agent.log"
-[ -s "$transcript_log" ] || transcript_log="$run_dir/compose.log"
+if [ "$recovery_enabled" != "1" ]; then
+  [ -s "$transcript_log" ] || transcript_log="$run_dir/compose.log"
+fi
 
 # pi exits 0 for a provider error, so the container status alone is not enough.
 # Rebuild the transcript first and require a confirmed voluntary stop; only then
@@ -287,9 +401,11 @@ if [ "$status" -eq 0 ] && [ "$agent_exit_ok" -eq 0 ]; then
 fi
 
 # The run only exists in the volumes; copy it out so the host can export it.
-# The agent never mounts the result volume, so this stays off its reach.
-game_id="$("${compose[@]}" ps -q -a game)"
-agent_id="$("${compose[@]}" ps -q -a agent)"
+# The agent never mounts the result volume, so this stays off its reach. Keep the
+# container IDs captured at startup: a recovery launch must not change which
+# game or workspace is archived.
+[ -n "${game_id:-}" ] || game_id="$("${compose[@]}" ps -q -a game)"
+[ -n "${agent_id:-}" ] || agent_id="$("${compose[@]}" ps -q -a agent)"
 if [ -n "$game_id" ]; then
   docker cp "$game_id:/run/result/." "$run_dir/" \
     || echo "warning: could not copy the result volume" >&2

@@ -99,6 +99,51 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   font-feature-settings: "tnum" 1, "zero" 0;
 }
 
+.dither-track,
+.dither-fill {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+
+.dither-track {
+  width: 100%;
+  height: 11px;
+}
+
+.dither-track::before,
+.dither-fill::before,
+.dither-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  mask: var(--dither-grid) right top repeat;
+}
+
+.dither-track::before {
+  color: var(--color-ink);
+  opacity: 0.12;
+}
+
+.dither-fill {
+  height: 100%;
+  background: color-mix(in srgb, currentColor 12%, var(--color-elevated));
+  box-shadow: inset -1px 0 currentColor;
+}
+
+.dither-fill::before {
+  right: 48px;
+}
+
+.dither-fill::after {
+  left: auto;
+  width: 48px;
+  max-width: 100%;
+  mask-image: var(--dither-edge);
+  mask-position: left top;
+}
+
 .dither-bar {
   position: relative;
   overflow: hidden;
@@ -114,12 +159,8 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   position: absolute;
   inset: 0;
   background-color: var(--dither-color);
-  -webkit-mask-image: var(--dither-mask);
-  mask-image: var(--dither-mask);
-  -webkit-mask-size: var(--dither-mask-size);
-  mask-size: var(--dither-mask-size);
-  -webkit-mask-repeat: repeat-x;
-  mask-repeat: repeat-x;
+  -webkit-mask: var(--dither-grid) right top repeat;
+  mask: var(--dither-grid) right top repeat;
 }
 
 .legend-button {
@@ -188,6 +229,7 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
 
 /* Floating glass capsule */
 .nav-capsule {
+  transform: translate3d(0, calc(var(--nav-hide, 0) * -64px), 0);
   background: rgba(8, 10, 14, 0.58);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
@@ -198,8 +240,12 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   transition:
     background-color 260ms ease,
     box-shadow 260ms ease,
-    border-color 260ms ease,
-    transform 260ms ease;
+    border-color 260ms ease;
+}
+
+.nav-capsule :is(a, button):focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
 }
 
 .nav-capsule[data-scrolled="true"] {
@@ -242,7 +288,7 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   background: rgba(245, 242, 235, 0.12);
 }
 
-@media (max-width: 480px) {
+@media (max-width: 540px) {
   .nav-link {
     padding-inline: 6px;
     font-size: 12px;
@@ -261,6 +307,26 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
 
   .nav-divider {
     margin-inline: 4px;
+  }
+}
+
+@media (max-width: 360px) {
+  /* English labels are widest here; trim the capsule's own padding rather
+     than letting the language pill spill past its border. */
+  .nav-capsule {
+    padding-inline: 4px;
+  }
+
+  .nav-link {
+    padding-inline: 5px;
+  }
+
+  .nav-capsule .lang {
+    padding-inline: 6px;
+  }
+
+  .nav-divider {
+    margin-inline: 3px;
   }
 }
 
@@ -588,9 +654,9 @@ thead .sticky-col {
   z-index: 4;
 }
 
-/* Clip rows above the pinned header, including the gap under the floating nav. */
+/* Keep clipping below the nav after the header reaches the end of the table. */
 .lb-table {
-  clip-path: inset(var(--stick, 0px) 0 0);
+  clip-path: inset(var(--table-clip, 0px) 0 0);
 }
 
 .lb-table thead {
@@ -622,6 +688,26 @@ thead .sticky-col {
   padding: 3px;
   border-radius: 999px;
   background: rgba(245, 242, 235, 0.045);
+}
+
+@media (max-width: 380px) {
+  .seg-wrap {
+    display: grid;
+    gap: 4px;
+  }
+
+  .seg.seg-wrap button,
+  .seg.runs-outcome button {
+    padding-inline: 8px;
+  }
+
+  .seg-wrap[data-cols="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .seg-wrap[data-cols="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .seg button {
