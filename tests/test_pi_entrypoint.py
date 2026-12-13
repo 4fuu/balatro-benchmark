@@ -57,7 +57,7 @@ def fake_bin(tmp_path: Path) -> Path:
     return directory
 
 
-def _run_entrypoint(
+def _invoke_entrypoint(
     tmp_path: Path,
     fake_bin: Path,
     *,
@@ -65,7 +65,8 @@ def _run_entrypoint(
     provider: str | None = None,
     thinking: str | None = None,
     settings: dict | None = None,
-) -> tuple[list[str], str, dict]:
+    resume_session: str | None = None,
+) -> subprocess.CompletedProcess:
     config = tmp_path / "config"
     config.mkdir()
     models_text = json.dumps(MODELS, indent=2) + "\n"
@@ -73,7 +74,7 @@ def _run_entrypoint(
     if settings is not None:
         (config / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
     run_dir = tmp_path / "run"
-    run_dir.mkdir()
+    run_dir.mkdir(exist_ok=True)
     dump = tmp_path / "argv.txt"
     env = {
         "PATH": f"{fake_bin}:/usr/bin:/bin",
@@ -90,8 +91,10 @@ def _run_entrypoint(
         env["BALATRO_BENCH_PI_PROVIDER"] = provider
     if thinking is not None:
         env["BALATRO_BENCH_PI_THINKING"] = thinking
+    if resume_session is not None:
+        env["BALATRO_BENCH_PI_RESUME_SESSION"] = resume_session
 
-    completed = subprocess.run(
+    return subprocess.run(
         ["bash", str(ENTRYPOINT)],
         cwd=ROOT,
         env=env,
@@ -99,12 +102,70 @@ def _run_entrypoint(
         text=True,
         check=False,
     )
+
+
+def _run_entrypoint(
+    tmp_path: Path,
+    fake_bin: Path,
+    *,
+    model: str | None,
+    provider: str | None = None,
+    thinking: str | None = None,
+    settings: dict | None = None,
+    resume_session: str | None = None,
+) -> tuple[list[str], str, dict]:
+    completed = _invoke_entrypoint(
+        tmp_path,
+        fake_bin,
+        model=model,
+        provider=provider,
+        thinking=thinking,
+        settings=settings,
+        resume_session=resume_session,
+    )
     assert completed.returncode == 0, completed.stderr
-    args = dump.read_text(encoding="utf-8").splitlines()
+    args = (tmp_path / "argv.txt").read_text(encoding="utf-8").splitlines()
     copied = (tmp_path / "agent" / "models.json").read_text(encoding="utf-8")
-    assert copied == models_text
+    assert copied == json.dumps(MODELS, indent=2) + "\n"
     merged = json.loads((tmp_path / "agent" / "settings.json").read_text(encoding="utf-8"))
     return args, copied, merged
+
+
+def _write_session(
+    tmp_path: Path,
+    session_id: str,
+    *,
+    cwd: Path | None = None,
+    complete: bool = True,
+    stamp: str = "20261212T100000",
+) -> Path:
+    run_dir = cwd or (tmp_path / "run")
+    run_dir.mkdir(exist_ok=True)
+    encoded = f"--{str(run_dir).lstrip('/').replace('/', '-').replace(':', '-')}--"
+    directory = tmp_path / "agent" / "sessions" / encoded
+    directory.mkdir(parents=True, exist_ok=True)
+    lines = [
+        {
+            "type": "session",
+            "version": 3,
+            "id": session_id,
+            "timestamp": "2026-12-12T10:00:00.000Z",
+            "cwd": str(run_dir),
+        },
+        {
+            "type": "message",
+            "id": "entry-1",
+            "parentId": None,
+            "timestamp": "2026-12-12T10:00:01.000Z",
+            "message": {"role": "user", "content": [{"type": "text", "text": "play"}]},
+        },
+    ]
+    text = "".join(json.dumps(line) + "\n" for line in lines)
+    if not complete:
+        text += '{"type":'
+    path = directory / f"{stamp}_{session_id}.jsonl"
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
 def test_entrypoint_forwards_a_private_catalog_alias_exactly(
@@ -165,3 +226,62 @@ def test_entrypoint_merges_retry_budget_into_caller_settings(
     }
     # The caller's directory is never written to.
     assert json.loads((tmp_path / "config" / "settings.json").read_text()) == original
+
+
+SESSION_ID = "01a26974-0000-7000-8000-000000000001"
+OTHER_SESSION_ID = "01a26974-0000-7000-8000-000000000002"
+
+
+def test_entrypoint_resumes_the_exact_session_with_a_continue_prompt(
+    tmp_path: Path, fake_bin: Path
+) -> None:
+    target = _write_session(tmp_path, SESSION_ID, stamp="20261212T100000")
+    _write_session(tmp_path, OTHER_SESSION_ID, stamp="20261212T120000")
+
+    args, _, merged = _run_entrypoint(
+        tmp_path,
+        fake_bin,
+        model="temporary-alias-01",
+        provider="lab",
+        thinking="high",
+        resume_session=SESSION_ID,
+    )
+
+    assert args[args.index("--session") + 1] == SESSION_ID
+    assert "--continue" not in args
+    assert args[-1] == (
+        "Continue this same game. Read the current table state with the table "
+        "tools before acting, then resume the night. Do not repeat your last action."
+    )
+    assert "Read AGENTS.md" not in args[-1]
+    # The retry budget still applies to the resumed process.
+    assert merged == {"retry": {"enabled": True, "maxRetries": 30}}
+    assert target.is_file()
+
+
+def test_entrypoint_refuses_a_missing_session_instead_of_using_another(
+    tmp_path: Path, fake_bin: Path
+) -> None:
+    _write_session(tmp_path, OTHER_SESSION_ID)
+
+    completed = _invoke_entrypoint(
+        tmp_path, fake_bin, model="temporary-alias-01", resume_session=SESSION_ID
+    )
+
+    assert completed.returncode != 0
+    assert "cannot resume pi" in completed.stderr
+    assert not (tmp_path / "argv.txt").exists()
+
+
+def test_entrypoint_refuses_an_incomplete_session_file(
+    tmp_path: Path, fake_bin: Path
+) -> None:
+    _write_session(tmp_path, SESSION_ID, complete=False)
+
+    completed = _invoke_entrypoint(
+        tmp_path, fake_bin, model="temporary-alias-01", resume_session=SESSION_ID
+    )
+
+    assert completed.returncode != 0
+    assert "incomplete" in completed.stderr
+    assert not (tmp_path / "argv.txt").exists()

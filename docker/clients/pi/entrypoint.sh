@@ -18,6 +18,8 @@ set -euo pipefail
 : "${BALATRO_BENCH_SERVER_URL:?BALATRO_BENCH_SERVER_URL is required}"
 : "${BALATRO_BENCH_RUN_DIR:?BALATRO_BENCH_RUN_DIR is required}"
 
+resume_session="${BALATRO_BENCH_PI_RESUME_SESSION:-}"
+
 cd "$BALATRO_BENCH_RUN_DIR"
 
 # pi's private config directory lives outside the agent's working directory.
@@ -91,6 +93,75 @@ mcp.mcpServers["balatro"] = {
 fs.writeFileSync(mcpPath, JSON.stringify(mcp, null, 2) + "\n");
 ' "$agent_dir" "$BALATRO_BENCH_SERVER_URL"
 
+# A recovery launch may only open the session the host certified. Resolve it
+# exactly as pi does for this working directory, and refuse a missing, partial,
+# or ambiguous file instead of letting --session fall back to a prefix or a new
+# session. This runs against the history volume, so it survives the prior
+# container.
+if [ -n "$resume_session" ]; then
+  node -e '
+const fs = require("fs");
+const path = require("path");
+const [sessionId, agentDir] = process.argv.slice(1);
+const fail = (message) => {
+  console.error(`cannot resume pi: ${message}`);
+  process.exit(1);
+};
+if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) {
+  fail("the session id is not a UUID");
+}
+const cwd = process.cwd();
+const safePath = `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
+const dir = path.join(agentDir, "sessions", safePath);
+let names;
+try {
+  names = fs.readdirSync(dir);
+} catch {
+  fail("the session directory does not exist");
+}
+const matches = [];
+for (const name of names) {
+  if (!name.endsWith(".jsonl")) continue;
+  const file = path.join(dir, name);
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch {
+    continue;
+  }
+  const lines = text.split("\n").filter((line) => line.trim());
+  if (lines.length === 0) continue;
+  let header;
+  try {
+    header = JSON.parse(lines[0]);
+  } catch {
+    continue;
+  }
+  if (!header || header.type !== "session" || header.id !== sessionId) continue;
+  if (typeof header.cwd !== "string" || path.resolve(header.cwd) !== cwd) continue;
+  let complete = lines.length > 1;
+  for (const line of lines) {
+    try {
+      JSON.parse(line);
+    } catch {
+      complete = false;
+      break;
+    }
+  }
+  matches.push({ file, complete });
+}
+if (matches.length === 0) {
+  fail("the exact session does not exist for this workspace");
+}
+if (matches.length > 1) {
+  fail("more than one session file carries the exact id");
+}
+if (!matches[0].complete) {
+  fail("the exact session file is incomplete");
+}
+' "$resume_session" "$agent_dir"
+fi
+
 # With a caller-supplied catalog pi picks the model itself, unless the caller
 # names one explicitly through the environment.
 model_flags=()
@@ -98,14 +169,19 @@ if [ -n "${BALATRO_BENCH_PI_PROVIDER:-}" ] && [ -n "${BALATRO_BENCH_PI_MODEL:-}"
   model_flags=(--provider "$BALATRO_BENCH_PI_PROVIDER" --model "$BALATRO_BENCH_PI_MODEL")
 fi
 
-prompt='Read AGENTS.md in this directory and do what it says. Play the whole night with the table tools, and stop when the night ends.'
+if [ -n "$resume_session" ]; then
+  # The same game may have moved since the failed request. Ask for a fresh table
+  # read and never replay the action that may already have reached the server.
+  prompt='Continue this same game. Read the current table state with the table tools before acting, then resume the night. Do not repeat your last action.'
+else
+  prompt='Read AGENTS.md in this directory and do what it says. Play the whole night with the table tools, and stop when the night ends.'
 
-# Earlier nights live in pi's own session store under the agent dir; cairn's pi
-# adapter reads it read-only. An empty store (first night) keeps the hint off.
-hist="$agent_dir/sessions"
-prior=0
-if [ -d "$hist" ]; then
-  prior="$(cairn --db /tmp/cairn-count.sqlite --root pi="$hist" sessions --limit 50 --json 2>/dev/null | node -e '
+  # Earlier nights live in pi's own session store under the agent dir; cairn's pi
+  # adapter reads it read-only. An empty store (first night) keeps the hint off.
+  hist="$agent_dir/sessions"
+  prior=0
+  if [ -d "$hist" ]; then
+    prior="$(cairn --db /tmp/cairn-count.sqlite --root pi="$hist" sessions --limit 50 --json 2>/dev/null | node -e '
 let s = "";
 process.stdin.on("data", (d) => (s += d)).on("end", () => {
   try {
@@ -117,10 +193,14 @@ process.stdin.on("data", (d) => (s += d)).on("end", () => {
   }
 });
 ' 2>/dev/null || echo 0)"
+  fi
+  if [ "${prior:-0}" -gt 0 ]; then
+    prompt="$prompt You have played $prior earlier night(s) in this series. First read anything you wrote in this directory on earlier nights, then read /opt/skills/cairn-session-search/SKILL.md and search your earlier sessions with cairn --root pi=$hist before re-deriving what you already learned."
+  fi
 fi
-if [ "${prior:-0}" -gt 0 ]; then
-  prompt="$prompt You have played $prior earlier night(s) in this series. First read anything you wrote in this directory on earlier nights, then read /opt/skills/cairn-session-search/SKILL.md and search your earlier sessions with cairn --root pi=$hist before re-deriving what you already learned."
-fi
+
+session_flags=()
+[ -n "$resume_session" ] && session_flags=(--session "$resume_session")
 
 # Sessions persist so later nights in the series can search them with cairn.
 # --no-skills turns off pi's default skill discovery; --skill loads exactly
@@ -139,4 +219,5 @@ exec pi \
   --no-prompt-templates \
   --no-themes \
   --approve \
+  "${session_flags[@]}" \
   "$prompt"

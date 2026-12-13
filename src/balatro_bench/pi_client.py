@@ -518,16 +518,69 @@ def _events(stdout: str) -> list[dict[str, Any]]:
 USAGE_FIELDS = ("input", "output", "cacheRead", "cacheWrite", "reasoning", "totalTokens")
 
 
-def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
-    """Pull the final text, the game tool calls, and the usage out of pi's event stream.
+def _event_segments(
+    events: Sequence[Mapping[str, Any]],
+) -> list[list[Mapping[str, Any]]]:
+    """Split a concatenated pi stream at its session headers."""
+    segments: list[list[Mapping[str, Any]]] = []
+    current: list[Mapping[str, Any]] = []
+    for event in events:
+        if event.get("type") == "session" and current:
+            segments.append(current)
+            current = []
+        current.append(event)
+    if current:
+        segments.append(current)
+    return segments
 
-    Usage is summed over every assistant message: each one carries the tokens of
-    one model request, and the last message's usage alone is only the final turn.
+
+def _collect_segment(
+    events: Sequence[Mapping[str, Any]],
+) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
+    """Collect one invocation in its own event order.
+
+    A killed invocation has no final ``agent_end``, so a completed tool call is
+    recovered from its ``message_end`` when a result or execution end proves it
+    ran. ``agent_end`` is the fallback for older streams without that proof.
+    Tool-call ids are deduplicated only inside this invocation: a restarted
+    process may reuse an id, and those are different actions.
     """
     final_text = ""
     tool_calls: list[dict[str, Any]] = []
     usage: dict[str, Any] = {field: 0 for field in USAGE_FIELDS}
     requests = 0
+    completed_calls: set[str] = set()
+    for event in events:
+        kind = event.get("type")
+        if kind == "tool_execution_end":
+            identity = event.get("toolCallId")
+            if isinstance(identity, str):
+                completed_calls.add(identity)
+        elif kind == "message_end":
+            message = event.get("message")
+            if isinstance(message, Mapping) and message.get("role") == "toolResult":
+                identity = message.get("toolCallId")
+                if isinstance(identity, str):
+                    completed_calls.add(identity)
+    seen_calls: set[str] = set()
+
+    def add_call(block: Mapping[str, Any]) -> None:
+        name = str(block.get("name", ""))
+        if name not in TABLE_TOOLS and name not in TABLE_READ_TOOLS:
+            return
+        identity = block.get("id")
+        if isinstance(identity, str):
+            if identity in seen_calls:
+                return
+            seen_calls.add(identity)
+        arguments = block.get("arguments")
+        tool_calls.append(
+            {
+                "name": name,
+                "arguments": arguments if isinstance(arguments, dict) else {},
+                "ok": True,
+            }
+        )
 
     for event in events:
         kind = event.get("type")
@@ -538,6 +591,12 @@ def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, A
             for block in message.get("content") or []:
                 if block.get("type") == "text" and block.get("text"):
                     final_text = str(block["text"])
+                elif (
+                    block.get("type") == "toolCall"
+                    and isinstance(block.get("id"), str)
+                    and block["id"] in completed_calls
+                ):
+                    add_call(block)
             reported = message.get("usage")
             if isinstance(reported, Mapping):
                 requests += 1
@@ -549,16 +608,34 @@ def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, A
                     continue
                 for block in message.get("content") or []:
                     if block.get("type") == "toolCall":
-                        name = str(block.get("name", ""))
-                        arguments = block.get("arguments")
-                        if name in TABLE_TOOLS or name in TABLE_READ_TOOLS:
-                            tool_calls.append(
-                                {
-                                    "name": name,
-                                    "arguments": arguments if isinstance(arguments, dict) else {},
-                                    "ok": True,
-                                }
-                            )
+                        add_call(block)
+
+    usage["requests"] = requests
+    return final_text, tool_calls, usage
+
+
+def _collect(events: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
+    """Pull the final text, the game tool calls, and the usage out of pi's event stream.
+
+    Usage is summed over every assistant message: each one carries the tokens of
+    one model request, and the last message's usage alone is only the final turn.
+    Segments are collected in their original order so an action from a killed
+    invocation stays before an action from the invocation that resumed it.
+    """
+    final_text = ""
+    tool_calls: list[dict[str, Any]] = []
+    usage: dict[str, Any] = {field: 0 for field in USAGE_FIELDS}
+    requests = 0
+
+    for segment in _event_segments(events):
+        segment_text, segment_calls, segment_usage = _collect_segment(segment)
+        if segment_text:
+            final_text = segment_text
+        tool_calls.extend(segment_calls)
+        requests += int(segment_usage["requests"])
+        for field in USAGE_FIELDS:
+            usage[field] += int(segment_usage[field])
+
     usage["requests"] = requests
     return final_text, tool_calls, usage
 

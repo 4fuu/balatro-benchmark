@@ -24,6 +24,7 @@ from .events import (
     read_event_stream,
     verified_events,
 )
+from .pi_segments import RecoveryError, verify_recovered_archive
 from .runner import ResultError, validate_server_result
 
 DEFAULT_CONTROL_URL = "http://127.0.0.1:8000/control/agent-exit"
@@ -137,6 +138,10 @@ def verify_run(
             for key, value in embedded.items():
                 if result.get(key) != value:
                     raise RuntimeError(f"result field {key!r} does not match the final event")
+    try:
+        verify_recovered_archive(directory)
+    except RecoveryError as exc:
+        raise RuntimeError(str(exc)) from exc
     return result
 
 

@@ -1,5 +1,6 @@
 import Lenis from 'lenis';
 import { gsap, ScrollTrigger } from './motion';
+import { syncStickyHeads } from './sticky';
 
 const SCROLLBAR_CLASS = 'home-scroll-hidden';
 
@@ -43,13 +44,17 @@ export function attachHomeScroll(): () => void {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let lenis: Lenis | null = null;
 
-  const syncScrollTrigger = () => ScrollTrigger.update();
+  const syncScroll = () => {
+    ScrollTrigger.update();
+    // Lenis moves the table after GSAP animates the nav, before the native scroll event.
+    syncStickyHeads();
+  };
   const tick = (time: number) => lenis?.raf(time * 1000);
 
   const stop = () => {
     homeScrollTo = null;
     if (!lenis) return;
-    lenis.off('scroll', syncScrollTrigger);
+    lenis.off('scroll', syncScroll);
     gsap.ticker.remove(tick);
     lenis.destroy();
     lenis = null;
@@ -63,7 +68,7 @@ export function attachHomeScroll(): () => void {
       autoRaf: false,
       allowNestedScroll: true,
     });
-    lenis.on('scroll', syncScrollTrigger);
+    lenis.on('scroll', syncScroll);
     gsap.ticker.add(tick);
     homeScrollTo = target => lenis?.scrollTo(target);
   };
