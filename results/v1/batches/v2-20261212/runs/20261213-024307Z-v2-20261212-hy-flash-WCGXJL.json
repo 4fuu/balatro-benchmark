@@ -1,0 +1,7598 @@
+{
+ "schema_version": "balatro-bench/run/v1",
+ "standard": "v2",
+ "run_id": "20261213-024307Z-v2-20261212-hy-flash-WCGXJL",
+ "model_key": "hy-flash",
+ "seed": "WCGXJL",
+ "scored": true,
+ "replay_verified": true,
+ "outcome": {
+  "won": false,
+  "ending": "game_over",
+  "max_ante": 7,
+  "depth": 7,
+  "rounds_played": 19,
+  "best_hand": 19968,
+  "best_hand_type": "Pair",
+  "dollars": 8,
+  "tool_calls": 136,
+  "invalid_tool_calls": 3,
+  "wall_time_seconds": 631.708
+ },
+ "usage": {
+  "input": 100882,
+  "output": 30280,
+  "cache_read": 11590528,
+  "cache_write": 0,
+  "total": 11721690,
+  "reasoning": 24736
+ },
+ "score": 68.1,
+ "axes": null,
+ "final_board": {
+  "jokers": [
+   "j_half",
+   "j_stuntman",
+   "j_cartomancer",
+   "j_banner"
+  ],
+  "hand_levels": {
+   "Five of a Kind": 1,
+   "Flush": 1,
+   "Flush Five": 1,
+   "Flush House": 1,
+   "Four of a Kind": 1,
+   "Full House": 1,
+   "High Card": 1,
+   "Pair": 3,
+   "Straight": 1,
+   "Straight Flush": 1,
+   "Three of a Kind": 2,
+   "Two Pair": 1
+  },
+  "vouchers": [],
+  "dollars": 8
+ },
+ "build_changes": [
+  {
+   "seq": 1,
+   "ante": 1,
+   "round": 0,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Five of a Kind": 1,
+    "Flush": 1,
+    "Flush Five": 1,
+    "Flush House": 1,
+    "Four of a Kind": 1,
+    "Full House": 1,
+    "High Card": 1,
+    "Pair": 1,
+    "Straight": 1,
+    "Straight Flush": 1,
+    "Three of a Kind": 1,
+    "Two Pair": 1
+   }
+  },
+  {
+   "seq": 58,
+   "ante": 1,
+   "round": 2,
+   "added_jokers": [
+    "j_half"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 84,
+   "ante": 2,
+   "round": 4,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Pair": 2
+   }
+  },
+  {
+   "seq": 98,
+   "ante": 2,
+   "round": 5,
+   "added_jokers": [
+    "j_stuntman"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 124,
+   "ante": 3,
+   "round": 7,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Pair": 3
+   }
+  },
+  {
+   "seq": 135,
+   "ante": 4,
+   "round": 8,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Pair": 2
+   }
+  },
+  {
+   "seq": 157,
+   "ante": 4,
+   "round": 9,
+   "added_jokers": [
+    "j_cartomancer"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 210,
+   "ante": 5,
+   "round": 12,
+   "added_jokers": [
+    "j_banner"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 223,
+   "ante": 5,
+   "round": 13,
+   "added_jokers": [
+    "j_gros_michel"
+   ],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {}
+  },
+  {
+   "seq": 260,
+   "ante": 6,
+   "round": 15,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Three of a Kind": 2
+   }
+  },
+  {
+   "seq": 295,
+   "ante": 7,
+   "round": 17,
+   "added_jokers": [],
+   "removed_jokers": [],
+   "added_vouchers": [],
+   "hand_levels": {
+    "Pair": 3
+   }
+  },
+  {
+   "seq": 308,
+   "ante": 7,
+   "round": 18,
+   "added_jokers": [],
+   "removed_jokers": [
+    "j_gros_michel"
+   ],
+   "added_vouchers": [],
+   "hand_levels": {}
+  }
+ ],
+ "tool_counts": {
+  "balatro_select_blind": 19,
+  "balatro_play_hand": 34,
+  "balatro_cash_out": 18,
+  "balatro_open_booster": 8,
+  "balatro_skip_pack": 3,
+  "balatro_next_round": 18,
+  "balatro_discard_hand": 4,
+  "balatro_reroll_shop": 10,
+  "balatro_buy_card": 7,
+  "balatro_use_consumable": 7,
+  "balatro_pick_pack_card": 6,
+  "balatro_skip_blind": 2
+ },
+ "timeline": [
+  {
+   "seq": 21,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "selecting_hand",
+   "dollars": 4,
+   "score_total": null,
+   "hand_type": null,
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 300,
+   "round_chips": 0,
+   "hand": [
+    {
+     "r": "A",
+     "s": "H"
+    },
+    {
+     "r": "K",
+     "s": "C"
+    },
+    {
+     "r": "J",
+     "s": "C"
+    },
+    {
+     "r": "9",
+     "s": "C"
+    },
+    {
+     "r": "7",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "D"
+    },
+    {
+     "r": "3",
+     "s": "D"
+    }
+   ]
+  },
+  {
+   "seq": 23,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "round_eval",
+   "dollars": 4,
+   "score_total": 300,
+   "hand_type": "Flush",
+   "round_chips": 300,
+   "score_chips": 75,
+   "score_mult": 4,
+   "played": [
+    "♣K",
+    "♣J",
+    "♣9",
+    "♣7",
+    "♣4"
+   ]
+  },
+  {
+   "seq": 25,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "shop",
+   "dollars": 10,
+   "score_total": 300,
+   "hand_type": "Flush",
+   "round_chips": 0,
+   "score_chips": 75,
+   "score_mult": 4,
+   "shop": {
+    "cards": [
+     {
+      "k": "j_zany",
+      "n": "j_zany",
+      "cost": 4
+     },
+     {
+      "k": "j_fibonacci",
+      "n": "j_fibonacci",
+      "cost": 8
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_buffoon_normal_1",
+      "n": "p_buffoon_normal_1",
+      "cost": 4
+     },
+     {
+      "k": "p_standard_jumbo_1",
+      "n": "p_standard_jumbo_1",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 29,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "pack_opening",
+   "dollars": 6,
+   "score_total": 300,
+   "hand_type": "Flush",
+   "round_chips": 0,
+   "score_chips": 75,
+   "score_mult": 4
+  },
+  {
+   "seq": 32,
+   "name": "balatro_skip_pack",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "shop",
+   "dollars": 6,
+   "score_total": 300,
+   "hand_type": "Flush",
+   "round_chips": 0,
+   "score_chips": 75,
+   "score_mult": 4,
+   "shop": {
+    "cards": [
+     {
+      "k": "j_zany",
+      "n": "j_zany",
+      "cost": 4
+     },
+     {
+      "k": "j_fibonacci",
+      "n": "j_fibonacci",
+      "cost": 8
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_jumbo_1",
+      "n": "p_standard_jumbo_1",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 34,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 1,
+   "round": 1,
+   "phase": "blind_select",
+   "dollars": 6,
+   "score_total": 300,
+   "hand_type": "Flush",
+   "round_chips": 0,
+   "score_chips": 75,
+   "score_mult": 4
+  },
+  {
+   "seq": 36,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 6,
+   "score_total": 300,
+   "hand_type": "Flush",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 450,
+   "round_chips": 0,
+   "score_chips": 75,
+   "score_mult": 4,
+   "hand": [
+    {
+     "r": "10",
+     "s": "S"
+    },
+    {
+     "r": "8",
+     "s": "H"
+    },
+    {
+     "r": "8",
+     "s": "C"
+    },
+    {
+     "r": "7",
+     "s": "S"
+    },
+    {
+     "r": "5",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "H"
+    },
+    {
+     "r": "2",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "D"
+    }
+   ]
+  },
+  {
+   "seq": 38,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 6,
+   "score_total": 300,
+   "hand_type": "Flush",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 450,
+   "round_chips": 0,
+   "score_chips": 75,
+   "score_mult": 4,
+   "played": [
+    "♠T",
+    "♠7",
+    "♣5"
+   ],
+   "hand": [
+    {
+     "r": "J",
+     "s": "C"
+    },
+    {
+     "r": "10",
+     "s": "C"
+    },
+    {
+     "r": "8",
+     "s": "H"
+    },
+    {
+     "r": "8",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "H"
+    },
+    {
+     "r": "4",
+     "s": "D"
+    },
+    {
+     "r": "2",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "D"
+    }
+   ]
+  },
+  {
+   "seq": 40,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 6,
+   "score_total": 88,
+   "hand_type": "Two Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 450,
+   "round_chips": 88,
+   "score_chips": 44,
+   "score_mult": 2,
+   "played": [
+    "♥8",
+    "♣8",
+    "♥4",
+    "♦4"
+   ],
+   "hand": [
+    {
+     "r": "Q",
+     "s": "H"
+    },
+    {
+     "r": "J",
+     "s": "C"
+    },
+    {
+     "r": "10",
+     "s": "C"
+    },
+    {
+     "r": "6",
+     "s": "C"
+    },
+    {
+     "r": "5",
+     "s": "D"
+    },
+    {
+     "r": "3",
+     "s": "D"
+    },
+    {
+     "r": "2",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "D"
+    }
+   ]
+  },
+  {
+   "seq": 42,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 6,
+   "score_total": 88,
+   "hand_type": "Two Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 450,
+   "round_chips": 88,
+   "score_chips": 44,
+   "score_mult": 2,
+   "played": [
+    "♥Q",
+    "♣J",
+    "♣T",
+    "♣6",
+    "♦5"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "H"
+    },
+    {
+     "r": "K",
+     "s": "S"
+    },
+    {
+     "r": "K",
+     "s": "H"
+    },
+    {
+     "r": "9",
+     "s": "C"
+    },
+    {
+     "r": "6",
+     "s": "S"
+    },
+    {
+     "r": "3",
+     "s": "D"
+    },
+    {
+     "r": "2",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "D"
+    }
+   ]
+  },
+  {
+   "seq": 44,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 6,
+   "score_total": 88,
+   "hand_type": "Two Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 450,
+   "round_chips": 88,
+   "score_chips": 44,
+   "score_mult": 2,
+   "played": [
+    "♠K",
+    "♣9",
+    "♠6",
+    "♦3",
+    "♣2"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "H"
+    },
+    {
+     "r": "K",
+     "s": "H"
+    },
+    {
+     "r": "Q",
+     "s": "S"
+    },
+    {
+     "r": "9",
+     "s": "H"
+    },
+    {
+     "r": "5",
+     "s": "S"
+    },
+    {
+     "r": "3",
+     "s": "H"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    },
+    {
+     "r": "2",
+     "s": "D"
+    }
+   ]
+  },
+  {
+   "seq": 46,
+   "name": "balatro_discard_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 6,
+   "score_total": 88,
+   "hand_type": "Two Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 450,
+   "round_chips": 88,
+   "score_chips": 44,
+   "score_mult": 2,
+   "played": [
+    "♠Q",
+    "♠5",
+    "♠2",
+    "♦2"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "H"
+    },
+    {
+     "r": "K",
+     "s": "H"
+    },
+    {
+     "r": "9",
+     "s": "S"
+    },
+    {
+     "r": "9",
+     "s": "H"
+    },
+    {
+     "r": "9",
+     "s": "D"
+    },
+    {
+     "r": "7",
+     "s": "C"
+    },
+    {
+     "r": "7",
+     "s": "D"
+    },
+    {
+     "r": "3",
+     "s": "H"
+    }
+   ]
+  },
+  {
+   "seq": 48,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "selecting_hand",
+   "dollars": 6,
+   "score_total": 324,
+   "hand_type": "Full House",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 450,
+   "round_chips": 412,
+   "score_chips": 81,
+   "score_mult": 4,
+   "played": [
+    "♠9",
+    "♥9",
+    "♦9",
+    "♣7",
+    "♦7"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "H"
+    },
+    {
+     "r": "K",
+     "s": "H"
+    },
+    {
+     "r": "J",
+     "s": "H"
+    },
+    {
+     "r": "J",
+     "s": "D"
+    },
+    {
+     "r": "7",
+     "s": "H"
+    },
+    {
+     "r": "6",
+     "s": "H"
+    },
+    {
+     "r": "4",
+     "s": "C"
+    },
+    {
+     "r": "3",
+     "s": "H"
+    }
+   ]
+  },
+  {
+   "seq": 50,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "round_eval",
+   "dollars": 6,
+   "score_total": 60,
+   "hand_type": "Pair",
+   "round_chips": 472,
+   "score_chips": 30,
+   "score_mult": 2,
+   "played": [
+    "♥J",
+    "♦J"
+   ]
+  },
+  {
+   "seq": 52,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "shop",
+   "dollars": 12,
+   "score_total": 60,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 30,
+   "score_mult": 2,
+   "shop": {
+    "cards": [
+     {
+      "k": "c_mars",
+      "n": "c_mars",
+      "cost": 3
+     },
+     {
+      "k": "j_reserved_parking",
+      "n": "j_reserved_parking",
+      "cost": 6
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_4",
+      "n": "p_standard_normal_4",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_jumbo_2",
+      "n": "p_celestial_jumbo_2",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 55,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "shop",
+   "dollars": 7,
+   "score_total": 60,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 30,
+   "score_mult": 2,
+   "shop": {
+    "cards": [
+     {
+      "k": "j_astronomer",
+      "n": "j_astronomer",
+      "cost": 8
+     },
+     {
+      "k": "j_half",
+      "n": "j_half",
+      "cost": 7,
+      "ed": "foil"
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_4",
+      "n": "p_standard_normal_4",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_jumbo_2",
+      "n": "p_celestial_jumbo_2",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 58,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "shop",
+   "dollars": 0,
+   "score_total": 60,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 30,
+   "score_mult": 2,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_astronomer",
+      "n": "j_astronomer",
+      "cost": 8
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_4",
+      "n": "p_standard_normal_4",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_jumbo_2",
+      "n": "p_celestial_jumbo_2",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 60,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 1,
+   "round": 2,
+   "phase": "blind_select",
+   "dollars": 0,
+   "score_total": 60,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 30,
+   "score_mult": 2,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ]
+  },
+  {
+   "seq": 62,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 1,
+   "round": 3,
+   "phase": "selecting_hand",
+   "dollars": 0,
+   "score_total": 60,
+   "hand_type": "Pair",
+   "blind_key": "bl_goad",
+   "blind_name": "The Goad",
+   "blind_target": 600,
+   "round_chips": 0,
+   "score_chips": 30,
+   "score_mult": 2,
+   "hand": [
+    {
+     "r": "A",
+     "s": "H"
+    },
+    {
+     "r": "A",
+     "s": "D"
+    },
+    {
+     "r": "Q",
+     "s": "C"
+    },
+    {
+     "r": "10",
+     "s": "S",
+     "d": true
+    },
+    {
+     "r": "9",
+     "s": "C"
+    },
+    {
+     "r": "8",
+     "s": "S",
+     "d": true
+    },
+    {
+     "r": "8",
+     "s": "D"
+    },
+    {
+     "r": "6",
+     "s": "S",
+     "d": true
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ]
+  },
+  {
+   "seq": 64,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 3,
+   "phase": "round_eval",
+   "dollars": 0,
+   "score_total": 1804,
+   "hand_type": "Pair",
+   "round_chips": 1804,
+   "score_chips": 82,
+   "score_mult": 22,
+   "played": [
+    "♥A",
+    "♦A"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ]
+  },
+  {
+   "seq": 66,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 2,
+   "round": 3,
+   "phase": "shop",
+   "dollars": 8,
+   "score_total": 1804,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 82,
+   "score_mult": 22,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "c_uranus",
+      "n": "c_uranus",
+      "cost": 3
+     },
+     {
+      "k": "j_gros_michel",
+      "n": "j_gros_michel",
+      "cost": 5
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_normal_4",
+      "n": "p_arcana_normal_4",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_mega_2",
+      "n": "p_celestial_mega_2",
+      "cost": 8
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 69,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 2,
+   "round": 3,
+   "phase": "shop",
+   "dollars": 3,
+   "score_total": 1804,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 82,
+   "score_mult": 22,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_cloud_9",
+      "n": "j_cloud_9",
+      "cost": 7
+     },
+     {
+      "k": "j_business",
+      "n": "j_business",
+      "cost": 4
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_normal_4",
+      "n": "p_arcana_normal_4",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_mega_2",
+      "n": "p_celestial_mega_2",
+      "cost": 8
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 72,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 2,
+   "round": 3,
+   "phase": "blind_select",
+   "dollars": 3,
+   "score_total": 1804,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 82,
+   "score_mult": 22,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ]
+  },
+  {
+   "seq": 74,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "selecting_hand",
+   "dollars": 3,
+   "score_total": 1804,
+   "hand_type": "Pair",
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 800,
+   "round_chips": 0,
+   "score_chips": 82,
+   "score_mult": 22,
+   "hand": [
+    {
+     "r": "10",
+     "s": "S"
+    },
+    {
+     "r": "10",
+     "s": "C"
+    },
+    {
+     "r": "10",
+     "s": "D"
+    },
+    {
+     "r": "9",
+     "s": "S"
+    },
+    {
+     "r": "7",
+     "s": "H"
+    },
+    {
+     "r": "4",
+     "s": "S"
+    },
+    {
+     "r": "2",
+     "s": "H"
+    },
+    {
+     "r": "2",
+     "s": "C"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ]
+  },
+  {
+   "seq": 76,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "round_eval",
+   "dollars": 3,
+   "score_total": 2530,
+   "hand_type": "Three of a Kind",
+   "round_chips": 2530,
+   "score_chips": 110,
+   "score_mult": 23,
+   "played": [
+    "♠T",
+    "♣T",
+    "♦T"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ]
+  },
+  {
+   "seq": 78,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "shop",
+   "dollars": 9,
+   "score_total": 2530,
+   "hand_type": "Three of a Kind",
+   "round_chips": 0,
+   "score_chips": 110,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_chaos",
+      "n": "j_chaos",
+      "cost": 4
+     },
+     {
+      "k": "c_mercury",
+      "n": "c_mercury",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_1",
+      "n": "p_arcana_jumbo_1",
+      "cost": 6
+     },
+     {
+      "k": "p_standard_jumbo_1",
+      "n": "p_standard_jumbo_1",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 81,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "shop",
+   "dollars": 6,
+   "score_total": 2530,
+   "hand_type": "Three of a Kind",
+   "round_chips": 0,
+   "score_chips": 110,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_mercury",
+     "n": "c_mercury"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_chaos",
+      "n": "j_chaos",
+      "cost": 4
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_1",
+      "n": "p_arcana_jumbo_1",
+      "cost": 6
+     },
+     {
+      "k": "p_standard_jumbo_1",
+      "n": "p_standard_jumbo_1",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 84,
+   "name": "balatro_use_consumable",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "shop",
+   "dollars": 6,
+   "score_total": 2530,
+   "hand_type": "Three of a Kind",
+   "round_chips": 0,
+   "score_chips": 110,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_chaos",
+      "n": "j_chaos",
+      "cost": 4
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_1",
+      "n": "p_arcana_jumbo_1",
+      "cost": 6
+     },
+     {
+      "k": "p_standard_jumbo_1",
+      "n": "p_standard_jumbo_1",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 86,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "shop",
+   "dollars": 1,
+   "score_total": 2530,
+   "hand_type": "Three of a Kind",
+   "round_chips": 0,
+   "score_chips": 110,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_egg",
+      "n": "j_egg",
+      "cost": 4
+     },
+     {
+      "k": "j_scary_face",
+      "n": "j_scary_face",
+      "cost": 4
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_1",
+      "n": "p_arcana_jumbo_1",
+      "cost": 6
+     },
+     {
+      "k": "p_standard_jumbo_1",
+      "n": "p_standard_jumbo_1",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 89,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 2,
+   "round": 4,
+   "phase": "blind_select",
+   "dollars": 1,
+   "score_total": 2530,
+   "hand_type": "Three of a Kind",
+   "round_chips": 0,
+   "score_chips": 110,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ]
+  },
+  {
+   "seq": 91,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "selecting_hand",
+   "dollars": 1,
+   "score_total": 2530,
+   "hand_type": "Three of a Kind",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 1200,
+   "round_chips": 0,
+   "score_chips": 110,
+   "score_mult": 23,
+   "hand": [
+    {
+     "r": "A",
+     "s": "C"
+    },
+    {
+     "r": "Q",
+     "s": "H"
+    },
+    {
+     "r": "J",
+     "s": "C"
+    },
+    {
+     "r": "10",
+     "s": "S"
+    },
+    {
+     "r": "10",
+     "s": "H"
+    },
+    {
+     "r": "9",
+     "s": "H"
+    },
+    {
+     "r": "9",
+     "s": "D"
+    },
+    {
+     "r": "7",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ]
+  },
+  {
+   "seq": 93,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "round_eval",
+   "dollars": 1,
+   "score_total": 2185,
+   "hand_type": "Pair",
+   "round_chips": 2185,
+   "score_chips": 95,
+   "score_mult": 23,
+   "played": [
+    "♠T",
+    "♥T"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ]
+  },
+  {
+   "seq": 95,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "shop",
+   "dollars": 8,
+   "score_total": 2185,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 95,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_reserved_parking",
+      "n": "j_reserved_parking",
+      "cost": 6
+     },
+     {
+      "k": "j_stuntman",
+      "n": "j_stuntman",
+      "cost": 7
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_2",
+      "n": "p_arcana_jumbo_2",
+      "cost": 6
+     },
+     {
+      "k": "p_arcana_normal_3",
+      "n": "p_arcana_normal_3",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 98,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "shop",
+   "dollars": 1,
+   "score_total": 2185,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 95,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_reserved_parking",
+      "n": "j_reserved_parking",
+      "cost": 6
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_2",
+      "n": "p_arcana_jumbo_2",
+      "cost": 6
+     },
+     {
+      "k": "p_arcana_normal_3",
+      "n": "p_arcana_normal_3",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 100,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 2,
+   "round": 5,
+   "phase": "blind_select",
+   "dollars": 1,
+   "score_total": 2185,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 95,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 102,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 2,
+   "round": 6,
+   "phase": "selecting_hand",
+   "dollars": 1,
+   "score_total": 2185,
+   "hand_type": "Pair",
+   "blind_key": "bl_head",
+   "blind_name": "The Head",
+   "blind_target": 1600,
+   "round_chips": 0,
+   "score_chips": 95,
+   "score_mult": 23,
+   "hand": [
+    {
+     "r": "A",
+     "s": "C"
+    },
+    {
+     "r": "A",
+     "s": "D"
+    },
+    {
+     "r": "8",
+     "s": "H",
+     "d": true
+    },
+    {
+     "r": "8",
+     "s": "C"
+    },
+    {
+     "r": "7",
+     "s": "H",
+     "d": true
+    },
+    {
+     "r": "5",
+     "s": "H",
+     "d": true
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 104,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 6,
+   "phase": "round_eval",
+   "dollars": 1,
+   "score_total": 7981,
+   "hand_type": "Pair",
+   "round_chips": 7981,
+   "score_chips": 347,
+   "score_mult": 23,
+   "played": [
+    "♣A",
+    "♦A"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 106,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 3,
+   "round": 6,
+   "phase": "shop",
+   "dollars": 9,
+   "score_total": 7981,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 347,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_smiley",
+      "n": "j_smiley",
+      "cost": 4
+     },
+     {
+      "k": "j_castle",
+      "n": "j_castle",
+      "cost": 6
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_2",
+      "n": "p_standard_normal_2",
+      "cost": 4
+     },
+     {
+      "k": "p_arcana_normal_4",
+      "n": "p_arcana_normal_4",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_directors_cut",
+      "n": "v_directors_cut",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 109,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 3,
+   "round": 6,
+   "phase": "shop",
+   "dollars": 4,
+   "score_total": 7981,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 347,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "c_temperance",
+      "n": "c_temperance",
+      "cost": 3
+     },
+     {
+      "k": "j_trio",
+      "n": "j_trio",
+      "cost": 10,
+      "ed": "foil"
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_2",
+      "n": "p_standard_normal_2",
+      "cost": 4
+     },
+     {
+      "k": "p_arcana_normal_4",
+      "n": "p_arcana_normal_4",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_directors_cut",
+      "n": "v_directors_cut",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 112,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 3,
+   "round": 6,
+   "phase": "blind_select",
+   "dollars": 4,
+   "score_total": 7981,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 347,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 114,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "selecting_hand",
+   "dollars": 4,
+   "score_total": 7981,
+   "hand_type": "Pair",
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 2000,
+   "round_chips": 0,
+   "score_chips": 347,
+   "score_mult": 23,
+   "hand": [
+    {
+     "r": "A",
+     "s": "D"
+    },
+    {
+     "r": "10",
+     "s": "S"
+    },
+    {
+     "r": "7",
+     "s": "C"
+    },
+    {
+     "r": "5",
+     "s": "H"
+    },
+    {
+     "r": "4",
+     "s": "S"
+    },
+    {
+     "r": "3",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 116,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "round_eval",
+   "dollars": 4,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 6636,
+   "score_chips": 316,
+   "score_mult": 21,
+   "played": [
+    "♦A"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 118,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "shop",
+   "dollars": 10,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_lusty_joker",
+      "n": "j_lusty_joker",
+      "cost": 5
+     },
+     {
+      "k": "c_mars",
+      "n": "c_mars",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_celestial_normal_3",
+      "n": "p_celestial_normal_3",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_jumbo_2",
+      "n": "p_celestial_jumbo_2",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_directors_cut",
+      "n": "v_directors_cut",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 121,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "pack_opening",
+   "dollars": 4,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 124,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "shop",
+   "dollars": 4,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_lusty_joker",
+      "n": "j_lusty_joker",
+      "cost": 5
+     },
+     {
+      "k": "c_mars",
+      "n": "c_mars",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_celestial_normal_3",
+      "n": "p_celestial_normal_3",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_directors_cut",
+      "n": "v_directors_cut",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 127,
+   "name": "balatro_skip_blind",
+   "ok": false,
+   "ante": 3,
+   "round": 7,
+   "phase": "shop",
+   "dollars": 4,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21
+  },
+  {
+   "seq": 128,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "blind_select",
+   "dollars": 4,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 130,
+   "name": "balatro_skip_blind",
+   "ok": true,
+   "ante": 3,
+   "round": 7,
+   "phase": "blind_select",
+   "dollars": 8,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 133,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 3,
+   "round": 8,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "blind_key": "bl_arm",
+   "blind_name": "The Arm",
+   "blind_target": 4000,
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "hand": [
+    {
+     "r": "Q",
+     "s": "S"
+    },
+    {
+     "r": "J",
+     "s": "S"
+    },
+    {
+     "r": "9",
+     "s": "H"
+    },
+    {
+     "r": "8",
+     "s": "S"
+    },
+    {
+     "r": "8",
+     "s": "C"
+    },
+    {
+     "r": "6",
+     "s": "H"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 135,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 8,
+   "phase": "round_eval",
+   "dollars": 8,
+   "score_total": 7843,
+   "hand_type": "Pair",
+   "round_chips": 7843,
+   "score_chips": 341,
+   "score_mult": 23,
+   "played": [
+    "♠8",
+    "♣8"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 137,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 4,
+   "round": 8,
+   "phase": "shop",
+   "dollars": 17,
+   "score_total": 7843,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 341,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_troubadour",
+      "n": "j_troubadour",
+      "cost": 6
+     },
+     {
+      "k": "j_hologram",
+      "n": "j_hologram",
+      "cost": 7
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_normal_1",
+      "n": "p_arcana_normal_1",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_normal_2",
+      "n": "p_celestial_normal_2",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_magic_trick",
+      "n": "v_magic_trick",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 140,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 4,
+   "round": 8,
+   "phase": "shop",
+   "dollars": 12,
+   "score_total": 7843,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 341,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "c_venus",
+      "n": "c_venus",
+      "cost": 3
+     },
+     {
+      "k": "j_shortcut",
+      "n": "j_shortcut",
+      "cost": 7
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_normal_1",
+      "n": "p_arcana_normal_1",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_normal_2",
+      "n": "p_celestial_normal_2",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_magic_trick",
+      "n": "v_magic_trick",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 143,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 4,
+   "round": 8,
+   "phase": "blind_select",
+   "dollars": 12,
+   "score_total": 7843,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 341,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 145,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "selecting_hand",
+   "dollars": 12,
+   "score_total": 7843,
+   "hand_type": "Pair",
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 5000,
+   "round_chips": 0,
+   "score_chips": 341,
+   "score_mult": 23,
+   "hand": [
+    {
+     "r": "J",
+     "s": "S"
+    },
+    {
+     "r": "10",
+     "s": "H"
+    },
+    {
+     "r": "10",
+     "s": "D"
+    },
+    {
+     "r": "6",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "C"
+    },
+    {
+     "r": "3",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 147,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "round_eval",
+   "dollars": 12,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "round_chips": 7935,
+   "score_chips": 345,
+   "score_mult": 23,
+   "played": [
+    "♥T",
+    "♦T"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ]
+  },
+  {
+   "seq": 151,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "shop",
+   "dollars": 20,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_faceless",
+      "n": "j_faceless",
+      "cost": 4
+     },
+     {
+      "k": "c_sun",
+      "n": "c_sun",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_1",
+      "n": "p_arcana_jumbo_1",
+      "cost": 6
+     },
+     {
+      "k": "p_standard_jumbo_2",
+      "n": "p_standard_jumbo_2",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_magic_trick",
+      "n": "v_magic_trick",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 154,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "shop",
+   "dollars": 15,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_cartomancer",
+      "n": "j_cartomancer",
+      "cost": 6
+     },
+     {
+      "k": "c_jupiter",
+      "n": "c_jupiter",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_1",
+      "n": "p_arcana_jumbo_1",
+      "cost": 6
+     },
+     {
+      "k": "p_standard_jumbo_2",
+      "n": "p_standard_jumbo_2",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_magic_trick",
+      "n": "v_magic_trick",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 157,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "shop",
+   "dollars": 9,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "c_jupiter",
+      "n": "c_jupiter",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_1",
+      "n": "p_arcana_jumbo_1",
+      "cost": 6
+     },
+     {
+      "k": "p_standard_jumbo_2",
+      "n": "p_standard_jumbo_2",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_magic_trick",
+      "n": "v_magic_trick",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 159,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 4,
+   "round": 9,
+   "phase": "blind_select",
+   "dollars": 9,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ]
+  },
+  {
+   "seq": 161,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "selecting_hand",
+   "dollars": 9,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 7500,
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23,
+   "hand": [
+    {
+     "r": "K",
+     "s": "D"
+    },
+    {
+     "r": "Q",
+     "s": "D"
+    },
+    {
+     "r": "J",
+     "s": "H"
+    },
+    {
+     "r": "10",
+     "s": "S"
+    },
+    {
+     "r": "9",
+     "s": "S"
+    },
+    {
+     "r": "8",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_magician",
+     "n": "c_magician"
+    }
+   ]
+  },
+  {
+   "seq": 163,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "selecting_hand",
+   "dollars": 9,
+   "score_total": 6615,
+   "hand_type": "High Card",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 7500,
+   "round_chips": 6615,
+   "score_chips": 315,
+   "score_mult": 21,
+   "played": [
+    "♦K"
+   ],
+   "hand": [
+    {
+     "r": "Q",
+     "s": "H"
+    },
+    {
+     "r": "Q",
+     "s": "D"
+    },
+    {
+     "r": "J",
+     "s": "H"
+    },
+    {
+     "r": "10",
+     "s": "S"
+    },
+    {
+     "r": "9",
+     "s": "S"
+    },
+    {
+     "r": "8",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_magician",
+     "n": "c_magician"
+    }
+   ]
+  },
+  {
+   "seq": 165,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "round_eval",
+   "dollars": 9,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "round_chips": 14550,
+   "score_chips": 345,
+   "score_mult": 23,
+   "played": [
+    "♥Q",
+    "♦Q"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_magician",
+     "n": "c_magician"
+    }
+   ]
+  },
+  {
+   "seq": 167,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "shop",
+   "dollars": 16,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_magician",
+     "n": "c_magician"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_cloud_9",
+      "n": "j_cloud_9",
+      "cost": 7
+     },
+     {
+      "k": "j_todo_list",
+      "n": "j_todo_list",
+      "cost": 4
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_4",
+      "n": "p_standard_normal_4",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_normal_1",
+      "n": "p_celestial_normal_1",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_magic_trick",
+      "n": "v_magic_trick",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 170,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "shop",
+   "dollars": 11,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_magician",
+     "n": "c_magician"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "c_uranus",
+      "n": "c_uranus",
+      "cost": 3
+     },
+     {
+      "k": "j_marble",
+      "n": "j_marble",
+      "cost": 6
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_4",
+      "n": "p_standard_normal_4",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_normal_1",
+      "n": "p_celestial_normal_1",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_magic_trick",
+      "n": "v_magic_trick",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 174,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 4,
+   "round": 10,
+   "phase": "blind_select",
+   "dollars": 11,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_magician",
+     "n": "c_magician"
+    }
+   ]
+  },
+  {
+   "seq": 176,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "selecting_hand",
+   "dollars": 11,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "blind_key": "bl_wheel",
+   "blind_name": "The Wheel",
+   "blind_target": 10000,
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23,
+   "hand": [
+    {
+     "r": "9",
+     "s": "H"
+    },
+    {
+     "r": "?",
+     "s": "?",
+     "f": true
+    },
+    {
+     "r": "6",
+     "s": "D"
+    },
+    {
+     "r": "5",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "S"
+    },
+    {
+     "r": "2",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_magician",
+     "n": "c_magician"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 178,
+   "name": "balatro_use_consumable",
+   "ok": false,
+   "ante": 4,
+   "round": 11,
+   "phase": "selecting_hand",
+   "dollars": 11,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "blind_key": "bl_wheel",
+   "blind_target": 10000,
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23
+  },
+  {
+   "seq": 179,
+   "name": "balatro_use_consumable",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "selecting_hand",
+   "dollars": 11,
+   "score_total": 7935,
+   "hand_type": "Pair",
+   "blind_key": "bl_wheel",
+   "blind_name": "The Wheel",
+   "blind_target": 10000,
+   "round_chips": 0,
+   "score_chips": 345,
+   "score_mult": 23,
+   "hand": [
+    {
+     "r": "9",
+     "s": "H",
+     "e": "m_lucky"
+    },
+    {
+     "r": "?",
+     "s": "?",
+     "f": true
+    },
+    {
+     "r": "6",
+     "s": "D"
+    },
+    {
+     "r": "5",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "S"
+    },
+    {
+     "r": "2",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 181,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 4,
+   "round": 11,
+   "phase": "selecting_hand",
+   "dollars": 11,
+   "score_total": 6594,
+   "hand_type": "High Card",
+   "blind_key": "bl_wheel",
+   "blind_name": "The Wheel",
+   "blind_target": 10000,
+   "round_chips": 6594,
+   "score_chips": 314,
+   "score_mult": 21,
+   "played": [
+    "♥9"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "D"
+    },
+    {
+     "r": "?",
+     "s": "?",
+     "f": true
+    },
+    {
+     "r": "6",
+     "s": "D"
+    },
+    {
+     "r": "5",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "S"
+    },
+    {
+     "r": "2",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 183,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 11,
+   "phase": "round_eval",
+   "dollars": 11,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 13230,
+   "score_chips": 316,
+   "score_mult": 21,
+   "played": [
+    "♦A"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 185,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 5,
+   "round": 11,
+   "phase": "shop",
+   "dollars": 20,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_merry_andy",
+      "n": "j_merry_andy",
+      "cost": 7
+     },
+     {
+      "k": "c_pluto",
+      "n": "c_pluto",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_celestial_normal_1",
+      "n": "p_celestial_normal_1",
+      "cost": 4
+     },
+     {
+      "k": "p_spectral_mega_1",
+      "n": "p_spectral_mega_1",
+      "cost": 8
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hieroglyph",
+      "n": "v_hieroglyph",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 188,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 5,
+   "round": 11,
+   "phase": "shop",
+   "dollars": 15,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_hanging_chad",
+      "n": "j_hanging_chad",
+      "cost": 4
+     },
+     {
+      "k": "j_bull",
+      "n": "j_bull",
+      "cost": 6
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_celestial_normal_1",
+      "n": "p_celestial_normal_1",
+      "cost": 4
+     },
+     {
+      "k": "p_spectral_mega_1",
+      "n": "p_spectral_mega_1",
+      "cost": 8
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hieroglyph",
+      "n": "v_hieroglyph",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 191,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 5,
+   "round": 11,
+   "phase": "pack_opening",
+   "dollars": 7,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "hand": [
+    {
+     "r": "K",
+     "s": "C"
+    },
+    {
+     "r": "9",
+     "s": "D"
+    },
+    {
+     "r": "4",
+     "s": "H"
+    },
+    {
+     "r": "3",
+     "s": "H"
+    },
+    {
+     "r": "3",
+     "s": "D"
+    },
+    {
+     "r": "2",
+     "s": "H"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 194,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 5,
+   "round": 11,
+   "phase": "pack_opening",
+   "dollars": 7,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "hand": [
+    {
+     "r": "K",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "H"
+    },
+    {
+     "r": "3",
+     "s": "H"
+    },
+    {
+     "r": "3",
+     "s": "D"
+    },
+    {
+     "r": "2",
+     "s": "H"
+    },
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_wild"
+    },
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_bonus"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 196,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 5,
+   "round": 11,
+   "phase": "shop",
+   "dollars": 7,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_hanging_chad",
+      "n": "j_hanging_chad",
+      "cost": 4
+     },
+     {
+      "k": "j_bull",
+      "n": "j_bull",
+      "cost": 6
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_celestial_normal_1",
+      "n": "p_celestial_normal_1",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hieroglyph",
+      "n": "v_hieroglyph",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 199,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 5,
+   "round": 11,
+   "phase": "blind_select",
+   "dollars": 7,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 201,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "selecting_hand",
+   "dollars": 7,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 11000,
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "hand": [
+    {
+     "r": "A",
+     "s": "D"
+    },
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_bonus"
+    },
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_bonus"
+    },
+    {
+     "r": "9",
+     "s": "S"
+    },
+    {
+     "r": "7",
+     "s": "D"
+    },
+    {
+     "r": "2",
+     "s": "C"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 203,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "selecting_hand",
+   "dollars": 7,
+   "score_total": 9729,
+   "hand_type": "Three of a Kind",
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 11000,
+   "round_chips": 9729,
+   "score_chips": 423,
+   "score_mult": 23,
+   "played": [
+    "♦A",
+    "♦A",
+    "♦A"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "C"
+    },
+    {
+     "r": "K",
+     "s": "S"
+    },
+    {
+     "r": "9",
+     "s": "S"
+    },
+    {
+     "r": "7",
+     "s": "D"
+    },
+    {
+     "r": "5",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "C"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 205,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "round_eval",
+   "dollars": 7,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 16365,
+   "score_chips": 316,
+   "score_mult": 21,
+   "played": [
+    "♣A"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 207,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "shop",
+   "dollars": 13,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_banner",
+      "n": "j_banner",
+      "cost": 5
+     },
+     {
+      "k": "j_lusty_joker",
+      "n": "j_lusty_joker",
+      "cost": 5
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_3",
+      "n": "p_standard_normal_3",
+      "cost": 4
+     },
+     {
+      "k": "p_arcana_normal_3",
+      "n": "p_arcana_normal_3",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hieroglyph",
+      "n": "v_hieroglyph",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 210,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "shop",
+   "dollars": 8,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_lusty_joker",
+      "n": "j_lusty_joker",
+      "cost": 5
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_3",
+      "n": "p_standard_normal_3",
+      "cost": 4
+     },
+     {
+      "k": "p_arcana_normal_3",
+      "n": "p_arcana_normal_3",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hieroglyph",
+      "n": "v_hieroglyph",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 212,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 5,
+   "round": 12,
+   "phase": "blind_select",
+   "dollars": 8,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 214,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 6636,
+   "hand_type": "High Card",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 16500,
+   "round_chips": 0,
+   "score_chips": 316,
+   "score_mult": 21,
+   "hand": [
+    {
+     "r": "A",
+     "s": "D"
+    },
+    {
+     "r": "Q",
+     "s": "D"
+    },
+    {
+     "r": "8",
+     "s": "H"
+    },
+    {
+     "r": "7",
+     "s": "S"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    },
+    {
+     "r": "2",
+     "s": "C"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 216,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 10327,
+   "hand_type": "Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 16500,
+   "round_chips": 10327,
+   "score_chips": 449,
+   "score_mult": 23,
+   "played": [
+    "♠2",
+    "♣2"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "D"
+    },
+    {
+     "r": "K",
+     "s": "H"
+    },
+    {
+     "r": "Q",
+     "s": "D"
+    },
+    {
+     "r": "8",
+     "s": "H"
+    },
+    {
+     "r": "7",
+     "s": "S"
+    },
+    {
+     "r": "3",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 218,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "round_eval",
+   "dollars": 8,
+   "score_total": 9156,
+   "hand_type": "High Card",
+   "round_chips": 19483,
+   "score_chips": 436,
+   "score_mult": 21,
+   "played": [
+    "♦A"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 220,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "shop",
+   "dollars": 15,
+   "score_total": 9156,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 436,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_delayed_grat",
+      "n": "j_delayed_grat",
+      "cost": 4
+     },
+     {
+      "k": "j_gros_michel",
+      "n": "j_gros_michel",
+      "cost": 5
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_2",
+      "n": "p_arcana_jumbo_2",
+      "cost": 6
+     },
+     {
+      "k": "p_standard_jumbo_1",
+      "n": "p_standard_jumbo_1",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hieroglyph",
+      "n": "v_hieroglyph",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 223,
+   "name": "balatro_buy_card",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "shop",
+   "dollars": 10,
+   "score_total": 9156,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 436,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_delayed_grat",
+      "n": "j_delayed_grat",
+      "cost": 4
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_jumbo_2",
+      "n": "p_arcana_jumbo_2",
+      "cost": 6
+     },
+     {
+      "k": "p_standard_jumbo_1",
+      "n": "p_standard_jumbo_1",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hieroglyph",
+      "n": "v_hieroglyph",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 225,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 5,
+   "round": 13,
+   "phase": "blind_select",
+   "dollars": 10,
+   "score_total": 9156,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 436,
+   "score_mult": 21,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 227,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "selecting_hand",
+   "dollars": 10,
+   "score_total": 9156,
+   "hand_type": "High Card",
+   "blind_key": "bl_serpent",
+   "blind_name": "The Serpent",
+   "blind_target": 22000,
+   "round_chips": 0,
+   "score_chips": 436,
+   "score_mult": 21,
+   "hand": [
+    {
+     "r": "A",
+     "s": "H"
+    },
+    {
+     "r": "A",
+     "s": "D"
+    },
+    {
+     "r": "Q",
+     "s": "H"
+    },
+    {
+     "r": "8",
+     "s": "C"
+    },
+    {
+     "r": "8",
+     "s": "D"
+    },
+    {
+     "r": "4",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 229,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 5,
+   "round": 14,
+   "phase": "selecting_hand",
+   "dollars": 10,
+   "score_total": 17746,
+   "hand_type": "Pair",
+   "blind_key": "bl_serpent",
+   "blind_name": "The Serpent",
+   "blind_target": 22000,
+   "round_chips": 17746,
+   "score_chips": 467,
+   "score_mult": 38,
+   "played": [
+    "♥A",
+    "♦A"
+   ],
+   "hand": [
+    {
+     "r": "K",
+     "s": "S"
+    },
+    {
+     "r": "Q",
+     "s": "H"
+    },
+    {
+     "r": "J",
+     "s": "H"
+    },
+    {
+     "r": "9",
+     "s": "S"
+    },
+    {
+     "r": "8",
+     "s": "C"
+    },
+    {
+     "r": "8",
+     "s": "D"
+    },
+    {
+     "r": "4",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 231,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 6,
+   "round": 14,
+   "phase": "round_eval",
+   "dollars": 10,
+   "score_total": 15660,
+   "hand_type": "High Card",
+   "round_chips": 33406,
+   "score_chips": 435,
+   "score_mult": 36,
+   "played": [
+    "♠K"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 233,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 6,
+   "round": 14,
+   "phase": "shop",
+   "dollars": 19,
+   "score_total": 15660,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 435,
+   "score_mult": 36,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_8_ball",
+      "n": "j_8_ball",
+      "cost": 5
+     },
+     {
+      "k": "j_mad",
+      "n": "j_mad",
+      "cost": 4
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_1",
+      "n": "p_standard_normal_1",
+      "cost": 4
+     },
+     {
+      "k": "p_arcana_normal_3",
+      "n": "p_arcana_normal_3",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 236,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 6,
+   "round": 14,
+   "phase": "shop",
+   "dollars": 14,
+   "score_total": 15660,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 435,
+   "score_mult": 36,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_business",
+      "n": "j_business",
+      "cost": 4
+     },
+     {
+      "k": "j_fortune_teller",
+      "n": "j_fortune_teller",
+      "cost": 6
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_1",
+      "n": "p_standard_normal_1",
+      "cost": 4
+     },
+     {
+      "k": "p_arcana_normal_3",
+      "n": "p_arcana_normal_3",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 239,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 6,
+   "round": 14,
+   "phase": "blind_select",
+   "dollars": 14,
+   "score_total": 15660,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 435,
+   "score_mult": 36,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 241,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 6,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 14,
+   "score_total": 15660,
+   "hand_type": "High Card",
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 20000,
+   "round_chips": 0,
+   "score_chips": 435,
+   "score_mult": 36,
+   "hand": [
+    {
+     "r": "A",
+     "s": "D"
+    },
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_bonus"
+    },
+    {
+     "r": "K",
+     "s": "H"
+    },
+    {
+     "r": "Q",
+     "s": "C"
+    },
+    {
+     "r": "3",
+     "s": "D"
+    },
+    {
+     "r": "2",
+     "s": "H"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 243,
+   "name": "balatro_use_consumable",
+   "ok": true,
+   "ante": 6,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 14,
+   "score_total": 15660,
+   "hand_type": "High Card",
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 20000,
+   "round_chips": 0,
+   "score_chips": 435,
+   "score_mult": 36,
+   "hand": [
+    {
+     "r": "A",
+     "s": "D"
+    },
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_bonus"
+    },
+    {
+     "r": "K",
+     "s": "H"
+    },
+    {
+     "r": "Q",
+     "s": "C"
+    },
+    {
+     "r": "3",
+     "s": "D"
+    },
+    {
+     "r": "2",
+     "s": "H",
+     "e": "m_wild"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 245,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 6,
+   "round": 15,
+   "phase": "selecting_hand",
+   "dollars": 14,
+   "score_total": 18886,
+   "hand_type": "Pair",
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 20000,
+   "round_chips": 18886,
+   "score_chips": 497,
+   "score_mult": 38,
+   "played": [
+    "♦A",
+    "♦A"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_bonus"
+    },
+    {
+     "r": "K",
+     "s": "H"
+    },
+    {
+     "r": "Q",
+     "s": "C"
+    },
+    {
+     "r": "10",
+     "s": "H"
+    },
+    {
+     "r": "3",
+     "s": "D"
+    },
+    {
+     "r": "2",
+     "s": "H",
+     "e": "m_wild"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 247,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 6,
+   "round": 15,
+   "phase": "round_eval",
+   "dollars": 14,
+   "score_total": 16776,
+   "hand_type": "High Card",
+   "round_chips": 35662,
+   "score_chips": 466,
+   "score_mult": 36,
+   "played": [
+    "♦A"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 249,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 6,
+   "round": 15,
+   "phase": "shop",
+   "dollars": 21,
+   "score_total": 16776,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 466,
+   "score_mult": 36,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_crafty",
+      "n": "j_crafty",
+      "cost": 4
+     },
+     {
+      "k": "j_droll",
+      "n": "j_droll",
+      "cost": 4
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_celestial_jumbo_2",
+      "n": "p_celestial_jumbo_2",
+      "cost": 6
+     },
+     {
+      "k": "p_buffoon_mega_1",
+      "n": "p_buffoon_mega_1",
+      "cost": 8
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 252,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 6,
+   "round": 15,
+   "phase": "pack_opening",
+   "dollars": 13,
+   "score_total": 16776,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 466,
+   "score_mult": 36,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 255,
+   "name": "balatro_skip_pack",
+   "ok": true,
+   "ante": 6,
+   "round": 15,
+   "phase": "shop",
+   "dollars": 13,
+   "score_total": 16776,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 466,
+   "score_mult": 36,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_crafty",
+      "n": "j_crafty",
+      "cost": 4
+     },
+     {
+      "k": "j_droll",
+      "n": "j_droll",
+      "cost": 4
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_celestial_jumbo_2",
+      "n": "p_celestial_jumbo_2",
+      "cost": 6
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 257,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 6,
+   "round": 15,
+   "phase": "pack_opening",
+   "dollars": 7,
+   "score_total": 16776,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 466,
+   "score_mult": 36,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 260,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 6,
+   "round": 15,
+   "phase": "shop",
+   "dollars": 7,
+   "score_total": 16776,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 466,
+   "score_mult": 36,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_crafty",
+      "n": "j_crafty",
+      "cost": 4
+     },
+     {
+      "k": "j_droll",
+      "n": "j_droll",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 262,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 6,
+   "round": 15,
+   "phase": "blind_select",
+   "dollars": 7,
+   "score_total": 16776,
+   "hand_type": "High Card",
+   "round_chips": 0,
+   "score_chips": 466,
+   "score_mult": 36,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    }
+   ]
+  },
+  {
+   "seq": 264,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 6,
+   "round": 16,
+   "phase": "selecting_hand",
+   "dollars": 7,
+   "score_total": 16776,
+   "hand_type": "High Card",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 30000,
+   "round_chips": 0,
+   "score_chips": 466,
+   "score_mult": 36,
+   "hand": [
+    {
+     "r": "K",
+     "s": "C"
+    },
+    {
+     "r": "7",
+     "s": "S"
+    },
+    {
+     "r": "7",
+     "s": "H"
+    },
+    {
+     "r": "6",
+     "s": "H"
+    },
+    {
+     "r": "6",
+     "s": "D"
+    },
+    {
+     "r": "4",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    },
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 266,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 6,
+   "round": 16,
+   "phase": "selecting_hand",
+   "dollars": 7,
+   "score_total": 17442,
+   "hand_type": "Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 30000,
+   "round_chips": 17442,
+   "score_chips": 459,
+   "score_mult": 38,
+   "played": [
+    "♠7",
+    "♥7"
+   ],
+   "hand": [
+    {
+     "r": "K",
+     "s": "C"
+    },
+    {
+     "r": "Q",
+     "s": "C"
+    },
+    {
+     "r": "6",
+     "s": "H"
+    },
+    {
+     "r": "6",
+     "s": "D"
+    },
+    {
+     "r": "5",
+     "s": "H"
+    },
+    {
+     "r": "4",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    },
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 268,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 6,
+   "round": 16,
+   "phase": "round_eval",
+   "dollars": 7,
+   "score_total": 17366,
+   "hand_type": "Pair",
+   "round_chips": 34808,
+   "score_chips": 457,
+   "score_mult": 38,
+   "played": [
+    "♥6",
+    "♦6"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    },
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 270,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 6,
+   "round": 16,
+   "phase": "shop",
+   "dollars": 14,
+   "score_total": 17366,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 457,
+   "score_mult": 38,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    },
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_wily",
+      "n": "j_wily",
+      "cost": 4
+     },
+     {
+      "k": "j_mr_bones",
+      "n": "j_mr_bones",
+      "cost": 5
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_normal_3",
+      "n": "p_arcana_normal_3",
+      "cost": 4
+     },
+     {
+      "k": "p_buffoon_normal_2",
+      "n": "p_buffoon_normal_2",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 273,
+   "name": "balatro_reroll_shop",
+   "ok": true,
+   "ante": 6,
+   "round": 16,
+   "phase": "shop",
+   "dollars": 9,
+   "score_total": 17366,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 457,
+   "score_mult": 38,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    },
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_ice_cream",
+      "n": "j_ice_cream",
+      "cost": 5
+     },
+     {
+      "k": "j_mad",
+      "n": "j_mad",
+      "cost": 4
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_normal_3",
+      "n": "p_arcana_normal_3",
+      "cost": 4
+     },
+     {
+      "k": "p_buffoon_normal_2",
+      "n": "p_buffoon_normal_2",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_hone",
+      "n": "v_hone",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 276,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 6,
+   "round": 16,
+   "phase": "blind_select",
+   "dollars": 9,
+   "score_total": 17366,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 457,
+   "score_mult": 38,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    },
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 278,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 6,
+   "round": 17,
+   "phase": "selecting_hand",
+   "dollars": 9,
+   "score_total": 17366,
+   "hand_type": "Pair",
+   "blind_key": "bl_window",
+   "blind_name": "The Window",
+   "blind_target": 40000,
+   "round_chips": 0,
+   "score_chips": 457,
+   "score_mult": 38,
+   "hand": [
+    {
+     "r": "A",
+     "s": "D",
+     "d": true
+    },
+    {
+     "r": "K",
+     "s": "S"
+    },
+    {
+     "r": "Q",
+     "s": "S"
+    },
+    {
+     "r": "10",
+     "s": "S"
+    },
+    {
+     "r": "4",
+     "s": "D",
+     "d": true
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_world",
+     "n": "c_world"
+    },
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 281,
+   "name": "balatro_use_consumable",
+   "ok": true,
+   "ante": 6,
+   "round": 17,
+   "phase": "selecting_hand",
+   "dollars": 9,
+   "score_total": 17366,
+   "hand_type": "Pair",
+   "blind_key": "bl_window",
+   "blind_name": "The Window",
+   "blind_target": 40000,
+   "round_chips": 0,
+   "score_chips": 457,
+   "score_mult": 38,
+   "hand": [
+    {
+     "r": "A",
+     "s": "S"
+    },
+    {
+     "r": "K",
+     "s": "S"
+    },
+    {
+     "r": "Q",
+     "s": "S"
+    },
+    {
+     "r": "10",
+     "s": "S"
+    },
+    {
+     "r": "4",
+     "s": "S"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 283,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 6,
+   "round": 17,
+   "phase": "selecting_hand",
+   "dollars": 9,
+   "score_total": 9500,
+   "hand_type": "Flush",
+   "blind_key": "bl_window",
+   "blind_name": "The Window",
+   "blind_target": 40000,
+   "round_chips": 9500,
+   "score_chips": 500,
+   "score_mult": 19,
+   "played": [
+    "♠A",
+    "♠K",
+    "♠Q",
+    "♠T",
+    "♠4"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "C"
+    },
+    {
+     "r": "K",
+     "s": "C"
+    },
+    {
+     "r": "J",
+     "s": "H"
+    },
+    {
+     "r": "5",
+     "s": "S"
+    },
+    {
+     "r": "4",
+     "s": "H"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 285,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 6,
+   "round": 17,
+   "phase": "selecting_hand",
+   "dollars": 9,
+   "score_total": 15696,
+   "hand_type": "High Card",
+   "blind_key": "bl_window",
+   "blind_name": "The Window",
+   "blind_target": 40000,
+   "round_chips": 25196,
+   "score_chips": 436,
+   "score_mult": 36,
+   "played": [
+    "♣A"
+   ],
+   "hand": [
+    {
+     "r": "K",
+     "s": "C"
+    },
+    {
+     "r": "J",
+     "s": "H"
+    },
+    {
+     "r": "5",
+     "s": "S"
+    },
+    {
+     "r": "4",
+     "s": "S"
+    },
+    {
+     "r": "4",
+     "s": "H"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 287,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 7,
+   "round": 17,
+   "phase": "round_eval",
+   "dollars": 9,
+   "score_total": 17214,
+   "hand_type": "Pair",
+   "round_chips": 42410,
+   "score_chips": 453,
+   "score_mult": 38,
+   "played": [
+    "♠4",
+    "♥4"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 289,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 7,
+   "round": 17,
+   "phase": "shop",
+   "dollars": 16,
+   "score_total": 17214,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 453,
+   "score_mult": 38,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "c_lovers",
+      "n": "c_lovers",
+      "cost": 3
+     },
+     {
+      "k": "c_tower",
+      "n": "c_tower",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_normal_4",
+      "n": "p_arcana_normal_4",
+      "cost": 4
+     },
+     {
+      "k": "p_celestial_normal_2",
+      "n": "p_celestial_normal_2",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_overstock_norm",
+      "n": "v_overstock_norm",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 292,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 7,
+   "round": 17,
+   "phase": "pack_opening",
+   "dollars": 12,
+   "score_total": 17214,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 453,
+   "score_mult": 38,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 295,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 7,
+   "round": 17,
+   "phase": "shop",
+   "dollars": 12,
+   "score_total": 17214,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 453,
+   "score_mult": 38,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "c_lovers",
+      "n": "c_lovers",
+      "cost": 3
+     },
+     {
+      "k": "c_tower",
+      "n": "c_tower",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_arcana_normal_4",
+      "n": "p_arcana_normal_4",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_overstock_norm",
+      "n": "v_overstock_norm",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 297,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 7,
+   "round": 17,
+   "phase": "pack_opening",
+   "dollars": 8,
+   "score_total": 17214,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 453,
+   "score_mult": 38,
+   "hand": [
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_bonus"
+    },
+    {
+     "r": "K",
+     "s": "D"
+    },
+    {
+     "r": "9",
+     "s": "H",
+     "e": "m_lucky"
+    },
+    {
+     "r": "6",
+     "s": "H"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    },
+    {
+     "r": "2",
+     "s": "C"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 300,
+   "name": "balatro_pick_pack_card",
+   "ok": true,
+   "ante": 7,
+   "round": 17,
+   "phase": "shop",
+   "dollars": 8,
+   "score_total": 17214,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 453,
+   "score_mult": 38,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "c_lovers",
+      "n": "c_lovers",
+      "cost": 3
+     },
+     {
+      "k": "c_tower",
+      "n": "c_tower",
+      "cost": 3
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_overstock_norm",
+      "n": "v_overstock_norm",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 302,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 7,
+   "round": 17,
+   "phase": "blind_select",
+   "dollars": 8,
+   "score_total": 17214,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 453,
+   "score_mult": 38,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    }
+   ]
+  },
+  {
+   "seq": 304,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 7,
+   "round": 18,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 17214,
+   "hand_type": "Pair",
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 35000,
+   "round_chips": 0,
+   "score_chips": 453,
+   "score_mult": 38,
+   "hand": [
+    {
+     "r": "A",
+     "s": "H"
+    },
+    {
+     "r": "A",
+     "s": "C"
+    },
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_bonus"
+    },
+    {
+     "r": "6",
+     "s": "H"
+    },
+    {
+     "r": "6",
+     "s": "C"
+    },
+    {
+     "r": "5",
+     "s": "D"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 306,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 7,
+   "round": 18,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 19968,
+   "hand_type": "Pair",
+   "blind_key": "bl_small",
+   "blind_name": "Small Blind",
+   "blind_target": 35000,
+   "round_chips": 19968,
+   "score_chips": 512,
+   "score_mult": 39,
+   "played": [
+    "♥A",
+    "♦A"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "C"
+    },
+    {
+     "r": "9",
+     "s": "S"
+    },
+    {
+     "r": "6",
+     "s": "H"
+    },
+    {
+     "r": "6",
+     "s": "C"
+    },
+    {
+     "r": "5",
+     "s": "D"
+    },
+    {
+     "r": "3",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    },
+    {
+     "k": "j_gros_michel",
+     "n": "j_gros_michel"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 308,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 7,
+   "round": 18,
+   "phase": "round_eval",
+   "dollars": 8,
+   "score_total": 18408,
+   "hand_type": "Pair",
+   "round_chips": 38376,
+   "score_chips": 472,
+   "score_mult": 39,
+   "played": [
+    "♥6",
+    "♣6"
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 310,
+   "name": "balatro_cash_out",
+   "ok": true,
+   "ante": 7,
+   "round": 18,
+   "phase": "shop",
+   "dollars": 14,
+   "score_total": 18408,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 472,
+   "score_mult": 39,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_certificate",
+      "n": "j_certificate",
+      "cost": 6
+     },
+     {
+      "k": "c_empress",
+      "n": "c_empress",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_buffoon_jumbo_1",
+      "n": "p_buffoon_jumbo_1",
+      "cost": 6
+     },
+     {
+      "k": "p_standard_normal_4",
+      "n": "p_standard_normal_4",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_overstock_norm",
+      "n": "v_overstock_norm",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 313,
+   "name": "balatro_open_booster",
+   "ok": true,
+   "ante": 7,
+   "round": 18,
+   "phase": "pack_opening",
+   "dollars": 8,
+   "score_total": 18408,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 472,
+   "score_mult": 39,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 316,
+   "name": "balatro_skip_pack",
+   "ok": true,
+   "ante": 7,
+   "round": 18,
+   "phase": "shop",
+   "dollars": 8,
+   "score_total": 18408,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 472,
+   "score_mult": 39,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ],
+   "shop": {
+    "cards": [
+     {
+      "k": "j_certificate",
+      "n": "j_certificate",
+      "cost": 6
+     },
+     {
+      "k": "c_empress",
+      "n": "c_empress",
+      "cost": 3
+     }
+    ],
+    "boosters": [
+     {
+      "k": "p_standard_normal_4",
+      "n": "p_standard_normal_4",
+      "cost": 4
+     }
+    ],
+    "vouchers": [
+     {
+      "k": "v_overstock_norm",
+      "n": "v_overstock_norm",
+      "cost": 10
+     }
+    ]
+   }
+  },
+  {
+   "seq": 318,
+   "name": "balatro_buy_card",
+   "ok": false,
+   "ante": 7,
+   "round": 18,
+   "phase": "shop",
+   "dollars": 8,
+   "score_total": 18408,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 472,
+   "score_mult": 39
+  },
+  {
+   "seq": 319,
+   "name": "balatro_next_round",
+   "ok": true,
+   "ante": 7,
+   "round": 18,
+   "phase": "blind_select",
+   "dollars": 8,
+   "score_total": 18408,
+   "hand_type": "Pair",
+   "round_chips": 0,
+   "score_chips": 472,
+   "score_mult": 39,
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 321,
+   "name": "balatro_select_blind",
+   "ok": true,
+   "ante": 7,
+   "round": 19,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 18408,
+   "hand_type": "Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 52500,
+   "round_chips": 0,
+   "score_chips": 472,
+   "score_mult": 39,
+   "hand": [
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_bonus"
+    },
+    {
+     "r": "9",
+     "s": "H",
+     "e": "m_lucky"
+    },
+    {
+     "r": "8",
+     "s": "D"
+    },
+    {
+     "r": "7",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 323,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 7,
+   "round": 19,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 17794,
+   "hand_type": "High Card",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 52500,
+   "round_chips": 17794,
+   "score_chips": 434,
+   "score_mult": 41,
+   "played": [
+    "♥9"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "S"
+    },
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_bonus"
+    },
+    {
+     "r": "8",
+     "s": "D"
+    },
+    {
+     "r": "7",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 325,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 7,
+   "round": 19,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 12288,
+   "hand_type": "Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 52500,
+   "round_chips": 30082,
+   "score_chips": 512,
+   "score_mult": 24,
+   "played": [
+    "♠A",
+    "♦A"
+   ],
+   "hand": [
+    {
+     "r": "A",
+     "s": "C"
+    },
+    {
+     "r": "A",
+     "s": "D",
+     "e": "m_wild"
+    },
+    {
+     "r": "8",
+     "s": "D"
+    },
+    {
+     "r": "7",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 327,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 7,
+   "round": 19,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 11568,
+   "hand_type": "Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 52500,
+   "round_chips": 41650,
+   "score_chips": 482,
+   "score_mult": 24,
+   "played": [
+    "♣A",
+    "♦A"
+   ],
+   "hand": [
+    {
+     "r": "K",
+     "s": "S"
+    },
+    {
+     "r": "8",
+     "s": "D"
+    },
+    {
+     "r": "7",
+     "s": "C"
+    },
+    {
+     "r": "6",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_fool",
+     "n": "c_fool"
+    },
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 329,
+   "name": "balatro_use_consumable",
+   "ok": true,
+   "ante": 7,
+   "round": 19,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 11568,
+   "hand_type": "Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 52500,
+   "round_chips": 41650,
+   "score_chips": 482,
+   "score_mult": 24,
+   "hand": [
+    {
+     "r": "K",
+     "s": "S"
+    },
+    {
+     "r": "8",
+     "s": "D"
+    },
+    {
+     "r": "7",
+     "s": "C"
+    },
+    {
+     "r": "6",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    },
+    {
+     "k": "c_magician",
+     "n": "c_magician"
+    }
+   ]
+  },
+  {
+   "seq": 333,
+   "name": "balatro_use_consumable",
+   "ok": true,
+   "ante": 7,
+   "round": 19,
+   "phase": "selecting_hand",
+   "dollars": 8,
+   "score_total": 11568,
+   "hand_type": "Pair",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 52500,
+   "round_chips": 41650,
+   "score_chips": 482,
+   "score_mult": 24,
+   "hand": [
+    {
+     "r": "K",
+     "s": "S",
+     "e": "m_lucky"
+    },
+    {
+     "r": "8",
+     "s": "D"
+    },
+    {
+     "r": "7",
+     "s": "C"
+    },
+    {
+     "r": "6",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  },
+  {
+   "seq": 335,
+   "name": "balatro_play_hand",
+   "ok": true,
+   "ante": 7,
+   "round": 19,
+   "phase": "game_over",
+   "dollars": 8,
+   "score_total": 9135,
+   "hand_type": "High Card",
+   "blind_key": "bl_big",
+   "blind_name": "Big Blind",
+   "blind_target": 52500,
+   "round_chips": 50785,
+   "score_chips": 435,
+   "score_mult": 21,
+   "played": [
+    "♠K"
+   ],
+   "hand": [
+    {
+     "r": "8",
+     "s": "D"
+    },
+    {
+     "r": "7",
+     "s": "C"
+    },
+    {
+     "r": "6",
+     "s": "C"
+    },
+    {
+     "r": "4",
+     "s": "C"
+    },
+    {
+     "r": "2",
+     "s": "S"
+    }
+   ],
+   "jokers": [
+    {
+     "k": "j_half",
+     "n": "j_half",
+     "ed": "foil"
+    },
+    {
+     "k": "j_stuntman",
+     "n": "j_stuntman"
+    },
+    {
+     "k": "j_cartomancer",
+     "n": "j_cartomancer"
+    },
+    {
+     "k": "j_banner",
+     "n": "j_banner"
+    }
+   ],
+   "consumables": [
+    {
+     "k": "c_lovers",
+     "n": "c_lovers"
+    }
+   ]
+  }
+ ]
+}
