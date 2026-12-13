@@ -7,7 +7,7 @@ import { RunPerformance } from '../components/RunPerformance';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { latestBatchId, type BundleSelection } from '../lib/data';
 import { formatCompact, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
-import { COPY, GROUP_LABEL, handName, t } from '../lib/i18n';
+import { COPY, GROUP_LABEL, handName, locale, t } from '../lib/i18n';
 import { attachHomeScroll } from '../lib/homeScroll';
 import { afterFlush, ditherDelay, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
 import { flagParam, listParam, writeParam } from '../lib/query';
@@ -252,13 +252,7 @@ export const Home: Component<Props> = props => {
   const selectBatch = (value: string) => {
     setFiltersOpen(false);
     setColumnsOpen(false);
-    setQuery(params => {
-      if (value) params.set('batch', value);
-      else params.delete('batch');
-      // Sort, column, and page keys differ between standards; a carried-over
-      // key would either be ignored or hide the wrong v2 column.
-      for (const key of ['sort', 'asc', 'hide', 'page']) params.delete(key);
-    }, { replace: true });
+    update(params => writeParam(params, 'batch', value));
   };
 
   const providers = createMemo(() => {
@@ -443,12 +437,10 @@ export const Home: Component<Props> = props => {
     ];
   });
 
-  const currentBatchValue = createMemo(() =>
-    props.selection.id === latest() ? '' : props.selection.id,
-  );
-  const selectedBatch = createMemo(() =>
-    props.batches.find(batch => batch.id === props.selection.id),
-  );
+  const currentBatchValue = createMemo(() => {
+    const id = props.selection.id;
+    return id === null || id === latest() ? '' : id;
+  });
   const batchFacts = createMemo(() => {
     const manifest = props.manifest;
     if (manifest.standard !== 'v2') return [];
@@ -463,11 +455,6 @@ export const Home: Component<Props> = props => {
       facts.push({ label: t(COPY.batch.maxSteps), value: String(manifest.max_steps) });
     }
     return facts;
-  });
-  const batchDate = createMemo(() => {
-    const stamp = selectedBatch()?.generated_at ?? props.manifest.generated_at;
-    const date = new Date(stamp);
-    return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
   });
   const sortMark = (key: SortKey) => (
     <Show when={sortKey() === key}>
@@ -597,66 +584,52 @@ export const Home: Component<Props> = props => {
             </p>
           </div>
 
-          <div data-reveal class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Show
-              when={props.batches.length > 0}
-              fallback={
-                <span class="inline-flex items-center gap-2 text-[12px] text-ink-3">
-                  <span class="uppercase tracking-[0.08em]">{t(COPY.batch.label)}</span>
-                  <span class="rounded-full bg-[rgba(245,242,235,0.06)] px-2.5 py-1 text-ink-2">
-                    {t(COPY.batch.archive)}
+          <Show when={props.batches.length > 1 || batchFacts().length > 0}>
+            <div data-reveal class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <Show when={props.batches.length > 1}>
+                <label
+                  for="batch-select"
+                  class="text-[11px] tracking-[0.08em] text-ink-3 uppercase"
+                >
+                  {t(COPY.batch.label)}
+                </label>
+                <span class="relative inline-flex max-w-full items-center">
+                  <select
+                    id="batch-select"
+                    value={currentBatchValue()}
+                    aria-label={t(COPY.batch.label)}
+                    onChange={event => selectBatch(event.currentTarget.value)}
+                    class="dock-control h-[30px] min-w-0 appearance-none truncate border border-[rgba(245,242,235,0.1)] bg-[#10131A] pr-8 pl-3 text-[12px] text-ink [color-scheme:dark] focus:outline-1 focus:outline-cobalt/60"
+                  >
+                    <option value="" selected={currentBatchValue() === ''}>
+                      {t(COPY.batch.latest)} · {latest()}
+                    </option>
+                    <For each={props.batches.filter(batch => batch.id !== latest())}>
+                      {batch => (
+                        <option value={batch.id} selected={currentBatchValue() === batch.id}>
+                          {batch.id} · {batch.runs_scored} {t(COPY.batch.games)}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                  <span
+                    aria-hidden="true"
+                    class="pointer-events-none absolute right-2.5 text-[9px] text-ink-3"
+                  >
+                    ▼
                   </span>
                 </span>
-              }
-            >
-              <label for="batch-select" class="text-[11px] tracking-[0.08em] text-ink-3 uppercase">
-                {t(COPY.batch.label)}
-              </label>
-              <span class="relative inline-flex max-w-full items-center">
-                <select
-                  id="batch-select"
-                  value={currentBatchValue()}
-                  aria-label={t(COPY.batch.label)}
-                  onChange={event => selectBatch(event.currentTarget.value)}
-                  class="dock-control h-[30px] min-w-0 appearance-none truncate border border-[rgba(245,242,235,0.1)] bg-[#10131A] pr-8 pl-3 text-[12px] text-ink [color-scheme:dark] focus:outline-1 focus:outline-cobalt/60"
-                >
-                  <option value="" selected={currentBatchValue() === ''}>
-                    {t(COPY.batch.latest)} · {latest()}
-                  </option>
-                  <For each={props.batches.filter(batch => batch.id !== latest())}>
-                    {batch => (
-                      <option value={batch.id} selected={currentBatchValue() === batch.id}>
-                        {batch.id} · {batch.runs_scored} {t(COPY.batch.games)}
-                      </option>
-                    )}
-                  </For>
-                  <option value="v1" selected={currentBatchValue() === 'v1'}>
-                    {t(COPY.batch.archive)}
-                  </option>
-                </select>
-                <span
-                  aria-hidden="true"
-                  class="pointer-events-none absolute right-2.5 text-[9px] text-ink-3"
-                >
-                  ▼
-                </span>
-              </span>
-            </Show>
+              </Show>
 
-            <Show when={batchDate()}>
-              <span class="text-[11.5px] text-ink-3">
-                {t(COPY.batch.generated)}{' '}
-                <span class="num text-ink-2">{batchDate()}</span>
-              </span>
-            </Show>
-            <For each={batchFacts()}>
-              {fact => (
-                <span class="text-[11.5px] text-ink-3">
-                  {fact.label} <span class="num text-ink-2">{fact.value}</span>
-                </span>
-              )}
-            </For>
-          </div>
+              <For each={batchFacts()}>
+                {fact => (
+                  <span class="text-[11.5px] text-ink-3">
+                    {fact.label} <span class="num text-ink-2">{fact.value}</span>
+                  </span>
+                )}
+              </For>
+            </div>
+          </Show>
 
           <Show when={props.selection.fallback}>
             <p class="mt-3 rounded-[10px] bg-gold/8 px-3 py-2 text-[12.5px] text-gold">
@@ -664,19 +637,6 @@ export const Home: Component<Props> = props => {
               <Show when={props.selection.requested}>
                 <span class="num ml-2 text-[11px]">{props.selection.requested}</span>
               </Show>
-            </p>
-          </Show>
-
-          <Show when={!isV2() && props.batches.length > 0}>
-            <p class="mt-3 rounded-[10px] bg-[rgba(245,242,235,0.04)] px-3 py-2 text-[12px] leading-[1.6] text-ink-2">
-              {t(COPY.batch.archiveNote)}
-              <button
-                type="button"
-                class="ml-2 text-gold underline decoration-gold/40 underline-offset-4 hover:decoration-gold"
-                onClick={() => selectBatch('')}
-              >
-                {t(COPY.batch.latestLink)}
-              </button>
             </p>
           </Show>
 
@@ -746,7 +706,8 @@ export const Home: Component<Props> = props => {
             <span class="num ml-auto text-[12px] text-ink-3">
               <span class="text-ink-2">{rows().length}</span>
               {` ${t(COPY.board.of)} `}
-              {props.leaderboard.models.length} {t(COPY.meta.models)}
+              {props.leaderboard.models.length}{' '}
+              {locale() === 'en' && props.leaderboard.models.length === 1 ? 'model' : t(COPY.meta.models)}
             </span>
           </div>
 

@@ -17,6 +17,27 @@ import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
 
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
 const MAX_ANTE = 9;
+const TESTED_LABEL = { zh: '测试月份', en: 'Tested' };
+const TESTED_TITLE = { zh: '计分对局开局所在的 UTC 月份', en: 'UTC months of scored run starts' };
+const RUN_START_PREFIX = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})Z-.+/;
+
+function testedMonthRange(runs: ModelDetail['runs']): string | null {
+  const months = new Set<string>();
+  for (const run of runs) {
+    if (!run.scored) continue;
+    const match = RUN_START_PREFIX.exec(run.run_id);
+    if (!match) continue;
+    const [, year, month, day, hour, minute, second] = match;
+    const stamp = `${year}-${month}-${day}T${hour}:${minute}:${second}.000Z`;
+    const start = new Date(stamp);
+    if (Number.isFinite(start.getTime()) && start.toISOString() === stamp) {
+      months.add(`${year}-${month}`);
+    }
+  }
+  const sorted = [...months].sort();
+  if (!sorted.length) return null;
+  return sorted.length === 1 ? sorted[0] : `${sorted[0]} – ${sorted.at(-1)}`;
+}
 
 function groupMax(manifest: Manifest, group: GroupKey): number {
   return Math.round((manifest.groups[group]?.weight ?? 0) * 100);
@@ -53,6 +74,7 @@ export const ModelPage: Component<Props> = props => {
 
   const [tab, setTab] = createSignal<Tab>('axes');
   const isV2 = createMemo(() => props.manifest.standard === 'v2');
+  const tested = createMemo(() => testedMonthRange(props.model.runs));
 
   const radar = createMemo(() =>
     RADAR_ORDER.map(key => ({
@@ -115,6 +137,15 @@ export const ModelPage: Component<Props> = props => {
             {props.model.name}
           </h1>
           <p class="num mt-2 break-all text-[12.5px] text-ink-3">{props.model.model_id}</p>
+          <Show when={tested()}>
+            <p
+              class="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[11.5px] leading-[1.5] text-ink-3"
+              title={t(TESTED_TITLE)}
+            >
+              <span>{t(TESTED_LABEL)}</span>
+              <span class="num whitespace-nowrap text-ink-2">{tested()}</span>
+            </p>
+          </Show>
         </div>
 
         <div class="solo-score flex shrink-0 items-center gap-3">

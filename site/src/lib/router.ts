@@ -82,23 +82,25 @@ export function setQuery(
 }
 
 /**
- * Locks the batch that was actually resolved into the address bar, preserving
- * every filter already there. A shared URL then keeps pointing at this batch
- * after another one is published.
+ * Locks the official batch that was actually resolved into the address bar,
+ * preserving every filter already there. The root bundle has no batch id, so
+ * switching to it removes any stale `batch` value instead.
  */
-export function lockBatchInUrl(id: string): void {
+export function lockBatchInUrl(id: string | null): void {
   if (typeof location === 'undefined') return;
   const raw = location.hash.replace(/^#/, '') || '/';
   const [path, search = ''] = raw.split('?');
   const params = new URLSearchParams(search);
   if (params.get('batch') === id) return;
-  params.set('batch', id);
-  history.replaceState(history.state, '', `#${path || '/'}?${params.toString()}`);
+  if (id) params.set('batch', id);
+  else params.delete('batch');
+  const next = params.toString();
+  history.replaceState(history.state, '', `#${path || '/'}${next ? `?${next}` : ''}`);
 }
 
-/** Keeps the resolved batch on an internal link, including the default one. */
+/** Keeps the resolved official batch on an internal link. */
 export function withBatch(path: string): string {
-  const batch = resolvedBatchId() ?? route().query.get('batch');
+  const batch = resolvedBatchId();
   if (!batch) return path;
   const [target, search = ''] = path.split('?');
   const params = new URLSearchParams(search);

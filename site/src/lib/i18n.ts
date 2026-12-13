@@ -50,7 +50,6 @@ export const t = (pair: Pair): string => pair[locale()];
 
 export const COPY = {
   brand: { zh: '小丑牌基准评测', en: 'Balatro Bench' },
-  brandTag: { zh: 'v1', en: 'v1' },
   nav: {
     leaderboard: { zh: '总榜', en: 'Leaderboard' },
     runs: { zh: '对局', en: 'Runs' },
@@ -84,17 +83,10 @@ export const COPY = {
   batch: {
     label: { zh: '批次', en: 'Batch' },
     latest: { zh: '最新官方批次', en: 'Latest official batch' },
-    archive: { zh: 'v1 归档', en: 'v1 archive' },
-    archiveNote: {
-      zh: '正在查看 v1 归档。v1 的分数使用九轴加权，和 v2 不可直接比较。',
-      en: 'You are viewing the v1 archive. Its nine-axis weighted scores are not comparable with v2.',
-    },
-    latestLink: { zh: '返回最新 v2', en: 'Go to latest v2' },
     missing: {
-      zh: '找不到这个批次，已显示最新官方批次。',
-      en: 'That batch is not available, so the latest official batch is shown.',
+      zh: '找不到这个批次，已显示当前榜单。',
+      en: 'That batch is unavailable. Showing the current leaderboard.',
     },
-    generated: { zh: '生成于', en: 'Generated' },
     piVersion: { zh: 'Pi 版本', en: 'Pi version' },
     thinking: { zh: '思考强度', en: 'Thinking' },
     maxSteps: { zh: '步数上限', en: 'Step limit' },

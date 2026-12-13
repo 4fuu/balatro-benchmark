@@ -10,13 +10,12 @@ import type {
 } from './types';
 
 const RESULTS_ROOT = './results/v1';
-const ARCHIVE_ID = 'v1';
 const RUNS_BUNDLE = 'runs-bundle.json.gz';
 const FILE_CONCURRENCY = 8;
 
-/** The requested URL parameter may name a batch or the v1 archive. */
 export interface BundleSelection {
-  id: string;
+  /** The official batch id, or null when the root bundle is shown. */
+  id: string | null;
   /** The raw `?batch=` value, kept so an unavailable id can be reported. */
   requested: string | null;
   /** True when the request named a batch that is not in the official index. */
@@ -24,7 +23,6 @@ export interface BundleSelection {
 }
 
 export interface BundleData {
-  id: string;
   base: string;
   manifest: Manifest;
   leaderboard: Leaderboard;
@@ -36,8 +34,8 @@ export interface SiteData {
   bundle: BundleData;
 }
 
-export function bundleBase(id: string): string {
-  return id === ARCHIVE_ID ? RESULTS_ROOT : `${RESULTS_ROOT}/batches/${encodeURIComponent(id)}`;
+export function bundleBase(id: string | null): string {
+  return id ? `${RESULTS_ROOT}/batches/${encodeURIComponent(id)}` : RESULTS_ROOT;
 }
 
 async function getJSON<T>(base: string, path: string, cache: RequestCache = 'default'): Promise<T> {
@@ -71,28 +69,25 @@ export function latestBatchId(batches: BatchSummary[]): string | null {
 }
 
 /**
- * `?batch=v1` names the archive, a known id names that batch, and anything
- * else falls back to the latest official v2 batch. With no v2 batch the root
- * v1 bundle is the only view.
+ * A known id names that official batch, the old archive id names the latest
+ * batch, and anything else falls back to the latest official batch. With no
+ * official batch every request lands on the root bundle.
  */
 export function resolveBatchSelection(
   requested: string | null | undefined,
   batches: BatchSummary[],
 ): BundleSelection {
-  const latest = latestBatchId(batches);
   const wanted = requested?.trim() || null;
-
-  if (wanted === ARCHIVE_ID) return { id: ARCHIVE_ID, requested: wanted, fallback: false };
-  if (wanted) {
-    const found = batches.find(batch => batch.id === wanted);
-    if (found) return { id: found.id, requested: wanted, fallback: false };
-    return { id: latest ?? ARCHIVE_ID, requested: wanted, fallback: true };
-  }
-  return { id: latest ?? ARCHIVE_ID, requested: null, fallback: false };
+  const found = batches.find(batch => batch.id === wanted);
+  return {
+    id: found?.id ?? latestBatchId(batches),
+    requested: wanted,
+    fallback: !!wanted && wanted !== 'v1' && !found,
+  };
 }
 
 const bundleCache = new Map<string, Promise<BundleData>>();
-const siteCache = new Map<string, SiteData>();
+const siteCache = new Map<string | null, SiteData>();
 const [activeBase, setActiveBase] = createSignal(RESULTS_ROOT);
 const [resolvedBatchId, setResolvedBatchId] = createSignal<string | null>(null);
 const [resolvedStandard, setResolvedStandard] = createSignal<string | null>(null);
@@ -115,23 +110,22 @@ function cacheSite(site: SiteData): SiteData {
 }
 
 /** Loads one complete bundle; every fetch below shares this exact prefix. */
-export function fetchBundleData(id: string): Promise<BundleData> {
-  const key = id || ARCHIVE_ID;
-  let pending = bundleCache.get(key);
+export function fetchBundleData(id: string | null): Promise<BundleData> {
+  const base = bundleBase(id);
+  let pending = bundleCache.get(base);
   if (!pending) {
     pending = (async () => {
-      const base = bundleBase(key);
       const [manifest, leaderboard] = await Promise.all([
         getJSON<Manifest>(base, 'manifest.json'),
         getJSON<Leaderboard>(base, 'leaderboard.json'),
       ]);
       if (manifest.standard !== leaderboard.standard) {
-        throw new Error(`${key} · manifest and leaderboard disagree on the standard`);
+        throw new Error(`${base} · manifest and leaderboard disagree on the standard`);
       }
-      return { id: key, base, manifest, leaderboard };
+      return { base, manifest, leaderboard };
     })();
-    bundleCache.set(key, pending);
-    pending.catch(() => bundleCache.delete(key));
+    bundleCache.set(base, pending);
+    pending.catch(() => bundleCache.delete(base));
   }
   return pending;
 }
@@ -143,7 +137,7 @@ export function fetchBundleData(id: string): Promise<BundleData> {
  */
 export function loadSiteData(requested: string | null): SiteData | Promise<SiteData> {
   const wanted = requested?.trim() || null;
-  const cached = wanted ? siteCache.get(wanted) : undefined;
+  const cached = siteCache.get(wanted);
   if (cached) {
     return {
       ...cached,

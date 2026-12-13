@@ -121,8 +121,12 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
     site => activateSite(site),
   );
   createEffect(
-    () => props.site.selection.id,
-    id => lockBatchInUrl(id),
+    () => ({ selection: props.site.selection, query: route().query }),
+    ({ selection, query }) => {
+      if ((query.get('batch')?.trim() || null) === selection.requested) {
+        lockBatchInUrl(selection.id);
+      }
+    },
   );
   const current = createMemo(() => route());
   const manifest = createMemo(() => props.site.bundle.manifest);
@@ -166,10 +170,7 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
   return (
     <Switch fallback={<NotFound />}>
       <Match when={current().name === 'home'}>
-        <Hero
-          standard={manifest().standard}
-          batchId={manifest().standard === 'v2' ? props.site.selection.id : undefined}
-        />
+        <Hero standard={manifest().standard} batchId={props.site.selection.id ?? undefined} />
         <Home
           manifest={manifest()}
           leaderboard={leaderboard()}
@@ -195,7 +196,7 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
           <Errored fallback={() => <NotFound />}>
             {/* A new bundle gets a fresh compare page so a pending model
                 request is never reused across standards. */}
-            <Show when={props.site.selection.id} keyed>
+            <Show when={props.site.bundle.base} keyed>
               {_id => (
                 <ComparePage
                   keys={compareKeys()}
