@@ -14,26 +14,198 @@ export const reducedMotion = (): boolean =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const REVEAL_SECONDS = 0.9;
+/** Share of the timeline spent spreading bar starts; the rest is each rise. */
+const STAGGER_SHARE = 0.55;
+
 let ditherObserver: IntersectionObserver | undefined;
+let ditherBarObserver: IntersectionObserver | undefined;
 
-export function createDitherReveal() {
-  let host: Element | undefined;
-  onCleanup(() => {
-    if (host) ditherObserver?.unobserve(host);
+/** Bars in reading order, with each item's stack ordered from its base up. */
+function barsInGroup(group: Element): HTMLElement[] {
+  const seen = new Set<HTMLElement>();
+  const bars: HTMLElement[] = [];
+  const add = (bar: HTMLElement) => {
+    if (seen.has(bar)) return;
+    seen.add(bar);
+    bars.push(bar);
+  };
+
+  for (const item of group.querySelectorAll<HTMLElement>('[data-dither-item]')) {
+    const nested = Array.from(item.querySelectorAll<HTMLElement>('[data-dither-bar]'));
+    if (item.hasAttribute('data-dither-bar')) nested.push(item);
+    nested.sort(
+      (a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom,
+    );
+    nested.forEach(add);
+  }
+
+  for (const bar of group.querySelectorAll<HTMLElement>('[data-dither-bar]')) add(bar);
+  return bars;
+}
+
+/** Grow a group's bars once, bottom-up, within one 900 ms wave. */
+function revealDitherBars(group: Element): void {
+  group.setAttribute('data-dither-enter', 'active');
+  const bars = barsInGroup(group);
+  if (bars.length === 0 || reducedMotion()) return;
+
+  gsap.set(bars, { transformOrigin: 'bottom center', scaleY: 0 });
+  const duration = bars.length > 1 ? REVEAL_SECONDS * (1 - STAGGER_SHARE) : REVEAL_SECONDS;
+  const stagger = bars.length > 1 ? (REVEAL_SECONDS * STAGGER_SHARE) / (bars.length - 1) : 0;
+
+  gsap.to(bars, {
+    scaleY: 1,
+    duration,
+    ease: 'power2.out',
+    stagger,
+    overwrite: 'auto',
+    onComplete: () => gsap.set(bars, { clearProps: 'transform' }),
   });
+}
 
-  return (el: Element) => {
-    if (reducedMotion()) return;
-    ditherObserver ??= new IntersectionObserver((entries, observer) => {
+function barObserver(): IntersectionObserver {
+  ditherBarObserver ??= new IntersectionObserver(
+    (entries, observer) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
         observer.unobserve(entry.target);
-        entry.target.setAttribute('data-dither-enter', 'active');
+        revealDitherBars(entry.target);
       }
-    });
+    },
+    // Match revealOnScroll's 88% line so a card's own fade does not hide the wave.
+    { rootMargin: '0px 0px -12% 0px' },
+  );
+  return ditherBarObserver;
+}
+
+/**
+ * Reveal a dither meter or bar group on first view. Hosts marked as groups
+ * also carry the hover/focus state that brightens one item and dims its peers.
+ */
+export function createDitherReveal() {
+  let host: Element | undefined;
+  let controller: AbortController | undefined;
+  let hovered: HTMLElement | undefined;
+  let focused: HTMLElement | undefined;
+  let active: HTMLElement | undefined;
+
+  const setActive = (item?: HTMLElement) => {
+    if (active === item) return;
+    active?.removeAttribute('data-dither-active');
+    active = item;
+    if (item) {
+      item.setAttribute('data-dither-active', '');
+      host?.setAttribute('data-dither-focus', '');
+    } else {
+      host?.removeAttribute('data-dither-focus');
+    }
+  };
+
+  const hasVisibleBar = (item: HTMLElement): boolean => {
+    if (item.hasAttribute('data-dither-bar') && item.offsetHeight > 0) return true;
+    return Array.from(item.querySelectorAll<HTMLElement>('[data-dither-bar]')).some(
+      bar => bar.offsetHeight > 0,
+    );
+  };
+
+  const sync = () => {
+    const item = hovered && hasVisibleBar(hovered) ? hovered : focused;
+    setActive(item && hasVisibleBar(item) ? item : undefined);
+  };
+
+  const itemAt = (target: EventTarget | null): HTMLElement | undefined => {
+    if (!(target instanceof Element)) return undefined;
+    const item = target.closest<HTMLElement>('[data-dither-item]');
+    return item && host?.contains(item) ? item : undefined;
+  };
+
+  const bindFocus = (el: Element, signal: AbortSignal) => {
+    el.addEventListener(
+      'pointerover',
+      event => {
+        const item = itemAt(event.target);
+        if (item === hovered) return;
+        hovered = item;
+        sync();
+      },
+      { signal },
+    );
+    el.addEventListener(
+      'pointerleave',
+      () => {
+        hovered = undefined;
+        sync();
+      },
+      { signal },
+    );
+    el.addEventListener(
+      'focusin',
+      event => {
+        const item = itemAt(event.target);
+        if (!item) return;
+        focused = item;
+        sync();
+      },
+      { signal },
+    );
+    el.addEventListener(
+      'focusout',
+      event => {
+        const next = (event as FocusEvent).relatedTarget;
+        if (focused && next instanceof Node && focused.contains(next)) return;
+        focused = undefined;
+        sync();
+      },
+      { signal },
+    );
+  };
+
+  onCleanup(() => {
+    if (host) {
+      ditherObserver?.unobserve(host);
+      ditherBarObserver?.unobserve(host);
+      gsap.killTweensOf(host.querySelectorAll('[data-dither-bar]'));
+    }
+    controller?.abort();
+  });
+
+  return (el: Element) => {
+    controller?.abort();
+    if (host) {
+      ditherObserver?.unobserve(host);
+      ditherBarObserver?.unobserve(host);
+      host.removeAttribute('data-dither-focus');
+      gsap.killTweensOf(host.querySelectorAll('[data-dither-bar]'));
+    }
+    active?.removeAttribute('data-dither-active');
     host = el;
-    el.setAttribute('data-dither-enter', 'pending');
-    ditherObserver.observe(el);
+    hovered = undefined;
+    focused = undefined;
+    active = undefined;
+    controller = new AbortController();
+    const { signal } = controller;
+
+    queueMicrotask(() => {
+      if (signal.aborted || host !== el) return;
+      const isGroup = el.hasAttribute('data-dither-group');
+      if (isGroup) bindFocus(el, signal);
+      if (reducedMotion()) return;
+
+      el.setAttribute('data-dither-enter', 'pending');
+      if (isGroup) {
+        barObserver().observe(el);
+        return;
+      }
+      ditherObserver ??= new IntersectionObserver((entries, observer) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          observer.unobserve(entry.target);
+          entry.target.setAttribute('data-dither-enter', 'active');
+        }
+      });
+      ditherObserver.observe(el);
+    });
   };
 }
 

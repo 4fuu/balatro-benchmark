@@ -126,6 +126,10 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   [data-token-bar][data-dither-enter="active"] {
     animation: dither-sweep 540ms cubic-bezier(0.22, 0.7, 0.25, 1) var(--dither-delay, 0ms) backwards;
   }
+
+  [data-dither-enter="pending"] [data-dither-bar] {
+    transform: scaleY(0);
+  }
 }
 
 .dither-track::before,
@@ -175,6 +179,46 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   background-color: var(--dither-color);
   mask: var(--dither-mask, var(--dither-grid)) left bottom repeat;
   pointer-events: none;
+}
+
+[data-dither-group] .dither-bar {
+  transform-origin: bottom center;
+  transition:
+    opacity 160ms ease,
+    filter 160ms ease;
+}
+
+[data-dither-group] .dither-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--dither-color);
+  mask: var(--dither-mask-focus, var(--dither-mask, var(--dither-grid))) left bottom repeat;
+  opacity: 0;
+  transition: opacity 160ms ease;
+  pointer-events: none;
+}
+
+[data-dither-focus] .dither-bar {
+  opacity: 0.45;
+}
+
+[data-dither-focus] .dither-bar[data-dither-active],
+[data-dither-focus] [data-dither-active] .dither-bar {
+  opacity: 1;
+  filter: brightness(1.18);
+}
+
+[data-dither-focus] .dither-bar[data-dither-active]::after,
+[data-dither-focus] [data-dither-active] .dither-bar::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-dither-group] .dither-bar,
+  [data-dither-group] .dither-bar::after {
+    transition: none;
+  }
 }
 
 .legend-button {

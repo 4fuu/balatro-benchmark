@@ -60,17 +60,21 @@ export function radialDitherPath(
   return path.join('');
 }
 
-const barTextureCache = new Map<number, string>();
+const barTextureCache = new Map<string, string>();
 
-/** A per-height mask: the top uses the edge levels, the bottom stays dense. */
-export function ditherBarTexture(height: number): string {
+/**
+ * A per-height mask: the top uses the edge levels, the bottom stays dense.
+ * `focused` raises the sparse top so hover adds dots rather than only opacity.
+ */
+export function ditherBarTexture(height: number, focused = false): string {
   if (height <= 0) return 'none';
   const rows = Math.max(1, Math.ceil(height / 3));
-  const cached = barTextureCache.get(rows);
+  const key = `${rows}:${focused ? 1 : 0}`;
+  const cached = barTextureCache.get(key);
   if (cached) return cached;
 
   const path: string[] = [];
-  const topLevel = EDGE_LEVELS[EDGE_LEVELS.length - 1];
+  const topLevel = focused ? 11 : EDGE_LEVELS[EDGE_LEVELS.length - 1];
   for (let row = 0; row < rows; row += 1) {
     const level =
       rows === 1
@@ -85,6 +89,6 @@ export function ditherBarTexture(height: number): string {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${TILE}" height="${rows * 3}">` +
     `<path d="${path.join('')}" fill="white" shape-rendering="crispEdges"/></svg>`;
   const texture = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-  barTextureCache.set(rows, texture);
+  barTextureCache.set(key, texture);
   return texture;
 }
