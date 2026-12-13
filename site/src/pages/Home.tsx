@@ -864,7 +864,11 @@ export const Home: Component<Props> = props => {
 
           {/* Desktop: the table. The two leading columns stay put while the
               rest scrolls sideways, so a name is never lost. */}
-          <div ref={el => (tableWrap = el)} class="lb-table lb-scroll mt-5 hidden md:block">
+          <div
+            ref={el => (tableWrap = el)}
+            class="lb-table lb-scroll mt-5 hidden md:block"
+            data-dither-group
+          >
             <table
               class="w-full border-collapse"
               style={{
@@ -925,6 +929,7 @@ export const Home: Component<Props> = props => {
                     return (
                       <tr
                         class="hairline-b cursor-pointer"
+                        data-dither-row
                         onClick={() => navigate(withBatch(`#/model/${m.key}`))}
                       >
                         <td class="sticky-col px-3 py-[16px] align-middle">
@@ -967,7 +972,7 @@ export const Home: Component<Props> = props => {
           </div>
 
           {/* Phones: one card per model, sorted by the same key. */}
-          <div class="mt-5 md:hidden">
+          <div class="mt-5 md:hidden" data-dither-group>
             <div class={isV2()
               ? 'flex flex-wrap items-center gap-1.5 pb-1'
               : 'flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}>
@@ -1065,7 +1070,7 @@ export const Home: Component<Props> = props => {
                 {m => {
                   const rank = () => rankOf(m.key);
                   return (
-                    <article class="hairline-b py-4">
+                    <article class="hairline-b py-4" data-dither-row>
                       <a href={withBatch(`#/model/${m.key}`)} class="block">
                         <div class="flex items-start gap-3">
                           <div class="min-w-0 flex-1">

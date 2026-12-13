@@ -161,6 +161,90 @@ html.home-scroll-hidden::-webkit-scrollbar-thumb {
   mask-position: left top;
 }
 
+/* A second, offset pass over the same grid. It fades in on the active row, so
+   the dither reads denser without changing the fill's width or its edge. */
+.dither-boost {
+  position: absolute;
+  inset: 0 48px 0 0;
+  background: currentColor;
+  mask: var(--dither-grid) 1px 0 repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-dither-group]:not(:has([data-dither-row]:focus-within))
+  [data-dither-row]:hover
+  .dither-fill,
+[data-dither-row]:focus-within .dither-fill {
+  background-color: color-mix(in srgb, currentColor 23%, var(--color-elevated));
+  box-shadow:
+    inset -1px 0 currentColor,
+    0 0 12px color-mix(in srgb, currentColor 26%, transparent);
+}
+
+[data-dither-group]:not(:has([data-dither-row]:focus-within))
+  [data-dither-row]:hover
+  .dither-boost,
+[data-dither-row]:focus-within .dither-boost {
+  opacity: 0.55;
+}
+
+/* On a board row, keep every label and number readable and dim only the other
+   meters. Tool rows set data-dither-dim="rows" to soften the whole row. Keyboard
+   focus wins over hover so only one row stays lit while tabbing. */
+[data-dither-group]:not([data-dither-dim="rows"]):not(
+    :has([data-dither-row]:focus-within)
+  ):has([data-dither-row]:hover)
+  [data-dither-row]:not(:hover)
+  .dither-track,
+[data-dither-group]:not([data-dither-dim="rows"]):has(
+    [data-dither-row]:focus-within
+  )
+  [data-dither-row]:not(:focus-within)
+  .dither-track {
+  opacity: 0.42;
+}
+
+[data-dither-group][data-dither-dim="rows"]:not(
+    :has([data-dither-row]:focus-within)
+  ):has([data-dither-row]:hover)
+  [data-dither-row]:not(:hover),
+[data-dither-group][data-dither-dim="rows"]:has(
+    [data-dither-row]:focus-within
+  )
+  [data-dither-row]:not(:focus-within) {
+  opacity: 0.48;
+}
+
+[data-dither-row]:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--color-cobalt) 58%, transparent);
+  outline-offset: 2px;
+}
+
+.lb-table tbody tr[data-dither-row]:focus-visible {
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dither-track {
+    transition: opacity 180ms ease;
+  }
+
+  .dither-fill {
+    transition:
+      background-color 180ms ease,
+      box-shadow 180ms ease;
+  }
+
+  .dither-boost {
+    transition: opacity 180ms ease;
+  }
+
+  [data-dither-row] {
+    transition: opacity 180ms ease;
+  }
+}
+
 .dither-bar {
   position: relative;
   overflow: hidden;

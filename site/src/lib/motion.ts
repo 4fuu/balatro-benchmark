@@ -16,6 +16,23 @@ export const reducedMotion = (): boolean =>
 
 let ditherObserver: IntersectionObserver | undefined;
 
+// One row's sweep starts this long after the row above it. The cap keeps the
+// last rows of a long board from waiting on a delay longer than the sweep.
+const DITHER_STAGGER_MS = 34;
+const DITHER_STAGGER_MAX_MS = 238;
+
+function ditherDelay(el: Element): number {
+  const group = el.closest('[data-dither-group]');
+  if (!group) return 0;
+
+  const row = el.closest('[data-dither-row]');
+  const targets = row
+    ? Array.from(group.querySelectorAll('[data-dither-row]'))
+    : Array.from(group.querySelectorAll('[data-dither-enter]'));
+  const index = targets.indexOf(row ?? el);
+  return index < 0 ? 0 : Math.min(index * DITHER_STAGGER_MS, DITHER_STAGGER_MAX_MS);
+}
+
 export function createDitherReveal() {
   let host: Element | undefined;
   onCleanup(() => {
@@ -28,6 +45,10 @@ export function createDitherReveal() {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
         observer.unobserve(entry.target);
+        const delay = ditherDelay(entry.target);
+        if (delay > 0) {
+          (entry.target as HTMLElement).style.setProperty('--dither-delay', `${delay}ms`);
+        }
         entry.target.setAttribute('data-dither-enter', 'active');
       }
     });

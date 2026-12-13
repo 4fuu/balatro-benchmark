@@ -32,7 +32,9 @@ export const DitherMeter: Component<Props> = props => {
       <span
         class="dither-fill"
         style={{ width: props.indeterminate ? '100%' : `${value() * 100}%` }}
-      />
+      >
+        <span class="dither-boost" aria-hidden="true" />
+      </span>
     </span>
   );
 };
