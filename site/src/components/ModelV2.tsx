@@ -1,5 +1,7 @@
 import type { Component } from 'solid-js';
 import { createMemo, For, Show } from 'solid-js';
+import { DitherMeter } from './DitherMeter';
+import { ditherBarTexture } from '../lib/dither';
 import { formatPercent } from '../lib/format';
 import { COPY, t } from '../lib/i18n';
 import { navigate, withBatch } from '../lib/router';
@@ -8,6 +10,8 @@ import type { ModelDetail, ModelRunRef } from '../lib/types';
 
 const MAX_STAGES = 8;
 const SEQUENCE_SIZE = 20;
+const PANEL_HEIGHT = 22;
+const HISTORY_HEIGHT = 112;
 
 const C = {
   overview: { zh: '表现概览', en: 'Overview' },
@@ -129,7 +133,7 @@ const ReachBars: Component<{
   const barHeight = () => props.height ?? 42;
 
   return (
-    <div>
+    <div class="mt-4">
       <div
         class="flex items-end gap-1"
         style={{ height: `${barHeight()}px` }}
@@ -139,16 +143,20 @@ const ReachBars: Component<{
           .join(' · ')}
       >
         <For each={values()}>
-          {(count, index) => (
-            <span
-              class="block flex-1 rounded-t-[1px] bg-cobalt"
-              style={{
-                height: `${share(count) * barHeight()}px`,
-                opacity: String(0.32 + share(count) * 0.68),
-              }}
-              title={`A${index() + 1} · ${count}/${props.total}`}
-            />
-          )}
+          {(count, index) => {
+            const height = () => share(count) * barHeight();
+            return (
+              <span
+                class="dither-bar block flex-1 rounded-t-[1px]"
+                style={{
+                  height: `${height()}px`,
+                  '--dither-color': 'var(--color-cobalt)',
+                  '--dither-mask': ditherBarTexture(height()),
+                }}
+                title={`A${index() + 1} · ${count}/${props.total}`}
+              />
+            );
+          }}
         </For>
       </div>
       <div class="mt-1 flex gap-1">
@@ -273,17 +281,8 @@ const SequenceRows: Component<{ groups: SequenceGroup[] }> = props => (
             <span class="num w-[22px] shrink-0 text-[10px] text-ink-3">
               S{group.index + 1}
             </span>
-            <div class="h-[5px] min-w-0 flex-1 overflow-hidden rounded-full bg-[rgba(245,242,235,0.06)]">
-              <div
-                class="h-full rounded-full bg-cobalt"
-                style={{
-                  width: `${
-                    group.score === null || group.score <= 0
-                      ? 0
-                      : Math.max(1.5, Math.min(100, group.score))
-                  }%`,
-                }}
-              />
+            <div class="min-w-0 flex-1">
+              <DitherMeter value={(group.score ?? 0) / 100} />
             </div>
             <span class="num w-[38px] shrink-0 text-right text-[12px] text-ink">
               {group.score === null ? '—' : group.score.toFixed(1)}
@@ -305,24 +304,30 @@ const HistoryBlocks: Component<{ values: number[] }> = props => (
   >
     <div class="mt-4 grid grid-cols-4 gap-2">
       <For each={props.values}>
-        {(value, index) => (
-          <div class="flex min-w-0 flex-col items-center gap-1">
-            <span class="num text-[11px] leading-none text-ink">{value.toFixed(1)}</span>
-            <span class="flex h-[58px] w-full items-end rounded-[3px] bg-[rgba(245,242,235,0.06)]">
+        {(value, index) => {
+          const height = Math.max(0, Math.min(100, value)) / 100 * HISTORY_HEIGHT;
+          return (
+            <div class="flex min-w-0 flex-col items-center gap-1">
+              <span class="num text-[11px] leading-none text-ink">{value.toFixed(1)}</span>
               <span
-                class="block w-full rounded-t-[2px] bg-gold/70"
-                style={{
-                  height: `${
-                    value <= 0 ? 0 : Math.max(2, Math.min(100, value) * 0.58)
-                  }px`,
-                }}
-              />
-            </span>
-            <span class="num text-[9px] text-ink-3">
-              {index() * 5 + 1}-{index() * 5 + 5}
-            </span>
-          </div>
-        )}
+                class="flex w-full items-end rounded-[3px] bg-[rgba(245,242,235,0.06)]"
+                style={{ height: `${HISTORY_HEIGHT}px` }}
+              >
+                <span
+                  class="dither-bar block w-full rounded-t-[2px]"
+                  style={{
+                    height: `${height}px`,
+                    '--dither-color': 'var(--color-gold)',
+                    '--dither-mask': ditherBarTexture(height),
+                  }}
+                />
+              </span>
+              <span class="num text-[9px] text-ink-3">
+                {index() * 5 + 1}-{index() * 5 + 5}
+              </span>
+            </div>
+          );
+        }}
       </For>
     </div>
   </Show>
@@ -403,10 +408,19 @@ export const V2PanelStrip: Component<{ model: ModelDetail }> = props => {
               <span class="num w-[18px] shrink-0 text-[9px] text-ink-3">
                 S{group.index + 1}
               </span>
-              <div class="flex h-[22px] min-w-0 flex-1 items-end gap-[2px]">
+              <div
+                class="flex min-w-0 flex-1 items-end gap-[2px]"
+                style={{ height: `${PANEL_HEIGHT}px` }}
+              >
                 <For each={group.runs}>
                   {run => {
                     const stages = () => v2Stages(run.depth, run.won);
+                    const color = run.won
+                      ? 'var(--color-gold)'
+                      : run.scored
+                        ? 'var(--color-cobalt)'
+                        : 'rgba(245, 242, 235, 0.22)';
+                    const height = (stages() / MAX_STAGES) * PANEL_HEIGHT;
                     return (
                       <button
                         type="button"
@@ -416,14 +430,11 @@ export const V2PanelStrip: Component<{ model: ModelDetail }> = props => {
                         onClick={() => navigate(withBatch(`#/run/${run.run_id}`))}
                       >
                         <span
-                          class="block w-full rounded-[1px] transition-opacity hover:opacity-80"
+                          class="dither-bar block w-full rounded-[1px] transition-opacity hover:opacity-80"
                           style={{
-                            height: `${(stages() / MAX_STAGES) * 100}%`,
-                            'background-color': run.won
-                              ? 'var(--color-gold)'
-                              : run.scored
-                                ? 'var(--color-cobalt)'
-                                : 'rgba(245, 242, 235, 0.22)',
+                            height: `${height}px`,
+                            '--dither-color': color,
+                            '--dither-mask': ditherBarTexture(height),
                           }}
                         />
                       </button>
@@ -497,18 +508,24 @@ export const V2Runs: Component<{ model: ModelDetail }> = props => {
 
                         <div class="mt-4 flex items-end gap-1">
                           <For each={Array.from({ length: MAX_STAGES }, (_, i) => i)}>
-                            {i => (
-                              <span
-                                class="block w-[8px] rounded-t-[2px]"
-                                style={{
-                                  height: `${10 + i * 3}px`,
-                                  'background-color':
-                                    i < stages()
-                                      ? 'var(--color-cobalt)'
-                                      : 'rgba(245, 242, 235, 0.08)',
-                                }}
-                              />
-                            )}
+                            {i => {
+                              const height = 10 + i * 3;
+                              return i < stages() ? (
+                                <span
+                                  class="dither-bar block w-[8px] rounded-t-[2px]"
+                                  style={{
+                                    height: `${height}px`,
+                                    '--dither-color': 'var(--color-cobalt)',
+                                    '--dither-mask': ditherBarTexture(height),
+                                  }}
+                                />
+                              ) : (
+                                <span
+                                  class="block w-[8px] rounded-t-[2px] bg-[rgba(245,242,235,0.08)]"
+                                  style={{ height: `${height}px` }}
+                                />
+                              );
+                            }}
                           </For>
                           <span class="num ml-auto text-[22px] leading-none text-ink transition-colors group-hover:text-cobalt">
                             {run.score === null ? '—' : run.score.toFixed(1)}

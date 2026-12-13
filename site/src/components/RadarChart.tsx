@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createMemo, For } from 'solid-js';
+import { RadarDitherPath, RadarLabel } from './RadarPrimitives';
 
 interface Item {
   label: string;
@@ -22,12 +23,14 @@ export const RadarChart: Component<Props> = props => {
   const center = () => size() / 2;
   // leave room for the longest label on the left and right vertices
   const radius = () => size() / 2 - 54;
+  const color = '#4E8DF5';
 
   const angle = (i: number) => -Math.PI / 2 + (i / props.items.length) * Math.PI * 2;
   const point = (i: number, r: number) => {
     const c = center();
     return [c + Math.cos(angle(i)) * r, c + Math.sin(angle(i)) * r] as const;
   };
+  const valueRadius = (value: number) => radius() * Math.max(0, Math.min(1, value));
 
   const ringPath = (k: number) =>
     props.items
@@ -41,10 +44,13 @@ export const RadarChart: Component<Props> = props => {
     () =>
       props.items
         .map((item, i) => {
-          const [x, y] = point(i, radius() * Math.max(0.02, Math.min(1, item.value)));
+          const [x, y] = point(i, valueRadius(item.value));
           return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
         })
         .join(' ') + ' Z',
+  );
+  const points = createMemo(() =>
+    props.items.map((item, i) => point(i, valueRadius(item.value))),
   );
 
   return (
@@ -72,27 +78,24 @@ export const RadarChart: Component<Props> = props => {
           );
         }}
       </For>
-      <path d={shape()} fill="rgba(78, 141, 245, 0.14)" stroke="#4E8DF5" stroke-width="1.25" />
+      <RadarDitherPath
+        d={shape()}
+        points={points()}
+        size={size()}
+        center={center()}
+        color={color}
+      />
+      <path d={shape()} fill="none" stroke={color} stroke-width="1.25" />
       <For each={props.items}>
         {(item, i) => {
-          const [x, y] = point(i(), radius() * Math.max(0.02, Math.min(1, item.value)));
-          return <circle cx={x} cy={y} r="2.4" fill="#4E8DF5" />;
+          const [x, y] = point(i(), valueRadius(item.value));
+          return <circle cx={x} cy={y} r="2.4" fill={color} />;
         }}
       </For>
       <For each={props.items}>
         {(item, i) => {
           const [x, y] = point(i(), radius() + 14);
-          return (
-            <text
-              x={x}
-              y={y}
-              text-anchor={Math.abs(x - center()) < 6 ? 'middle' : x > center() ? 'start' : 'end'}
-              dominant-baseline="middle"
-              class="fill-[#9C988F] text-[9.5px]"
-            >
-              {item.label}
-            </text>
-          );
+          return <RadarLabel label={item.label} x={x} y={y} center={center()} />;
         }}
       </For>
     </svg>

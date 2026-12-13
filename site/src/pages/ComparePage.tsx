@@ -174,6 +174,7 @@ export const ComparePage: Component<Props> = props => {
   });
 
   const [hover, setHover] = createSignal<number | null>(null);
+  const [radarSelection, setRadarSelection] = createSignal<string | null>(null);
   const [query, setQuery] = createSignal('');
   const [picker, setPicker] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
@@ -191,6 +192,12 @@ export const ComparePage: Component<Props> = props => {
     joined => {
       const keys = joined ? joined.split(',') : [];
       onSettled(() => setCompare(keys));
+    },
+  );
+  createEffect(
+    () => ({ selected: radarSelection(), keys: props.keys }),
+    ({ selected, keys }) => {
+      if (selected !== null && !keys.includes(selected)) setRadarSelection(null);
     },
   );
 
@@ -375,7 +382,17 @@ export const ComparePage: Component<Props> = props => {
   });
 
   const radarLabels = createMemo(() => RADAR_ORDER.map(key => t(RADAR_LABEL[key])));
-  const radarSeries = createMemo(() => series(e => RADAR_ORDER.map(key => e.model.radar[key] ?? null)));
+  const radarActive = createMemo(() => {
+    const selected = entries().findIndex(entry => entry.key === radarSelection());
+    return selected >= 0 ? selected : (hover() ?? 0);
+  });
+  const radarSeries = createMemo(() =>
+    entries().map((e, slot) => ({
+      color: colorOf(e.slot),
+      emphasis: radarActive() === slot,
+      values: RADAR_ORDER.map(key => e.model.radar[key] ?? null),
+    })),
+  );
 
   const axisKeys = createMemo(() => Object.keys(props.manifest.axes));
   const axisRows = createMemo(() =>
@@ -968,7 +985,7 @@ export const ComparePage: Component<Props> = props => {
         </Show>
 
         {/* Behaviour, with v1 learning or v2 sequence scores beside it. */}
-        <section data-reveal class="mt-12 grid gap-4 lg:grid-cols-2">
+        <section data-reveal class="mt-12 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <article class="bento-card">
             <div class="flex items-baseline justify-between gap-3">
               <h2 class="text-[12px] tracking-[0.06em] text-ink-3">{t(COPY.compare.behavior)}</h2>
@@ -978,7 +995,15 @@ export const ComparePage: Component<Props> = props => {
               <MultiRadar labels={radarLabels()} series={radarSeries()} />
             </div>
             <div class="mt-2">
-              <Legend series={radarSeries()} names={names()} />
+              <Legend
+                series={radarSeries()}
+                names={names()}
+                keys={entries().map(entry => entry.key)}
+                active={radarActive()}
+                selectedKey={radarSelection()}
+                onPreview={index => setHover(index)}
+                onToggle={key => setRadarSelection(current => (current === key ? null : key))}
+              />
             </div>
           </article>
 
