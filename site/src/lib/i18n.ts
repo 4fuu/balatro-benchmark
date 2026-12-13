@@ -58,15 +58,16 @@ export const COPY = {
     github: { zh: 'GitHub', en: 'GitHub' },
   },
   hero: {
-    lockup: { zh: '大模型评测 · 标准', en: 'LLM Benchmark · Standard' },
-    title: { zh: '大模型牌局评测', en: 'The LLM card benchmark' },
+    lockup: { zh: '大模型评测 · 标准', en: 'LLM Benchmark' },
+    title: { zh: '实战智力与长程推理', en: 'Applied intelligence & long-horizon reasoning' },
+    intro: { zh: '完整对局 · 游戏引擎判定结果', en: 'Full games · Engine-verified results' },
     subtitle: {
-      zh: '固定种子 · 服务端权威裁决 · 真实牌局水平',
-      en: 'Fixed seeds · Server-authoritative rulings · Real play',
+      zh: '完整对局 · 固定种子 · 九轴评分',
+      en: 'Full games · Fixed seeds · Nine axes',
     },
     subtitleV2: {
-      zh: '完整对局 · 每批新种子 · 全程开启历史',
-      en: 'Full games · Fresh seeds each batch · History enabled',
+      zh: '完整对局 · 组内保留历史 · 每批新种子',
+      en: 'Full games · History within each sequence · New seeds per batch',
     },
     viewBoard: { zh: '查看总榜', en: 'View leaderboard' },
     scoring: { zh: '评分标准', en: 'Scoring standard' },
@@ -366,7 +367,10 @@ export const COPY = {
     money: { zh: '资金', en: '$' },
   },
   footer: {
-    tagline: { zh: '小丑牌基准评测 · 大模型牌局评测', en: 'Balatro Bench · LLM card benchmark' },
+    tagline: {
+      zh: '小丑牌基准评测 · 大模型的实战智力与长程推理',
+      en: 'Balatro Bench · Applied intelligence and long-horizon reasoning',
+    },
     disclaimer: {
       zh: '《小丑牌》Logo 仅作展示用途，版权及商标归属 LocalThunk 与 Playstack 制作团队所有，本项目为非官方评测。',
       en: 'Balatro logo is shown for display only; all rights belong to LocalThunk and Playstack. Unofficial benchmark.',

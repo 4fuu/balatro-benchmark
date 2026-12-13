@@ -80,7 +80,7 @@ export const Hero: Component = () => {
         <div class="shell relative flex h-full min-h-[560px] flex-col justify-end pt-[76px] pb-14 md:min-h-[460px]">
           <div ref={el => (copy = el)} class="max-w-[660px] will-change-transform">
             <div data-hero class="select-none">
-              <PrismLogo class="w-[248px] sm:w-[336px]" alt={t(COPY.hero.logoAlt)} />
+              <PrismLogo class="w-[clamp(152px,100svh-560px,248px)] sm:w-[336px]" alt={t(COPY.hero.logoAlt)} />
             </div>
             <div data-hero class="mt-3 flex min-h-11 flex-col justify-center gap-1 select-none">
               <p class="flex flex-wrap items-baseline gap-x-2 text-[12.5px] tracking-[0.24em] text-ink-2 uppercase">
@@ -100,14 +100,17 @@ export const Hero: Component = () => {
               data-hero
               class={
                 locale() === 'zh'
-                  ? 'display mt-2 text-[34px] leading-[1.1] text-ink sm:text-[48px] select-none'
-                  : 'editorial mt-2 text-[38px] leading-[1.04] text-ink sm:text-[54px] select-none'
+                  ? 'display mt-2 text-[min(9.5vw,34px)] leading-[1.1] text-ink sm:text-[min(4.8vw,48px)] select-none'
+                  : 'editorial mt-2 text-[min(9.5vw,38px)] leading-[1.04] text-balance text-ink sm:text-[min(4.8vw,54px)] select-none'
               }
             >
               {t(COPY.hero.title)}
             </h1>
-            <p data-hero class="mt-4 text-[15px] leading-[1.7] text-ink-2 select-none">
-              {t(standard() === 'v2' ? COPY.hero.subtitleV2 : COPY.hero.subtitle)}
+            <p data-hero class="mt-4 grid items-center text-[15px] leading-[1.7] text-balance text-ink-2 select-none">
+              <span aria-hidden="true" class="invisible col-start-1 row-start-1">{t(COPY.hero.subtitleV2)}</span>
+              <span class="col-start-1 row-start-1">
+                {t(!standard() ? COPY.hero.intro : standard() === 'v2' ? COPY.hero.subtitleV2 : COPY.hero.subtitle)}
+              </span>
             </p>
             <div data-hero class="mt-7 flex items-center gap-6">
               <a
