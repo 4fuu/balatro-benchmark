@@ -60,21 +60,23 @@ export function radialDitherPath(
   return path.join('');
 }
 
-const barTextureCache = new Map<string, string>();
+/** Start delay for one bar in a 900 ms wave; the first 55% spreads the starts. */
+export function barDelay(index: number, total: number): string {
+  const spread = Math.max(1, total - 1);
+  return `${Math.round((index / spread) * 495)}ms`;
+}
 
-/**
- * A per-height mask: the top uses the edge levels, the bottom stays dense.
- * `focused` raises the sparse top so hover adds dots rather than only opacity.
- */
-export function ditherBarTexture(height: number, focused = false): string {
+const barTextureCache = new Map<number, string>();
+
+/** A per-height mask: the top uses the edge levels, the bottom stays dense. */
+export function ditherBarTexture(height: number): string {
   if (height <= 0) return 'none';
   const rows = Math.max(1, Math.ceil(height / 3));
-  const key = `${rows}:${focused ? 1 : 0}`;
-  const cached = barTextureCache.get(key);
+  const cached = barTextureCache.get(rows);
   if (cached) return cached;
 
   const path: string[] = [];
-  const topLevel = focused ? 11 : EDGE_LEVELS[EDGE_LEVELS.length - 1];
+  const topLevel = EDGE_LEVELS[EDGE_LEVELS.length - 1];
   for (let row = 0; row < rows; row += 1) {
     const level =
       rows === 1
@@ -89,6 +91,6 @@ export function ditherBarTexture(height: number, focused = false): string {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${TILE}" height="${rows * 3}">` +
     `<path d="${path.join('')}" fill="white" shape-rendering="crispEdges"/></svg>`;
   const texture = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-  barTextureCache.set(key, texture);
+  barTextureCache.set(rows, texture);
   return texture;
 }

@@ -1,7 +1,7 @@
 import type { Component } from 'solid-js';
 import { createMemo, For, Show } from 'solid-js';
 import { DitherMeter } from './DitherMeter';
-import { ditherBarTexture } from '../lib/dither';
+import { barDelay, ditherBarTexture } from '../lib/dither';
 import { formatPercent } from '../lib/format';
 import { COPY, t } from '../lib/i18n';
 import { createDitherReveal } from '../lib/motion';
@@ -135,7 +135,7 @@ const ReachBars: Component<{
   const barHeight = () => props.height ?? 42;
 
   return (
-    <div ref={reveal} data-dither-group class="mt-4">
+    <div ref={reveal} data-bar-group class="mt-4">
       <div
         class="flex items-end gap-1"
         style={{ height: `${barHeight()}px` }}
@@ -149,14 +149,12 @@ const ReachBars: Component<{
             const height = () => share(count) * barHeight();
             return (
               <span
-                data-dither-item
-                data-dither-bar
                 class="dither-bar block flex-1 rounded-t-[1px]"
                 style={{
                   height: `${height()}px`,
                   '--dither-color': 'var(--color-cobalt)',
                   '--dither-mask': ditherBarTexture(height()),
-                  '--dither-mask-focus': ditherBarTexture(height(), true),
+                  '--bar-delay': barDelay(index(), values().length),
                 }}
                 title={`A${index() + 1} · ${count}/${props.total}`}
               />
@@ -309,7 +307,7 @@ const HistoryBlocks: Component<{ values: number[] }> = props => {
       when={props.values.length > 0}
       fallback={<p class="mt-4 text-[12px] text-ink-3">—</p>}
     >
-      <div ref={reveal} data-dither-group class="mt-4 grid grid-cols-4 gap-2">
+      <div ref={reveal} data-bar-group class="mt-4 grid grid-cols-4 gap-2">
         <For each={props.values}>
           {(value, index) => {
             const height = Math.max(0, Math.min(100, value)) / 100 * HISTORY_HEIGHT;
@@ -321,14 +319,12 @@ const HistoryBlocks: Component<{ values: number[] }> = props => {
                   style={{ height: `${HISTORY_HEIGHT}px` }}
                 >
                   <span
-                    data-dither-item
-                    data-dither-bar
                     class="dither-bar block w-full rounded-t-[2px]"
                     style={{
                       height: `${height}px`,
                       '--dither-color': 'var(--color-gold)',
                       '--dither-mask': ditherBarTexture(height),
-                      '--dither-mask-focus': ditherBarTexture(height, true),
+                      '--bar-delay': barDelay(index(), props.values.length),
                     }}
                   />
                 </span>
@@ -404,7 +400,7 @@ export const V2Performance: Component<{ model: ModelDetail }> = props => {
 const PanelRow: Component<{ group: SequenceGroup }> = props => {
   const reveal = createDitherReveal();
   return (
-    <div ref={reveal} data-dither-group class="flex items-center gap-2">
+    <div ref={reveal} data-bar-group class="flex items-center gap-2">
       <span class="num w-[18px] shrink-0 text-[9px] text-ink-3">
         S{props.group.index + 1}
       </span>
@@ -413,7 +409,7 @@ const PanelRow: Component<{ group: SequenceGroup }> = props => {
         style={{ height: `${PANEL_HEIGHT}px` }}
       >
         <For each={props.group.runs}>
-          {run => {
+          {(run, index) => {
             const stages = () => v2Stages(run.depth, run.won);
             const color = run.won
               ? 'var(--color-gold)'
@@ -424,22 +420,23 @@ const PanelRow: Component<{ group: SequenceGroup }> = props => {
             return (
               <button
                 type="button"
-                data-dither-item
+                data-bar-item={stages() > 0 ? 'true' : undefined}
                 title={`${run.seed} · ${stages()}/8 ${t(C.stages)}`}
                 aria-label={`${run.seed} · ${stages()}/8 ${t(C.stages)}`}
                 class="flex h-full min-w-0 flex-1 cursor-pointer items-end"
                 onClick={() => navigate(withBatch(`#/run/${run.run_id}`))}
               >
-                <span
-                  data-dither-bar
-                  class="dither-bar block w-full rounded-[1px]"
-                  style={{
-                    height: `${height}px`,
-                    '--dither-color': color,
-                    '--dither-mask': ditherBarTexture(height),
-                    '--dither-mask-focus': ditherBarTexture(height, true),
-                  }}
-                />
+                <Show when={stages() > 0}>
+                  <span
+                    class="dither-bar block w-full rounded-[1px]"
+                    style={{
+                      height: `${height}px`,
+                      '--dither-color': color,
+                      '--dither-mask': ditherBarTexture(height),
+                      '--bar-delay': barDelay(index(), props.group.runs.length),
+                    }}
+                  />
+                </Show>
               </button>
             );
           }}
@@ -483,7 +480,7 @@ const RunSection: Component<{ group: SequenceGroup }> = props => {
         </p>
       </div>
 
-      <div ref={reveal} data-dither-group class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div ref={reveal} data-bar-group class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <For each={props.group.runs}>
           {(run, index) => {
             const position = () => props.group.start + index();
@@ -491,7 +488,7 @@ const RunSection: Component<{ group: SequenceGroup }> = props => {
             return (
               <button
                 type="button"
-                data-dither-item
+                data-bar-item={stages() > 0 ? 'true' : undefined}
                 class="group cursor-pointer rounded-[12px] bg-elevated p-4 text-left transition-colors hover:bg-hover"
                 onClick={() => navigate(withBatch(`#/run/${run.run_id}`))}
               >
@@ -520,13 +517,15 @@ const RunSection: Component<{ group: SequenceGroup }> = props => {
                       const height = 10 + i * 3;
                       return i < stages() ? (
                         <span
-                          data-dither-bar
                           class="dither-bar block w-[8px] rounded-t-[2px]"
                           style={{
                             height: `${height}px`,
                             '--dither-color': 'var(--color-cobalt)',
                             '--dither-mask': ditherBarTexture(height),
-                            '--dither-mask-focus': ditherBarTexture(height, true),
+                            '--bar-delay': barDelay(
+                              index() * MAX_STAGES + i,
+                              props.group.runs.length * MAX_STAGES,
+                            ),
                           }}
                         />
                       ) : (

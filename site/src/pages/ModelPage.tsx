@@ -8,7 +8,7 @@ import { ScoreNumber } from '../components/ScoreNumber';
 import { TokenUsage } from '../components/TokenUsage';
 import { AXIS_LABEL, COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
 import { formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
-import { ditherBarTexture } from '../lib/dither';
+import { barDelay, ditherBarTexture } from '../lib/dither';
 import { afterFlush, createDitherReveal, panelEnter, revealOnScroll } from '../lib/motion';
 import { navigate, withBatch } from '../lib/router';
 import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
@@ -202,14 +202,14 @@ export const ModelPage: Component<Props> = props => {
               />
               <div
                 ref={revealBars}
-                data-dither-group
+                data-bar-group
                 class="mt-3 grid grid-cols-10 gap-1.5"
               >
                 <For each={runs()}>
-                  {run => (
+                  {(run, runIndex) => (
                     <button
                       type="button"
-                      data-dither-item
+                      data-bar-item={run.depth > 0 ? 'true' : undefined}
                       title={`${run.seed} · ${run.depth}/${MAX_ANTE}`}
                       aria-label={`${run.seed} · ${run.depth}/${MAX_ANTE}`}
                       class="group flex cursor-pointer flex-col items-center gap-1.5"
@@ -220,7 +220,6 @@ export const ModelPage: Component<Props> = props => {
                           {i =>
                             i < run.depth ? (
                               <span
-                                data-dither-bar
                                 class="dither-bar block w-full flex-1 rounded-[1px] transition-colors"
                                 style={{
                                   '--dither-color': run.won
@@ -229,7 +228,10 @@ export const ModelPage: Component<Props> = props => {
                                       ? 'var(--color-cobalt)'
                                       : 'rgba(245, 242, 235, 0.22)',
                                   '--dither-mask': ditherBarTexture(5),
-                                  '--dither-mask-focus': ditherBarTexture(5, true),
+                                  '--bar-delay': barDelay(
+                                    runIndex() * MAX_ANTE + i,
+                                    runs().length * MAX_ANTE,
+                                  ),
                                 }}
                               />
                             ) : (
