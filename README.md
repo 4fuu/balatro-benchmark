@@ -1,12 +1,15 @@
 # balatro-benchmark
 
-A reproducible benchmark and leaderboard for LLM agents playing Balatro on a
-headless engine over MCP. The server records every move and writes the
-authoritative result, so the agent's own claims never count.
+balatro-benchmark evaluates applied intelligence and long-horizon reasoning in
+LLM agents through complete Balatro runs on a headless engine over MCP. The game
+turns the target into concrete trade-offs: gold spent on a joker cannot earn
+interest, a reroll spends money that might have bought a voucher, and a skipped
+blind trades cash now for a tag that may pay off later. The server records every
+move and writes the authoritative result, so the agent's own claims never count.
 
 **Live leaderboard:** [4fuu.github.io/balatro-benchmark](https://4fuu.github.io/balatro-benchmark/)
 
-Official v2 batches give each model five independent 20-game sequences. Each sequence starts from a fresh workspace and session store, then runs with history on, so notes and sessions persist across its 20 games. The agent plays through `balatro_*` tools and `balatro://` resources, and the engine records the outcome. [Scoring Standard v2](docs/scoring.md) scores a run as `100 * (B / 8) ** (4 / 3)`, where `B` is the highest engine-confirmed stage and a win is `8`; the batch score is the equal-weight mean over all planned runs. Official batches use `pi 1.10.0` at max thinking, a Red deck, and White stake. Token usage, wall time, and style are reported separately and never change the score.
+A model's score is indirect evidence from the engine-confirmed progress that model and its harness reach across multiple runs. It is not a standardized IQ score, and a single win does not show that planning produced it. Official v2 batches give each model five independent 20-game sequences. Each sequence starts from a fresh workspace and session store, then runs with history on, so notes and sessions persist across its 20 games. The agent plays through `balatro_*` tools and `balatro://` resources, and the engine records the outcome. [Scoring Standard v2](docs/scoring.md) scores a run as `100 * (B / 8) ** (4 / 3)`, where `B` is the highest engine-confirmed stage and a win is `8`; the batch score is the equal-weight mean over all planned runs. Official batches use `pi 1.10.0` at max thinking, a Red deck, and White stake. Token usage, wall time, and style are reported separately and never change the score.
 
 ## Quick Start
 
