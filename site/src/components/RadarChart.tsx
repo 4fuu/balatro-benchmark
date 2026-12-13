@@ -49,6 +49,9 @@ export const RadarChart: Component<Props> = props => {
         })
         .join(' ') + ' Z',
   );
+  const points = createMemo(() =>
+    props.items.map((item, i) => point(i, valueRadius(item.value))),
+  );
 
   return (
     <svg
@@ -75,7 +78,13 @@ export const RadarChart: Component<Props> = props => {
           );
         }}
       </For>
-      <RadarDitherPath d={shape()} color={color} />
+      <RadarDitherPath
+        d={shape()}
+        points={points()}
+        size={size()}
+        center={center()}
+        color={color}
+      />
       <path d={shape()} fill="none" stroke={color} stroke-width="1.25" />
       <For each={props.items}>
         {(item, i) => {

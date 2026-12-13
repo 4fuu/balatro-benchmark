@@ -2,27 +2,56 @@ import type { Component } from 'solid-js';
 import { createUniqueId, For } from 'solid-js';
 import { ditherPath, TILE } from '../lib/dither';
 
-export const RadarDitherPath: Component<{ d: string; color: string }> = props => {
-  const clipId = createUniqueId();
-  const patternId = createUniqueId();
+type Point = readonly [number, number];
+
+export const RadarDitherPath: Component<{
+  d: string;
+  points: Point[];
+  size: number;
+  center: number;
+  color: string;
+}> = props => {
+  const id = createUniqueId();
+  const radius = () =>
+    Math.max(
+      1,
+      ...props.points.map(([x, y]) => Math.hypot(x - props.center, y - props.center)),
+    );
 
   return (
     <>
       <pattern
-        id={patternId}
+        id={`${id}-dots`}
         width={TILE}
         height={TILE}
         patternUnits="userSpaceOnUse"
       >
         <path d={ditherPath(16)} fill={props.color} shape-rendering="crispEdges" />
       </pattern>
-      <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
-        <path d={props.d} />
-      </clipPath>
+      <radialGradient
+        id={`${id}-fade`}
+        gradientUnits="userSpaceOnUse"
+        cx={props.center}
+        cy={props.center}
+        r={radius()}
+      >
+        <stop offset="0%" stop-color="#fff" stop-opacity="0.3" />
+        <stop offset="100%" stop-color="#fff" stop-opacity="1" />
+      </radialGradient>
+      <mask
+        id={`${id}-mask`}
+        maskUnits="userSpaceOnUse"
+        x="0"
+        y="0"
+        width={props.size}
+        height={props.size}
+      >
+        <rect width={props.size} height={props.size} fill={`url(#${id}-fade)`} />
+      </mask>
       <path
         d={props.d}
-        fill={`url(#${patternId})`}
-        clip-path={`url(#${clipId})`}
+        fill={`url(#${id}-dots)`}
+        mask={`url(#${id}-mask)`}
         shape-rendering="crispEdges"
       />
     </>

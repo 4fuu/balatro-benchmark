@@ -37,12 +37,12 @@ export const MultiRadar: Component<Props> = props => {
       })
       .join(' ') + ' Z';
 
+  const shapePoints = (values: Array<number | null>) =>
+    values.map((v, i) => point(i, valueRadius(v)));
+
   const shape = (values: Array<number | null>) =>
-    values
-      .map((v, i) => {
-        const [x, y] = point(i, valueRadius(v));
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
-      })
+    shapePoints(values)
+      .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`)
       .join(' ') + ' Z';
 
   const ordered = createMemo(() => [...props.series].sort((a, b) => Number(a.emphasis ?? false) - Number(b.emphasis ?? false)));
@@ -79,7 +79,13 @@ export const MultiRadar: Component<Props> = props => {
         {series => (
           <>
             <Show when={series.emphasis}>
-              <RadarDitherPath d={shape(series.values)} color={series.color} />
+              <RadarDitherPath
+                d={shape(series.values)}
+                points={shapePoints(series.values)}
+                size={size()}
+                center={center()}
+                color={series.color}
+              />
             </Show>
             <path
               d={shape(series.values)}
