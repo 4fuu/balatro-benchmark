@@ -1,6 +1,6 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
-import { DotBar } from '../components/DotBar';
+import { DitherMeter } from '../components/DitherMeter';
 import { FilterGroup, FilterSheet } from '../components/FilterSheet';
 import { RecordCell } from '../components/RecordCell';
 import { RunPerformance } from '../components/RunPerformance';
@@ -484,11 +484,13 @@ export const Home: Component<Props> = props => {
           <td class={TD}>
             <div class="flex items-center justify-end gap-3">
               <Show when={!isV2()}>
-                <DotBar value={m.score / 100} dots={14} label={`${m.score} / 100`} />
+                <span class="block w-[112px]">
+                  <DitherMeter value={m.score / 100} label={`${m.score} / 100`} />
+                </span>
               </Show>
               <Show when={isV2()}>
-                <span class="hidden xl:inline-flex">
-                  <DotBar value={m.score / 100} dots={6} label={`${m.score} / 100`} />
+                <span class="hidden w-[48px] xl:block">
+                  <DitherMeter value={m.score / 100} label={`${m.score} / 100`} />
                 </span>
               </Show>
               <ScoreNumber
@@ -1083,7 +1085,7 @@ export const Home: Component<Props> = props => {
                           <span class="num shrink-0 text-[20px] leading-none text-ink">{m.score.toFixed(1)}</span>
                         </div>
                         <div class="mt-3">
-                          <DotBar value={m.score / 100} dots={28} label={`${m.score} / 100`} />
+                          <DitherMeter value={m.score / 100} label={`${m.score} / 100`} />
                         </div>
                         <dl class="mt-3 grid grid-cols-3 gap-3">
                           <div>
@@ -1215,11 +1217,12 @@ export const Home: Component<Props> = props => {
                             <div class="flex items-center justify-between gap-3">
                               <span class="truncate text-[13px] text-ink-2">{m.name}</span>
                               <span class="flex shrink-0 items-center gap-3">
-                                <DotBar
-                                  value={(m.group_scores?.[group] ?? 0) / max()}
-                                  dots={12}
-                                  label={`${m.group_scores?.[group] ?? 0} / ${max()}`}
-                                />
+                                <span class="block w-[96px]">
+                                  <DitherMeter
+                                    value={(m.group_scores?.[group] ?? 0) / max()}
+                                    label={`${m.group_scores?.[group] ?? 0} / ${max()}`}
+                                  />
+                                </span>
                                 <span class="num w-[32px] text-right text-[13px] text-ink">
                                   {(m.group_scores?.[group] ?? 0).toFixed(1)}
                                 </span>
