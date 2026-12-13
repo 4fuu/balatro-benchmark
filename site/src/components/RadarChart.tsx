@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
-import { createMemo, For } from 'solid-js';
-import { RadarDitherPath, RadarLabel } from './RadarPrimitives';
+import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createDitherReveal } from '../lib/motion';
+import { RadarDitherPath, RadarLabel, radarAxisFromPointer, radarAxisKey } from './RadarPrimitives';
 
 interface Item {
   label: string;
@@ -24,6 +25,8 @@ export const RadarChart: Component<Props> = props => {
   // leave room for the longest label on the left and right vertices
   const radius = () => size() / 2 - 54;
   const color = '#4E8DF5';
+  const reveal = createDitherReveal();
+  const [axis, setAxis] = createSignal<number | null>(null);
 
   const angle = (i: number) => -Math.PI / 2 + (i / props.items.length) * Math.PI * 2;
   const point = (i: number, r: number) => {
@@ -52,14 +55,48 @@ export const RadarChart: Component<Props> = props => {
   const points = createMemo(() =>
     props.items.map((item, i) => point(i, valueRadius(item.value))),
   );
+  const focusAngle = () => {
+    const index = axis();
+    return index === null ? undefined : angle(index);
+  };
+  const focusSpread = () => Math.PI / Math.max(1, props.items.length);
+  const lifted = () => axis() !== null;
+  const ariaLabel = () => {
+    const index = axis();
+    const item = index === null ? undefined : props.items[index];
+    return item ? `行为画像雷达图：${item.label} ${item.value}` : '行为画像雷达图';
+  };
+
+  const trackPointer = (event: PointerEvent & { currentTarget: SVGSVGElement }) => {
+    setAxis(radarAxisFromPointer(event, size(), center(), radius(), props.items.length));
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    const next = radarAxisKey(event, axis(), props.items.length);
+    if (next === undefined) return;
+    event.preventDefault();
+    setAxis(next);
+  };
 
   return (
     <svg
+      ref={reveal}
       viewBox={`0 0 ${size()} ${size()}`}
-      class="h-auto w-full max-w-[300px]"
+      class="radar-svg h-auto w-full max-w-[300px]"
       role="img"
-      aria-label="行为画像雷达图"
+      aria-label={ariaLabel()}
+      tabindex="0"
+      onPointerMove={trackPointer}
+      onPointerDown={trackPointer}
+      onPointerLeave={event => {
+        if (event.pointerType !== 'touch') setAxis(null);
+      }}
+      onPointerCancel={() => setAxis(null)}
+      onFocus={() => setAxis(current => current ?? 0)}
+      onBlur={() => setAxis(null)}
+      onKeyDown={handleKeyDown}
     >
+      <rect x="0" y="0" width={size()} height={size()} fill="transparent" aria-hidden="true" />
       <For each={RINGS}>
         {k => <path d={ringPath(k)} fill="none" stroke="rgba(245, 242, 235, 0.08)" stroke-width="1" />}
       </For>
@@ -72,30 +109,71 @@ export const RadarChart: Component<Props> = props => {
               y1={center()}
               x2={x}
               y2={y}
-              stroke="rgba(245, 242, 235, 0.08)"
+              stroke={axis() === i() ? 'rgba(245, 242, 235, 0.24)' : 'rgba(245, 242, 235, 0.08)'}
               stroke-width="1"
             />
           );
         }}
       </For>
-      <RadarDitherPath
-        d={shape()}
-        points={points()}
-        size={size()}
-        center={center()}
-        color={color}
-      />
-      <path d={shape()} fill="none" stroke={color} stroke-width="1.25" />
-      <For each={props.items}>
-        {(item, i) => {
-          const [x, y] = point(i(), valueRadius(item.value));
-          return <circle cx={x} cy={y} r="2.4" fill={color} />;
-        }}
-      </For>
+      <g class="radar-plot">
+        <RadarDitherPath
+          d={shape()}
+          points={points()}
+          size={size()}
+          center={center()}
+          color={color}
+          density={lifted() ? 1.5 : 0}
+          focusAngle={focusAngle()}
+          focusSpread={focusSpread()}
+        />
+        <path
+          d={shape()}
+          fill="none"
+          stroke={color}
+          stroke-width={lifted() ? 1.5 : 1.25}
+          class="pointer-events-none"
+        />
+        <For each={props.items}>
+          {(item, i) => {
+            const [x, y] = point(i(), valueRadius(item.value));
+            return (
+              <>
+                <Show when={axis() === i()}>
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r="5.8"
+                    fill="none"
+                    stroke={color}
+                    stroke-opacity="0.4"
+                    stroke-width="1"
+                    class="pointer-events-none"
+                  />
+                </Show>
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={lifted() ? (axis() === i() ? 3.6 : 2.9) : 2.4}
+                  fill={color}
+                  class="pointer-events-none"
+                />
+              </>
+            );
+          }}
+        </For>
+      </g>
       <For each={props.items}>
         {(item, i) => {
           const [x, y] = point(i(), radius() + 14);
-          return <RadarLabel label={item.label} x={x} y={y} center={center()} />;
+          return (
+            <RadarLabel
+              label={item.label}
+              x={x}
+              y={y}
+              center={center()}
+              active={axis() === i()}
+            />
+          );
         }}
       </For>
     </svg>

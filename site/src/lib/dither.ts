@@ -32,11 +32,18 @@ export function installDither(): void {
 
 export type DitherPoint = readonly [number, number];
 
-/** Ordered dots that thin toward the centre and stay dense at the shape edge. */
+/**
+ * Ordered dots that thin toward the centre and stay dense at the shape edge.
+ * `density` shifts the whole threshold, and `focusAngle` adds a soft boost
+ * across a wedge so a hovered axis fills in without moving the geometry.
+ */
 export function radialDitherPath(
   points: readonly DitherPoint[],
   size: number,
   center: number,
+  density = 0,
+  focusAngle?: number,
+  focusSpread = Math.PI / 6,
 ): string {
   if (points.length < 3) return '';
 
@@ -51,8 +58,19 @@ export function radialDitherPath(
   for (let y = start; y < end; y += 3) {
     const row = RANKS[(y / 3) % 4];
     for (let x = start; x < end; x += 3) {
-      const distance = Math.hypot(x + 1 - center, y + 1 - center);
-      const level = Math.min(16, 4 + Math.round((distance / radius) * 12));
+      const dx = x + 1 - center;
+      const dy = y + 1 - center;
+      const distance = Math.hypot(dx, dy);
+      let boost = 0;
+      if (focusAngle !== undefined && focusSpread > 0) {
+        let delta = Math.abs(Math.atan2(dy, dx) - focusAngle);
+        if (delta > Math.PI) delta = Math.PI * 2 - delta;
+        if (delta < focusSpread) boost = 6 * (1 - delta / focusSpread);
+      }
+      const level = Math.max(
+        0,
+        Math.min(16, 4 + Math.round((distance / radius) * 12 + density + boost)),
+      );
       if (row[(x / 3) % 4] < level) path.push(`M${x} ${y}h2v2h-2Z`);
     }
   }

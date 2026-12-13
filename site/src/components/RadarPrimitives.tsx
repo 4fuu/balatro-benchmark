@@ -3,6 +3,7 @@ import { createMemo, createUniqueId, For } from 'solid-js';
 import { radialDitherPath, type DitherPoint } from '../lib/dither';
 
 type Point = DitherPoint;
+const TAU = Math.PI * 2;
 
 export const RadarDitherPath: Component<{
   d: string;
@@ -10,9 +11,22 @@ export const RadarDitherPath: Component<{
   size: number;
   center: number;
   color: string;
+  density?: number;
+  focusAngle?: number;
+  focusSpread?: number;
+  opacity?: number;
 }> = props => {
   const id = createUniqueId();
-  const cells = createMemo(() => radialDitherPath(props.points, props.size, props.center));
+  const cells = createMemo(() =>
+    radialDitherPath(
+      props.points,
+      props.size,
+      props.center,
+      props.density ?? 0,
+      props.focusAngle,
+      props.focusSpread,
+    ),
+  );
 
   return (
     <>
@@ -22,12 +36,61 @@ export const RadarDitherPath: Component<{
       <path
         d={cells()}
         fill={props.color}
+        fill-opacity={props.opacity}
         clip-path={`url(#${id}-clip)`}
         shape-rendering="crispEdges"
+        class="pointer-events-none"
       />
     </>
   );
 };
+
+/** Nearest spoke to a point in viewBox coordinates; null at the centre. */
+export function radarAxisAt(x: number, y: number, count: number, center: number): number | null {
+  if (count <= 0) return null;
+  const dx = x - center;
+  const dy = y - center;
+  if (Math.hypot(dx, dy) < 6) return null;
+  const raw = Math.atan2(dy, dx) + Math.PI / 2;
+  const normalized = ((raw % TAU) + TAU) % TAU;
+  return Math.round(normalized / (TAU / count)) % count;
+}
+
+/** Map a pointer event to the spoke under it, or null outside the chart. */
+export function radarAxisFromPointer(
+  event: PointerEvent & { currentTarget: SVGSVGElement },
+  size: number,
+  center: number,
+  radius: number,
+  count: number,
+): number | null {
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const x = ((event.clientX - rect.left) / rect.width) * size;
+  const y = ((event.clientY - rect.top) / rect.height) * size;
+  if (Math.hypot(x - center, y - center) > radius + 24) return null;
+  return radarAxisAt(x, y, count, center);
+}
+
+/**
+ * Arrow keys step through the axes, Home/End jump to the ends, Escape clears.
+ * Undefined means the key is not ours.
+ */
+export function radarAxisKey(
+  event: KeyboardEvent,
+  current: number | null,
+  count: number,
+): number | null | undefined {
+  if (count <= 0) return undefined;
+  if (event.key === 'Escape') return null;
+  if (event.key === 'Home') return 0;
+  if (event.key === 'End') return count - 1;
+  const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
+  if (!keys.includes(event.key)) return undefined;
+  const direction = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+  if (current === null) return direction > 0 ? 0 : count - 1;
+  return (current + direction + count) % count;
+}
 
 function labelLines(label: string): string[] {
   const words = label.trim().split(/\s+/);
@@ -45,7 +108,13 @@ function labelLines(label: string): string[] {
   return lines.length > 0 ? lines : [label];
 }
 
-export const RadarLabel: Component<{ label: string; x: number; y: number; center: number }> = props => {
+export const RadarLabel: Component<{
+  label: string;
+  x: number;
+  y: number;
+  center: number;
+  active?: boolean;
+}> = props => {
   const lines = () => labelLines(props.label);
   const anchor = () =>
     Math.abs(props.x - props.center) < 6 ? 'middle' : props.x > props.center ? 'start' : 'end';
@@ -56,7 +125,7 @@ export const RadarLabel: Component<{ label: string; x: number; y: number; center
       y={props.y}
       text-anchor={anchor()}
       dominant-baseline="middle"
-      class="fill-[#9C988F] text-[9.5px]"
+      class={props.active ? 'fill-[#F5F2EB] text-[9.5px]' : 'fill-[#9C988F] text-[9.5px]'}
       aria-label={props.label}
     >
       <For each={lines()}>
