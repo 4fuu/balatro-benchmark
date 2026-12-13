@@ -2,7 +2,7 @@ import type { Component } from 'solid-js';
 import { createSignal, onSettled, Show } from 'solid-js';
 import { BalatroStage3D } from '../components/BalatroStage3D';
 import { PrismLogo } from '../components/PrismLogo';
-import { resolvedStandard } from '../lib/data';
+import { resolvedBatchId as batchId, resolvedStandard as standard } from '../lib/data';
 import { COPY, locale, t } from '../lib/i18n';
 import { gsap, reducedMotion } from '../lib/motion';
 import { scoringHref, scrollToId, withBatch } from '../lib/router';
@@ -12,18 +12,11 @@ const COPY_FADE_END = 0.24;
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ramp = (v: number, from: number, to: number) => clamp01((v - from) / (to - from));
 
-interface Props {
-  /** Undefined while the bundle is still loading, so no standard is claimed. */
-  standard?: string;
-  batchId?: string;
-}
-
-export const Hero: Component<Props> = props => {
+export const Hero: Component = () => {
   let root: HTMLElement | undefined;
   let copy: HTMLDivElement | undefined;
   let cue: HTMLElement | undefined;
   const [dim, setDim] = createSignal(0);
-  const standard = () => props.standard ?? resolvedStandard();
 
   onSettled(() => {
     const el = root;
@@ -89,27 +82,26 @@ export const Hero: Component<Props> = props => {
             <div data-hero class="select-none">
               <PrismLogo class="w-[248px] sm:w-[336px]" alt={t(COPY.hero.logoAlt)} />
             </div>
-            <p
-              data-hero
-              class="mt-6 flex flex-wrap items-baseline gap-x-2 text-[12.5px] tracking-[0.24em] text-ink-2 uppercase select-none"
-            >
-              <span class="whitespace-nowrap">{t(COPY.hero.lockup)}</span>
-              <Show when={standard()}>
-                <span class="num tracking-[0.12em] text-gold">{standard()}</span>
-              </Show>
-            </p>
-            <Show when={props.batchId}>
-              <p data-hero class="mt-2 text-[11.5px] tracking-[0.08em] text-ink-3 select-none">
-                <span class="uppercase">{t(COPY.batch.label)}</span>
-                <span class="num ml-2 text-ink-2">{props.batchId}</span>
+            <div data-hero class="mt-3 flex min-h-11 flex-col justify-center gap-1 select-none">
+              <p class="flex flex-wrap items-baseline gap-x-2 text-[12.5px] tracking-[0.24em] text-ink-2 uppercase">
+                <span class="whitespace-nowrap">{t(COPY.hero.lockup)}</span>
+                <Show when={standard()}>
+                  <span class="num tracking-[0.12em] text-gold">{standard()}</span>
+                </Show>
               </p>
-            </Show>
+              <Show when={batchId()}>
+                <p class="text-[11.5px] tracking-[0.08em] text-ink-3">
+                  <span class="uppercase">{t(COPY.batch.label)}</span>
+                  <span class="num ml-2 text-ink-2">{batchId()}</span>
+                </p>
+              </Show>
+            </div>
             <h1
               data-hero
               class={
                 locale() === 'zh'
-                  ? 'display mt-4 text-[34px] leading-[1.1] text-ink sm:text-[48px] select-none'
-                  : 'editorial mt-4 text-[38px] leading-[1.04] text-ink sm:text-[54px] select-none'
+                  ? 'display mt-2 text-[34px] leading-[1.1] text-ink sm:text-[48px] select-none'
+                  : 'editorial mt-2 text-[38px] leading-[1.04] text-ink sm:text-[54px] select-none'
               }
             >
               {t(COPY.hero.title)}
