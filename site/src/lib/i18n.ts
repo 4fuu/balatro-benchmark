@@ -59,7 +59,7 @@ export const COPY = {
   },
   hero: {
     lockup: { zh: '大模型评测 · 标准', en: 'LLM Benchmark' },
-    title: { zh: '实战智力与长程推理', en: 'Applied intelligence & long-horizon reasoning' },
+    title: { zh: '大模型牌局评测', en: 'The LLM card benchmark' },
     intro: { zh: '完整对局 · 游戏引擎判定结果', en: 'Full games · Engine-verified results' },
     subtitle: {
       zh: '完整对局 · 固定种子 · 九轴评分',
