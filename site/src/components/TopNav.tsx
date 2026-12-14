@@ -4,7 +4,7 @@ import { compareHref, selection } from '../lib/compare';
 import { resolvedStandard } from '../lib/data';
 import { applyDocumentLocale, COPY, locale, t, titleFor, toggleLocale } from '../lib/i18n';
 import { route, scoringHref, withBatch } from '../lib/router';
-import { gsap, reducedMotion } from '../lib/motion';
+import { afterFlush, gsap, reducedMotion } from '../lib/motion';
 import { setNavCollapseProgress } from '../lib/sticky';
 
 const REPO_URL = 'https://github.com/4fuu/balatro-benchmark';
@@ -21,11 +21,13 @@ export const TopNav: Component = () => {
   let up = 0;
   let down = 0;
   let focusWithin = false;
+  let routeSettling = false;
   let reduce = reducedMotion();
   const collapse = { value: 0 };
   let collapseTween: ReturnType<typeof gsap.to> | undefined;
 
   const routeName = createMemo(() => route().name);
+  const pageKey = createMemo(() => `${route().name}:${route().param}`);
 
   const renderCollapse = () => {
     header?.style.setProperty('--nav-hide', collapse.value.toFixed(3));
@@ -53,14 +55,23 @@ export const TopNav: Component = () => {
   };
 
   createEffect(
-    () => routeName(),
+    () => pageKey(),
     () => {
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
       lastY = window.scrollY;
       up = 0;
       down = 0;
       focusWithin = false;
+      routeSettling = true;
       setNavCollapsed(false, true);
+      // The router and the page restore the entry's offset in this update.
+      // Read it once more before the next frame so the first scroll event
+      // measures direction from the restored position, not the old page's.
+      afterFlush(() => {
+        lastY = window.scrollY;
+        up = 0;
+        down = 0;
+        routeSettling = false;
+      });
     },
   );
 
@@ -86,6 +97,13 @@ export const TopNav: Component = () => {
     const onScroll = () => {
       const rawY = window.scrollY;
       setScrolled(rawY > 12);
+
+      if (routeSettling) {
+        lastY = Math.max(0, rawY);
+        up = 0;
+        down = 0;
+        return;
+      }
 
       if (routeName() !== 'home' || reduce) {
         lastY = Math.max(0, rawY);

@@ -9,10 +9,11 @@ import { ScoreNumber } from '../components/ScoreNumber';
 import { StageBars } from '../components/StageBars';
 import { TokenUsage } from '../components/TokenUsage';
 import { COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
+import { entrySource, restoreEntryScroll } from '../lib/entry';
 import { formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { barDelay, ditherBarTexture } from '../lib/dither';
 import { afterFlush, createDitherReveal, ditherDelay, panelEnter, revealOnScroll } from '../lib/motion';
-import { navigate, withBatch } from '../lib/router';
+import { navigate, returnToSource, withBatch } from '../lib/router';
 import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
 
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
@@ -65,9 +66,12 @@ export const ModelPage: Component<Props> = props => {
   let panel: HTMLDivElement | undefined;
   const revealBars = createDitherReveal();
   const revealRuns = createDitherReveal();
+  const source = entrySource();
+  const backHref = () => (source?.kind === 'home' ? source.href : withBatch('#/'));
 
   onSettled(() => {
     const cleanups: Array<() => void> = [];
+    restoreEntryScroll();
     if (root) cleanups.push(revealOnScroll(root));
     return () => cleanups.forEach(fn => fn());
   });
@@ -118,7 +122,15 @@ export const ModelPage: Component<Props> = props => {
 
   return (
     <main ref={el => (root = el)} class="shell relative z-10 pt-[96px] pb-8">
-      <a href={withBatch('#/')} class="link-quiet text-[12.5px]">
+      <a
+        href={backHref()}
+        onClick={event => {
+          if (source?.kind !== 'home') return;
+          event.preventDefault();
+          if (!returnToSource()) navigate(source.href);
+        }}
+        class="link-quiet text-[12.5px]"
+      >
         ← {t(COPY.model.back)}
       </a>
 

@@ -6,6 +6,7 @@ import { RecordCell } from '../components/RecordCell';
 import { RunPerformance } from '../components/RunPerformance';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { latestBatchId, type BundleSelection } from '../lib/data';
+import { isEntryReturn, restoreEntryScroll } from '../lib/entry';
 import { formatCompact, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { COPY, GROUP_LABEL, handName, locale, t } from '../lib/i18n';
 import { attachHomeScroll } from '../lib/homeScroll';
@@ -173,10 +174,14 @@ export const Home: Component<Props> = props => {
   onSettled(() => {
     const el = root;
     if (!el) return;
+    const returning = isEntryReturn();
+    // Put the reader back before Lenis attaches, so it starts at this offset
+    // instead of easing away from the top.
+    const restored = restoreEntryScroll();
     const cleanups: Array<() => void> = [revealOnScroll(el), attachHomeScroll()];
     if (tableWrap) cleanups.push(attachStickyHead(tableWrap, 76));
 
-    if (!reducedMotion()) {
+    if (!reducedMotion() && !returning) {
       // Leaderboard rows rise in one after another as the table scrolls in.
       const ctx = gsap.context(() => {
         const rows = gsap.utils.toArray<HTMLElement>('.lb-table tbody tr', el);
@@ -200,6 +205,8 @@ export const Home: Component<Props> = props => {
       }, el);
       cleanups.push(() => ctx.revert());
     }
+
+    if (restored !== null) ScrollTrigger.update();
 
     return () => cleanups.forEach(fn => fn());
   });
@@ -917,7 +924,11 @@ export const Home: Component<Props> = props => {
                             <a
                               href={withBatch(`#/model/${m.key}`)}
                               title={m.name}
-                              onClick={event => event.stopPropagation()}
+                              onClick={event => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                navigate(withBatch(`#/model/${m.key}`));
+                              }}
                               class="block max-w-full truncate rounded-[2px] text-[13.5px] leading-[1.3] text-ink underline decoration-transparent underline-offset-4 transition-colors hover:decoration-[rgba(245,242,235,0.32)] focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-cobalt/60"
                             >
                               {m.name}

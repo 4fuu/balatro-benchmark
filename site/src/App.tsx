@@ -13,6 +13,7 @@ import {
   runsLoad,
   type SiteData,
 } from './lib/data';
+import { restoreEntryScroll } from './lib/entry';
 import { COPY, t } from './lib/i18n';
 import { listParam } from './lib/query';
 import { lockBatchInUrl, route } from './lib/router';
@@ -267,12 +268,16 @@ const Routes: Component = () => {
 };
 
 export const App: Component = () => {
-  const routeName = createMemo(() => route().name);
+  // Query changes stay on the same page; a different path is a new view.
+  const pageKey = createMemo(() => `${route().name}:${route().param}`);
 
   createEffect(
-    () => routeName(),
+    () => pageKey(),
     () => {
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      // A reopened entry restores its own offset; a fresh page starts at top.
+      if (restoreEntryScroll() === null) {
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      }
     },
   );
 

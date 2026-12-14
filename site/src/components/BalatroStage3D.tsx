@@ -1,6 +1,7 @@
 import type { Component } from 'solid-js';
 import { onSettled } from 'solid-js';
 import * as THREE from 'three';
+import { isEntryReturn } from '../lib/entry';
 import { gsap, reducedMotion } from '../lib/motion';
 import { createBladeCookie, createDustCanvas, createGlowCanvas, type Suit } from './cardArt';
 import {
@@ -469,7 +470,7 @@ export const BalatroStage3D: Component = () => {
 
     const startDeal = () => {
       if (disposed || dealState !== 'idle' || !started || !spritesReady || document.hidden) return;
-      if (engaged || window.scrollY > 1) {
+      if (engaged || window.scrollY > 1 || isEntryReturn()) {
         finishDeal();
         return;
       }

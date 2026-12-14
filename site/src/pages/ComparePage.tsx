@@ -14,6 +14,7 @@ import {
   V2_SEQUENCE_LENGTH,
 } from '../lib/compare';
 import { fetchModelCached } from '../lib/data';
+import { restoreEntryScroll } from '../lib/entry';
 import { formatCompact, formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { AXIS_LABEL, COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, handName, t } from '../lib/i18n';
 import { ditherDelay, revealOnScroll } from '../lib/motion';
@@ -170,6 +171,7 @@ export const ComparePage: Component<Props> = props => {
   onSettled(() => {
     const el = root;
     if (!el) return;
+    restoreEntryScroll();
     return revealOnScroll(el);
   });
 

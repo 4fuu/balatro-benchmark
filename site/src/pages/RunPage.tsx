@@ -19,9 +19,10 @@ import {
   t as tr,
   toolLabel,
 } from '../lib/i18n';
+import { entrySource, restoreEntryScroll } from '../lib/entry';
 import { formatCompact, formatDuration, formatInt } from '../lib/format';
 import { afterFlush, ditherDelay, panelEnter, revealOnScroll, setExpanded } from '../lib/motion';
-import { withBatch } from '../lib/router';
+import { navigate, returnToSource, withBatch } from '../lib/router';
 import type { GroupKey, Manifest, RunDetail } from '../lib/types';
 
 const GROUP_MAX: Record<GroupKey, number> = { outcome: 60, strategy: 28, execution: 12 };
@@ -51,6 +52,12 @@ export const RunPage: Component<Props> = props => {
   let stageHost: HTMLDivElement | undefined;
 
   const model = createMemo(() => buildReplay(props.run));
+  const source = entrySource();
+  const sourceHref = () =>
+    source && (source.kind === 'model' || source.kind === 'runs') ? source.href : null;
+  const backHref = () =>
+    sourceHref() ?? withBatch(`#/runs?m=${encodeURIComponent(props.run.model_key)}`);
+  const backLabel = () => (source?.kind === 'model' ? COPY.run.backModel : COPY.run.back);
   const isV2 = createMemo(() => props.run.standard === 'v2');
   const outcomeLabel = createMemo(() =>
     isV2()
@@ -114,6 +121,7 @@ export const RunPage: Component<Props> = props => {
 
   onSettled(() => {
     const cleanups: Array<() => void> = [];
+    restoreEntryScroll();
     if (root) cleanups.push(revealOnScroll(root));
 
     const onKey = (e: KeyboardEvent) => {
@@ -205,8 +213,17 @@ export const RunPage: Component<Props> = props => {
 
   return (
     <main ref={el => (root = el)} class="shell relative z-10 pt-[96px] pb-8">
-      <a href={withBatch(`#/runs?m=${encodeURIComponent(props.run.model_key)}`)} class="link-quiet text-[12.5px]">
-        ← {tr(COPY.run.back)}
+      <a
+        href={backHref()}
+        onClick={event => {
+          const from = source;
+          if (!from || (from.kind !== 'model' && from.kind !== 'runs')) return;
+          event.preventDefault();
+          if (!returnToSource()) navigate(from.href);
+        }}
+        class="link-quiet text-[12.5px]"
+      >
+        ← {tr(backLabel())}
       </a>
 
       <header data-reveal class="mt-5 flex flex-col items-start gap-6 md:flex-row md:items-end md:justify-between">

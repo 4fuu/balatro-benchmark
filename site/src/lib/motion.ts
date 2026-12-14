@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { onCleanup } from 'solid-js';
+import { isEntryReturn } from './entry';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -31,7 +32,7 @@ export function createDitherReveal() {
   });
 
   return (el: Element) => {
-    if (reducedMotion()) return;
+    if (reducedMotion() || isEntryReturn()) return;
     ditherObserver ??= new IntersectionObserver((entries, observer) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
@@ -55,6 +56,9 @@ export const afterFlush = (fn: () => void): void => {
  * a short rise with stagger. Returns a cleanup that reverts the gsap context.
  */
 export function revealOnScroll(root: HTMLElement): () => void {
+  // A reopened entry is already in place; replaying the entrance would make
+  // the restored viewport look like a fresh visit.
+  if (isEntryReturn()) return () => {};
   const ctx = gsap.context(() => {
     const targets = gsap.utils.toArray<HTMLElement>('[data-reveal]', root);
     if (targets.length === 0) return;

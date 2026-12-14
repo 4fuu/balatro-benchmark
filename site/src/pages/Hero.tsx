@@ -3,6 +3,7 @@ import { createSignal, onSettled, Show } from 'solid-js';
 import { BalatroStage3D } from '../components/BalatroStage3D';
 import { PrismLogo } from '../components/PrismLogo';
 import { resolvedBatchId as batchId, resolvedStandard as standard } from '../lib/data';
+import { isEntryReturn } from '../lib/entry';
 import { COPY, locale, t } from '../lib/i18n';
 import { gsap, reducedMotion } from '../lib/motion';
 import { scoringHref, scrollToId, withBatch } from '../lib/router';
@@ -22,16 +23,22 @@ export const Hero: Component = () => {
     const el = root;
     if (!el) return;
 
+    const returning = isEntryReturn();
     const ctx = gsap.context(() => {
       if (reducedMotion()) {
         gsap.set('[data-hero]', { opacity: 1, y: 0 });
         return;
       }
 
-      gsap.set('[data-hero]', { opacity: 0, y: 28 });
-      gsap
-        .timeline({ defaults: { ease: 'power3.out' } })
-        .to('[data-hero]', { opacity: 1, y: 0, duration: 0.85, stagger: 0.09 }, 0.15);
+      if (returning) {
+        // The reader has already seen the opening; show its settled state.
+        gsap.set('[data-hero]', { opacity: 1, y: 0 });
+      } else {
+        gsap.set('[data-hero]', { opacity: 0, y: 28 });
+        gsap
+          .timeline({ defaults: { ease: 'power3.out' } })
+          .to('[data-hero]', { opacity: 1, y: 0, duration: 0.85, stagger: 0.09 }, 0.15);
+      }
 
       const scroll = { progress: 0 };
       const render = (p: number) => {

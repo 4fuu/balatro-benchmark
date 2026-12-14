@@ -304,6 +304,7 @@ export const COPY = {
   },
   run: {
     back: { zh: '对局', en: 'Runs' },
+    backModel: { zh: '模型概览', en: 'Model overview' },
     seed: { zh: '种子', en: 'Seed' },
     ending: { zh: '结局', en: 'Outcome' },
     maxAnte: { zh: '最深底注', en: 'Deepest ante' },

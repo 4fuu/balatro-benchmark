@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'so
 import { DitherMeter } from '../components/DitherMeter';
 import { FilterGroup, FilterSheet } from '../components/FilterSheet';
 import { manifestSeeds, runsOrigin } from '../lib/data';
+import { restoreEntryScroll } from '../lib/entry';
 import { formatCompact, formatDuration, formatInt, totalTokens } from '../lib/format';
 import { COPY, endingLabel, handName, locale, t } from '../lib/i18n';
 import { afterFlush, gsap, panelEnter, reducedMotion, revealOnScroll } from '../lib/motion';
@@ -121,6 +122,7 @@ export const RunsPage: Component<Props> = props => {
 
   onSettled(() => {
     const cleanups: Array<() => void> = [];
+    restoreEntryScroll();
     if (root) cleanups.push(revealOnScroll(root));
     return () => cleanups.forEach(fn => fn());
   });
