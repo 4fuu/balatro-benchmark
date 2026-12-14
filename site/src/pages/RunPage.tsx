@@ -22,7 +22,7 @@ import {
 import { entrySource, restoreEntryScroll } from '../lib/entry';
 import { formatCompact, formatDuration, formatInt } from '../lib/format';
 import { afterFlush, ditherDelay, panelEnter, revealOnScroll, setExpanded } from '../lib/motion';
-import { navigate, returnToSource, withBatch } from '../lib/router';
+import { isPlainClick, navigate, returnToSource, withBatch } from '../lib/router';
 import type { GroupKey, Manifest, RunDetail } from '../lib/types';
 
 const GROUP_MAX: Record<GroupKey, number> = { outcome: 60, strategy: 28, execution: 12 };
@@ -217,7 +217,7 @@ export const RunPage: Component<Props> = props => {
         href={backHref()}
         onClick={event => {
           const from = source;
-          if (!from || (from.kind !== 'model' && from.kind !== 'runs')) return;
+          if (!isPlainClick(event) || !from || (from.kind !== 'model' && from.kind !== 'runs')) return;
           event.preventDefault();
           if (!returnToSource()) navigate(from.href);
         }}

@@ -7,7 +7,6 @@ import {
   readEntryState,
   writeEntryState,
   type EntryKind,
-  type EntrySource,
   type EntryView,
 } from './entry';
 import { scrollHomeTo } from './homeScroll';
@@ -63,22 +62,29 @@ function syncFromLocation(): void {
   setRoute(parse(next));
 }
 
-const currentView = (): EntryView => ({
-  kind: route().name,
-  href: liveHref(),
-  y: Math.max(0, window.scrollY),
-});
+/** A click that this app should handle in place, not a new-tab/window click. */
+export const isPlainClick = (event: MouseEvent): boolean =>
+  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
+const currentView = (): EntryView => {
+  const saved = readEntryState().view;
+  return {
+    ...saved,
+    kind: route().name,
+    href: liveHref(),
+    y: Math.max(0, window.scrollY),
+    restore: true,
+  };
+};
 
 /** Records this entry's own view, then pushes the next page as a new entry. */
 function pushFromHere(to: string): void {
   const target = normalizeHref(to);
   if (target === liveHref()) return;
   const current = readEntryState();
-  const index = typeof current.index === 'number' ? current.index : 0;
   const view = currentView();
-  writeEntryState({ ...current, index, view });
-  const from: EntrySource = { ...view, index };
-  history.pushState({ index: index + 1, from }, '', target);
+  writeEntryState({ ...current, view });
+  history.pushState({ from: view }, '', target);
   syncedHash = target;
   setRoute(parse(target));
 }
@@ -87,8 +93,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', syncFromLocation);
   window.addEventListener('popstate', syncFromLocation);
   document.addEventListener('click', event => {
-    if (event.defaultPrevented || event.button !== 0) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.defaultPrevented || !isPlainClick(event)) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
     const anchor = target.closest('a[href]') as HTMLAnchorElement | null;
@@ -117,7 +122,7 @@ export function navigate(to: string, options?: { replace?: boolean }): void {
     // replaceState fires no hashchange, so the route is updated here. The
     // entry now names a different page, so its old view no longer applies.
     const current = readEntryState();
-    history.replaceState({ index: current.index, from: current.from }, '', target);
+    history.replaceState({ from: current.from }, '', target);
     syncedHash = target;
     setRoute(parse(target));
     return;
@@ -126,39 +131,16 @@ export function navigate(to: string, options?: { replace?: boolean }): void {
 }
 
 /**
- * Returns to the entry this page was opened from. It moves through the
- * existing history by that entry's index, so repeated use cannot create a
- * duplicate page or a back-and-forth loop. Only an unreachable source is
- * pushed as a new entry.
+ * Returns to the entry this page was opened from. Every push records its
+ * source as the immediately previous entry, so the source is always one step
+ * back. A direct link has no source and must use its own fallback instead.
  */
 export function returnToSource(): boolean {
-  const source = entrySource();
-  if (!source) return false;
+  if (!entrySource()) return false;
   const current = readEntryState();
-  const index = typeof current.index === 'number' ? current.index : 0;
-  const view = currentView();
   // Save this page's view too, so stepping forward to it later restores it.
-  writeEntryState({ ...current, index, view });
-  const delta = source.index - index;
-  if (delta < 0) {
-    history.go(delta);
-    return true;
-  }
-  if (delta === 0) return true;
-
-  const target = normalizeHref(source.href);
-  if (target === liveHref()) return true;
-  history.pushState(
-    {
-      index: index + 1,
-      from: { ...view, index },
-      view: { kind: source.kind, href: source.href, y: source.y },
-    },
-    '',
-    target,
-  );
-  syncedHash = target;
-  setRoute(parse(target));
+  writeEntryState({ ...current, view: currentView() });
+  history.back();
   return true;
 }
 
@@ -200,7 +182,7 @@ export function lockBatchInUrl(id: string | null): void {
   if (nextHref === liveHref()) return;
   // The entry now names a different URL, so any saved offset is stale.
   const current = readEntryState();
-  history.replaceState({ index: current.index, from: current.from }, '', nextHref);
+  history.replaceState({ from: current.from }, '', nextHref);
   syncedHash = nextHref;
 }
 

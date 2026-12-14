@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, onSettled } from 'solid-js';
+import { isEntryReturn } from '../lib/entry';
 import { gsap, reducedMotion } from '../lib/motion';
 
 interface ScoreProps {
@@ -44,6 +45,11 @@ export const ScoreNumber: Component<ScoreProps> = props => {
   onSettled(() => {
     const el = host;
     if (!el) return;
+    if (isEntryReturn()) {
+      // The number is already at its value; a return must not count from 0.
+      played = true;
+      return;
+    }
     const io = new IntersectionObserver(
       entries => {
         if (entries.some(e => e.isIntersecting)) {

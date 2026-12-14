@@ -5,18 +5,15 @@ export interface EntryView {
   kind: EntryKind;
   href: string;
   y: number;
-}
-
-/** The entry a detail page was opened from, stored on the detail entry. */
-export interface EntrySource extends EntryView {
-  /** The source entry's position in the session history. */
-  index: number;
+  /** A page's selected tab, when it has one that should survive a return. */
+  tab?: string;
+  /** Set only when the entry is left; page-local saves leave it false. */
+  restore?: boolean;
 }
 
 export interface EntryState {
-  index?: number;
   view?: EntryView;
-  from?: EntrySource;
+  from?: EntryView;
 }
 
 export const normalizeHref = (href: string): string => {
@@ -38,17 +35,37 @@ export function writeEntryState(next: EntryState): void {
   history.replaceState(next, '', location.href);
 }
 
+/** Saves the current page's view, keeping any page-owned fields such as a tab. */
+export function rememberEntryView(kind: EntryKind, patch: Partial<EntryView> = {}): void {
+  const current = readEntryState();
+  const view: EntryView = {
+    ...current.view,
+    kind,
+    href: liveHref(),
+    y: Math.max(0, window.scrollY),
+    ...patch,
+    restore: false,
+  };
+  writeEntryState({ ...current, view });
+}
+
 /** The page this entry was opened from, if the app recorded one. */
-export function entrySource(): EntrySource | null {
+export function entrySource(): EntryView | null {
   const from = readEntryState().from;
-  if (!from || typeof from.href !== 'string' || typeof from.index !== 'number') return null;
-  return from;
+  return from && typeof from.href === 'string' ? from : null;
+}
+
+/** The saved view for this exact URL, or null for a fresh or stale entry. */
+export function entryView(): EntryView | null {
+  const view = readEntryState().view;
+  if (!view || normalizeHref(view.href) !== liveHref()) return null;
+  return view;
 }
 
 /** The saved offset for this exact entry, or null for a fresh entry. */
 export function entryScrollY(): number | null {
-  const view = readEntryState().view;
-  if (!view || normalizeHref(view.href) !== liveHref()) return null;
+  const view = entryView();
+  if (!view || !view.restore) return null;
   return Number.isFinite(view.y) ? Math.max(0, view.y) : null;
 }
 
@@ -67,6 +84,4 @@ if (typeof window !== 'undefined') {
   // The app restores per-entry offsets itself; native restoration would race
   // it and could apply a position to the wrong entry.
   history.scrollRestoration = 'manual';
-  const initial = readEntryState();
-  if (typeof initial.index !== 'number') writeEntryState({ ...initial, index: 0 });
 }

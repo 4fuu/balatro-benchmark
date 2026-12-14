@@ -12,7 +12,7 @@ import { COPY, GROUP_LABEL, handName, locale, t } from '../lib/i18n';
 import { attachHomeScroll } from '../lib/homeScroll';
 import { afterFlush, ditherDelay, gsap, reducedMotion, revealOnScroll, ScrollTrigger } from '../lib/motion';
 import { flagParam, listParam, writeParam } from '../lib/query';
-import { navigate, route, scrollToId, setQuery, withBatch } from '../lib/router';
+import { isPlainClick, navigate, route, scrollToId, setQuery, withBatch } from '../lib/router';
 import { rankByScore, roundScore } from '../lib/scoring';
 import { attachStickyHead } from '../lib/sticky';
 import type {
@@ -925,8 +925,9 @@ export const Home: Component<Props> = props => {
                               href={withBatch(`#/model/${m.key}`)}
                               title={m.name}
                               onClick={event => {
-                                event.preventDefault();
                                 event.stopPropagation();
+                                if (!isPlainClick(event)) return;
+                                event.preventDefault();
                                 navigate(withBatch(`#/model/${m.key}`));
                               }}
                               class="block max-w-full truncate rounded-[2px] text-[13.5px] leading-[1.3] text-ink underline decoration-transparent underline-offset-4 transition-colors hover:decoration-[rgba(245,242,235,0.32)] focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-cobalt/60"

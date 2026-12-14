@@ -9,11 +9,11 @@ import { ScoreNumber } from '../components/ScoreNumber';
 import { StageBars } from '../components/StageBars';
 import { TokenUsage } from '../components/TokenUsage';
 import { COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
-import { entrySource, restoreEntryScroll } from '../lib/entry';
+import { entrySource, entryView, rememberEntryView, restoreEntryScroll } from '../lib/entry';
 import { formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { barDelay, ditherBarTexture } from '../lib/dither';
 import { afterFlush, createDitherReveal, ditherDelay, panelEnter, revealOnScroll } from '../lib/motion';
-import { navigate, returnToSource, withBatch } from '../lib/router';
+import { isPlainClick, navigate, returnToSource, withBatch } from '../lib/router';
 import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
 
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
@@ -76,7 +76,8 @@ export const ModelPage: Component<Props> = props => {
     return () => cleanups.forEach(fn => fn());
   });
 
-  const [tab, setTab] = createSignal<Tab>('axes');
+  const savedTab = entryView()?.tab;
+  const [tab, setTab] = createSignal<Tab>(savedTab === 'runs' ? 'runs' : 'axes');
   const isV2 = createMemo(() => props.manifest.standard === 'v2');
   const tested = createMemo(() => testedMonthRange(props.model.runs));
 
@@ -115,6 +116,7 @@ export const ModelPage: Component<Props> = props => {
   const switchTab = (next: Tab) => {
     if (tab() === next) return;
     setTab(next);
+    rememberEntryView('model', { tab: next });
     afterFlush(() => {
       if (panel) panelEnter(panel);
     });
@@ -125,7 +127,7 @@ export const ModelPage: Component<Props> = props => {
       <a
         href={backHref()}
         onClick={event => {
-          if (source?.kind !== 'home') return;
+          if (!isPlainClick(event) || source?.kind !== 'home') return;
           event.preventDefault();
           if (!returnToSource()) navigate(source.href);
         }}
