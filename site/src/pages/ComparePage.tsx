@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'so
 import { DitherMeter } from '../components/DitherMeter';
 import { LineChart, toneOf, type Series } from '../components/LineChart';
 import { Legend, MultiRadar } from '../components/MultiRadar';
-import { ProvisionalNote } from '../components/ProvisionalNote';
+import { ProvisionalMark } from '../components/ProvisionalMark';
 import {
   COMPARE_MAX,
   compareColor,
@@ -664,12 +664,6 @@ export const ComparePage: Component<Props> = props => {
         </div>
       </header>
 
-      <ProvisionalNote
-        class="mt-4"
-        models={entries().map(entry => entry.model)}
-        totalGames={manifestGameCount(props.manifest)}
-      />
-
       <Show when={picker()}>
         <div class="dock mt-4 p-3">
           <input
@@ -753,9 +747,7 @@ export const ComparePage: Component<Props> = props => {
                           style={{ color: toneOf(colorOf(e.slot)) }}
                         >
                           {e.model.score.toFixed(1)}
-                          <Show when={e.model.provisional}>
-                            <span class="text-gold">*</span>
-                          </Show>
+                          <ProvisionalMark model={e.model} totalGames={manifestGameCount(props.manifest)} />
                         </span>
                         <span class="num text-[11px] text-ink-3">/ 100</span>
                       </div>

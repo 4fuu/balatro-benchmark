@@ -2,7 +2,7 @@ import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DitherMeter } from '../components/DitherMeter';
 import { FilterGroup, FilterSheet } from '../components/FilterSheet';
-import { ProvisionalNote } from '../components/ProvisionalNote';
+import { ProvisionalMark } from '../components/ProvisionalMark';
 import { RecordCell } from '../components/RecordCell';
 import { RunPerformance } from '../components/RunPerformance';
 import { ScoreNumber } from '../components/ScoreNumber';
@@ -489,9 +489,10 @@ export const Home: Component<Props> = props => {
               </span>
               <ScoreNumber
                 value={m.score}
-                suffix={m.provisional ? '*' : undefined}
                 class={isV2() ? 'w-[52px] text-[16px] text-ink' : 'w-[44px] text-[15px] text-ink'}
-              />
+              >
+                <ProvisionalMark model={m} totalGames={batchGames()} />
+              </ScoreNumber>
             </div>
           </td>
         );
@@ -641,12 +642,6 @@ export const Home: Component<Props> = props => {
               </For>
             </div>
           </Show>
-
-          <ProvisionalNote
-            class="mt-4"
-            models={props.leaderboard.models}
-            totalGames={batchGames()}
-          />
 
           <Show when={props.selection.fallback}>
             <p class="mt-3 rounded-[10px] bg-gold/8 px-3 py-2 text-[12.5px] text-gold">
@@ -1013,9 +1008,7 @@ export const Home: Component<Props> = props => {
                         </div>
                         <span class="num shrink-0 text-[20px] leading-none text-ink">
                           {m.score.toFixed(1)}
-                          <Show when={m.provisional}>
-                            <span class="text-gold">*</span>
-                          </Show>
+                          <ProvisionalMark model={m} totalGames={batchGames()} />
                         </span>
                       </div>
                       <div class="mt-3">
@@ -1080,9 +1073,6 @@ export const Home: Component<Props> = props => {
                           </div>
                           <span class="num shrink-0 text-[20px] leading-none text-ink">
                             {m.score.toFixed(1)}
-                            <Show when={m.provisional}>
-                              <span class="text-gold">*</span>
-                            </Show>
                           </span>
                         </div>
                         <div class="mt-3">
@@ -1200,7 +1190,7 @@ export const Home: Component<Props> = props => {
 
         <Show
           when={!isV2()}
-          fallback={<RunPerformance models={props.leaderboard.models} rows={rows()} />}
+          fallback={<RunPerformance models={props.leaderboard.models} rows={rows()} totalGames={batchGames()} />}
         >
           <section class="mx-auto mt-16 max-w-[1140px]">
             <h2 data-reveal class="display text-[20px] text-ink sm:text-[22px]">

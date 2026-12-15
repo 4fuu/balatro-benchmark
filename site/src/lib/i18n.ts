@@ -135,12 +135,8 @@ export const COPY = {
     previousPage: { zh: '上一页', en: 'Previous page' },
     nextPage: { zh: '下一页', en: 'Next page' },
     provisionalNote: {
-      zh: '* 星号表示临时成绩：按已完成对局均分参与排名。',
-      en: '* An asterisk marks a provisional score: ranked by the mean of completed games.',
-    },
-    provisionalProgress: {
-      zh: '已完成 {done}/{total} 局',
-      en: '{done}/{total} games completed',
+      zh: '临时成绩：已完成 {done}/{total} 局，暂按这 {done} 局的平均分排名。',
+      en: 'Provisional score: ranked by the average of {done} completed games out of {total}.',
     },
   },
   performance: {

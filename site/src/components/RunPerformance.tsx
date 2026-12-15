@@ -19,6 +19,7 @@ interface Props {
   models: LeaderboardModel[];
   /** The filtered leaderboard rows, in whatever order the board is sorted. */
   rows: LeaderboardModel[];
+  totalGames: number;
 }
 
 interface ChartSeries {
@@ -718,7 +719,10 @@ export const RunPerformance: Component<Props> = props => {
                   <span class="num text-[10.5px] text-ink-3">
                     {model.score.toFixed(1)}
                     <Show when={model.provisional}>
-                      <span class="text-gold">*</span>
+                      <span
+                        class="text-gold"
+                        title={formatPair(COPY.board.provisionalNote, { done: model.runs_scored, total: props.totalGames })}
+                      >*</span>
                     </Show>
                   </span>
                 </button>

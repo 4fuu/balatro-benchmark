@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
-import { createEffect, createMemo, createSignal, onSettled, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, onSettled } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 import { isEntryReturn } from '../lib/entry';
 import { gsap, reducedMotion } from '../lib/motion';
 
@@ -7,7 +8,7 @@ interface ScoreProps {
   value: number;
   digits?: number;
   class?: string;
-  suffix?: string;
+  children?: JSX.Element;
 }
 
 /** A tabular figure that eases to its value instead of popping in. */
@@ -67,9 +68,7 @@ export const ScoreNumber: Component<ScoreProps> = props => {
   return (
     <span ref={el => (host = el)} class={['num', props.class].filter(Boolean).join(' ')}>
       {shown().toFixed(digits())}
-      <Show when={props.suffix}>
-        <span class="text-gold">{props.suffix}</span>
-      </Show>
+      {props.children}
     </span>
   );
 };
