@@ -290,7 +290,7 @@ export const LineChart: Component<Props> = props => {
             <span class="num text-ink-2">{props.labels[hover()!]}</span>
             <For each={props.series}>
               {series => (
-                <Show when={series.values[hover()!] !== null}>
+                <Show when={series.values[hover()!] != null}>
                   <span class="num" style={{ color: toneOf(series.color) }}>
                     {props.format ? props.format(series.values[hover()!]!) : series.values[hover()!]}
                   </span>
