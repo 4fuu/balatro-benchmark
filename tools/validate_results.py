@@ -44,6 +44,9 @@ SCORE_TOLERANCE = 0.2
 V2_SEQUENCE_COUNT = 5
 V2_SEQUENCE_LENGTH = 20
 V2_PANEL_SIZE = V2_SEQUENCE_COUNT * V2_SEQUENCE_LENGTH
+V2_PREFIX_RUN_COUNTS = tuple(
+    V2_SEQUENCE_LENGTH * count for count in range(1, V2_SEQUENCE_COUNT)
+)
 V2_SEED_RE = re.compile(r"^[A-Z0-9]{6}$")
 V2_PI_VERSION = "1.10.0"
 V2_THINKING = "max"
@@ -1082,7 +1085,13 @@ def _check_bundle_layout(
         errors.append(f"{path}: unexpected file in bundle")
 
 
-def _check_diagnostics(value: Any, path: str, errors: list[str]) -> None:
+def _check_diagnostics(
+    value: Any,
+    path: str,
+    errors: list[str],
+    *,
+    run_count: int = V2_PANEL_SIZE,
+) -> None:
     if not isinstance(value, dict):
         errors.append(f"{path}: diagnostics must be an object")
         return
@@ -1105,7 +1114,10 @@ def _check_diagnostics(value: Any, path: str, errors: list[str]) -> None:
         f"{path}.late_conversion must be null or a number",
     )
     _check(errors, _is_number(value.get("floor_score")), f"{path}.floor_score must be a number")
-    for key, length in (("sequence_scores", V2_SEQUENCE_COUNT), ("history_scores", 4)):
+    for key, length in (
+        ("sequence_scores", run_count // V2_SEQUENCE_LENGTH),
+        ("history_scores", 4),
+    ):
         items = value.get(key)
         _check(
             errors,
@@ -1125,11 +1137,12 @@ def _check_learning_v2(
         errors.append(f"{path}: learning must be an object")
         return
     _check(errors, set(learning) == LEARNING_KEYS, f"{path}: learning has wrong keys")
+    panel_count = len(summaries)
     count = learning.get("scored_count")
     _check(
         errors,
-        _is_int(count) and count == len(summaries) == V2_PANEL_SIZE,
-        f"{path}: learning.scored_count must be {V2_PANEL_SIZE}",
+        _is_int(count) and panel_count > 0 and count == panel_count,
+        f"{path}: learning.scored_count must be {panel_count}",
     )
     entries = learning.get("run_scores")
     if not isinstance(entries, list):
@@ -1137,12 +1150,12 @@ def _check_learning_v2(
         return
     _check(
         errors,
-        len(entries) == len(summaries),
+        len(entries) == panel_count,
         f"{path}: learning.run_scores does not match the run list",
     )
 
     raw_scores: list[float] = []
-    complete = len(records) == len(summaries) == V2_PANEL_SIZE
+    complete = panel_count > 0 and len(records) == panel_count and len(summaries) == panel_count
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict):
             errors.append(f"{path}: learning.run_scores[{index}] must be an object")
@@ -1215,11 +1228,14 @@ def _check_learning_v2(
             f"{path}: learning.run_scores[{index}].score does not match the run summary",
         )
 
-    if not complete or len(raw_scores) != V2_PANEL_SIZE:
+    if not complete or len(raw_scores) != panel_count:
         return
-    mid = V2_PANEL_SIZE // 2
-    early_raw = fsum(raw_scores[:mid]) / mid
-    late_raw = fsum(raw_scores[mid:]) / (V2_PANEL_SIZE - mid)
+    mid = panel_count // 2
+    if mid == 0:
+        early_raw = late_raw = raw_scores[0]
+    else:
+        early_raw = fsum(raw_scores[:mid]) / mid
+        late_raw = fsum(raw_scores[mid:]) / (panel_count - mid)
     expected_means = {
         "early_mean": _half_up(early_raw, 1),
         "late_mean": _half_up(late_raw, 1),
@@ -1259,6 +1275,33 @@ def _sum_usage(records: Sequence[Mapping[str, Any] | None]) -> dict[str, int] | 
     return totals
 
 
+def _check_v2_panel_count(
+    entry: Mapping[str, Any],
+    model: Mapping[str, Any],
+    run_count: int,
+    path: str,
+    errors: list[str],
+) -> None:
+    if run_count == V2_PANEL_SIZE:
+        _check(
+            errors,
+            "provisional" not in entry and "provisional" not in model,
+            f"{path}: a full {V2_PANEL_SIZE}-run panel must omit provisional",
+        )
+        return
+    if run_count in V2_PREFIX_RUN_COUNTS:
+        _check(
+            errors,
+            entry.get("provisional") is True and model.get("provisional") is True,
+            f"{path}: a {run_count}-run partial panel must be explicitly marked provisional: true in the model and leaderboard",
+        )
+        return
+    prefix_text = ", ".join(str(count) for count in V2_PREFIX_RUN_COUNTS)
+    errors.append(
+        f"{path}: runs must carry all {V2_PANEL_SIZE} panel runs or a complete-sequence prefix of {prefix_text} runs"
+    )
+
+
 def _check_model_v2(
     entry: Mapping[str, Any],
     bundle: Path,
@@ -1280,7 +1323,6 @@ def _check_model_v2(
     _check(errors, _is_number(entry.get("score")), f"leaderboard.{key}: score")
     _check_usage(entry.get("usage"), f"leaderboard.{key}.usage", errors, require_total=True, require_positive=True)
     _check(errors, entry.get("group_scores") == {}, f"leaderboard.{key}: group_scores must be empty for v2")
-    _check_diagnostics(entry.get("diagnostics"), f"leaderboard.{key}.diagnostics", errors)
 
     path = bundle / "models" / f"{key}.json"
     model = _load_json(path, errors)
@@ -1302,7 +1344,6 @@ def _check_model_v2(
     else:
         _check(errors, set(radar) == set(RADAR_KEYS), f"{path}: radar must have six v1 keys")
         _check(errors, all(_is_number(value) and 0.0 <= float(value) <= 1.0 for value in radar.values()), f"{path}: radar values must be numbers in [0, 1]")
-    _check_diagnostics(model.get("diagnostics"), f"{path}.diagnostics", errors)
     _check(errors, model.get("skipped") == [], f"{path}: skipped must be empty")
     batch_ids = model.get("batch_ids")
     _check(errors, isinstance(batch_ids, list) and all(isinstance(item, str) for item in batch_ids), f"{path}: batch_ids must be a list of strings")
@@ -1313,7 +1354,20 @@ def _check_model_v2(
     if not isinstance(summaries, list):
         errors.append(f"{path}: runs must be a list")
         return model, set()
-    _check(errors, len(summaries) == V2_PANEL_SIZE, f"{path}: runs must carry all {V2_PANEL_SIZE} panel runs")
+    run_count = len(summaries)
+    _check_v2_panel_count(entry, model, run_count, str(path), errors)
+    _check_diagnostics(
+        entry.get("diagnostics"),
+        f"leaderboard.{key}.diagnostics",
+        errors,
+        run_count=run_count,
+    )
+    _check_diagnostics(
+        model.get("diagnostics"),
+        f"{path}.diagnostics",
+        errors,
+        run_count=run_count,
+    )
     run_ids: set[str] = set()
     records: list[dict[str, Any] | None] = []
     for index, summary in enumerate(summaries):
@@ -1356,10 +1410,10 @@ def _check_model_v2(
         _check(errors, size <= MAX_RUN_BYTES, f"{run_path}: run record is {size} bytes (limit {MAX_RUN_BYTES})")
 
     _check_learning_v2(model.get("learning"), summaries, records, path, errors)
-    _check(errors, _is_int(model.get("runs_total")) and model.get("runs_total") == V2_PANEL_SIZE, f"{path}: runs_total must be {V2_PANEL_SIZE}")
-    _check(errors, _is_int(model.get("runs_scored")) and model.get("runs_scored") == V2_PANEL_SIZE, f"{path}: runs_scored must be {V2_PANEL_SIZE}")
+    _check(errors, _is_int(model.get("runs_total")) and model.get("runs_total") == run_count, f"{path}: runs_total must be {run_count}")
+    _check(errors, _is_int(model.get("runs_scored")) and model.get("runs_scored") == run_count, f"{path}: runs_scored must be {run_count}")
 
-    complete = len(records) == len(summaries) == V2_PANEL_SIZE and all(
+    complete = run_count > 0 and len(records) == run_count and all(
         isinstance(record, dict)
         and isinstance(record.get("outcome"), dict)
         and isinstance(record["outcome"].get("won"), bool)
@@ -1382,12 +1436,12 @@ def _check_model_v2(
 
     outcomes = [record["outcome"] for record in records if isinstance(record, dict)]
     wins = sum(1 for outcome in outcomes if outcome["won"])
-    mean_ante = round(sum(8 if outcome["won"] else min(8, int(outcome["max_ante"])) for outcome in outcomes) / V2_PANEL_SIZE, 3)
+    mean_ante = round(sum(8 if outcome["won"] else min(8, int(outcome["max_ante"])) for outcome in outcomes) / run_count, 3)
     tool_calls = sum(int(outcome["tool_calls"]) for outcome in outcomes)
     invalid_calls = sum(int(outcome["invalid_tool_calls"]) for outcome in outcomes)
     expected_counts = {
         "wins": wins,
-        "win_rate": round(wins / V2_PANEL_SIZE, 4),
+        "win_rate": round(wins / run_count, 4),
         "max_ante": max(int(outcome["max_ante"]) for outcome in outcomes),
         "worst_depth": min(int(outcome["depth"]) for outcome in outcomes),
         "best_hand": max(int(outcome["best_hand"]) for outcome in outcomes),

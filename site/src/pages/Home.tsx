@@ -2,10 +2,12 @@ import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { DitherMeter } from '../components/DitherMeter';
 import { FilterGroup, FilterSheet } from '../components/FilterSheet';
+import { ProvisionalNote } from '../components/ProvisionalNote';
 import { RecordCell } from '../components/RecordCell';
 import { RunPerformance } from '../components/RunPerformance';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { latestBatchId, type BundleSelection } from '../lib/data';
+import { manifestGameCount } from '../lib/sequences';
 import { isEntryReturn, restoreEntryScroll } from '../lib/entry';
 import { formatCompact, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
 import { COPY, GROUP_LABEL, handName, locale, t } from '../lib/i18n';
@@ -217,6 +219,7 @@ export const Home: Component<Props> = props => {
 
   const isV2 = createMemo(() => props.manifest.standard === 'v2');
   const latest = createMemo(() => latestBatchId(props.batches));
+  const batchGames = createMemo(() => manifestGameCount(props.manifest));
 
   // Every filter lives in the URL, so a filtered board is a link.
   const query = createMemo(() => route().query);
@@ -486,6 +489,7 @@ export const Home: Component<Props> = props => {
               </span>
               <ScoreNumber
                 value={m.score}
+                suffix={m.provisional ? '*' : undefined}
                 class={isV2() ? 'w-[52px] text-[16px] text-ink' : 'w-[44px] text-[15px] text-ink'}
               />
             </div>
@@ -637,6 +641,12 @@ export const Home: Component<Props> = props => {
               </For>
             </div>
           </Show>
+
+          <ProvisionalNote
+            class="mt-4"
+            models={props.leaderboard.models}
+            totalGames={batchGames()}
+          />
 
           <Show when={props.selection.fallback}>
             <p class="mt-3 rounded-[10px] bg-gold/8 px-3 py-2 text-[12.5px] text-gold">
@@ -1003,6 +1013,9 @@ export const Home: Component<Props> = props => {
                         </div>
                         <span class="num shrink-0 text-[20px] leading-none text-ink">
                           {m.score.toFixed(1)}
+                          <Show when={m.provisional}>
+                            <span class="text-gold">*</span>
+                          </Show>
                         </span>
                       </div>
                       <div class="mt-3">
@@ -1065,7 +1078,12 @@ export const Home: Component<Props> = props => {
                             </div>
                             <div class="mt-1 text-[12px] text-ink-3">{m.provider}</div>
                           </div>
-                          <span class="num shrink-0 text-[20px] leading-none text-ink">{m.score.toFixed(1)}</span>
+                          <span class="num shrink-0 text-[20px] leading-none text-ink">
+                            {m.score.toFixed(1)}
+                            <Show when={m.provisional}>
+                              <span class="text-gold">*</span>
+                            </Show>
+                          </span>
                         </div>
                         <div class="mt-3">
                           <DitherMeter

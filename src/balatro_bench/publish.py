@@ -75,6 +75,11 @@ MODEL_CATALOG: dict[str, dict[str, str]] = {
         "provider": "DeepSeek",
         "model_id": "deepseek/deepseek-v4.1-flash-1017",
     },
+    "deepseek-flash-1214": {
+        "name": "DeepSeek V4.1 Flash 1214",
+        "provider": "DeepSeek",
+        "model_id": "deepseek/deepseek-v4.1-flash-1214",
+    },
     "minimax-pro": {
         "name": "MiniMax-M4",
         "provider": "MiniMax",
@@ -752,6 +757,51 @@ def _validate_panel_run(
     )
 
 
+def _read_panel_key_list(panel: Panel, key: str) -> tuple[Path, list[str]]:
+    key_path = panel.path.parent / f"{key}.json"
+    if not key_path.is_file():
+        raise ValueError(f"missing panel run list: {key_path}")
+    try:
+        values = json.loads(key_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"cannot read panel run list {key_path}: {exc}") from exc
+    if not isinstance(values, list) or not all(
+        isinstance(value, str) for value in values
+    ):
+        raise ValueError(f"{key_path}: must be a JSON array of run directories")
+    return key_path, values
+
+
+def _resolve_panel_key_runs(
+    panel: Panel,
+    key: str,
+    key_path: Path,
+    values: Sequence[str],
+    runs_dir: Path,
+    *,
+    expected: int,
+) -> list[tuple[RunRef, dict[str, Any]]]:
+    if len(values) != expected:
+        raise ValueError(f"{key_path}: expected {expected} ordered run directories")
+    seeds = panel.seeds
+    seen: set[Path] = set()
+    panel_runs: list[tuple[RunRef, dict[str, Any]]] = []
+    for index, value in enumerate(values):
+        if (
+            not isinstance(value, str)
+            or not _SAFE_NAME.fullmatch(value)
+            or value in (".", "..")
+        ):
+            raise ValueError(f"{key_path}[{index}]: unsafe run directory basename")
+        ref, result = _validate_panel_run(panel, key, seeds[index], value, runs_dir)
+        resolved = ref.run_dir.resolve()
+        if resolved in seen:
+            raise ValueError(f"duplicate run directory in panel: {value}")
+        seen.add(resolved)
+        panel_runs.append((ref, result))
+    return panel_runs
+
+
 def resolve_panel_runs(
     panel: Panel, runs_dir: Path
 ) -> list[list[tuple[RunRef, dict[str, Any]]]]:
@@ -759,39 +809,18 @@ def resolve_panel_runs(
     runs_dir = Path(runs_dir)
     if not runs_dir.is_dir():
         raise NotADirectoryError(f"runs directory does not exist: {runs_dir}")
-    seeds = panel.seeds
     seen_runs: set[Path] = set()
     grouped: list[list[tuple[RunRef, dict[str, Any]]]] = []
-
     for key in panel.models:
-        key_path = panel.path.parent / f"{key}.json"
-        if not key_path.is_file():
-            raise ValueError(f"missing panel run list: {key_path}")
-        try:
-            values = json.loads(key_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            raise ValueError(f"cannot read panel run list {key_path}: {exc}") from exc
-        if not isinstance(values, list) or len(values) != PANEL_RUNS_PER_MODEL:
-            raise ValueError(
-                f"{key_path}: expected {PANEL_RUNS_PER_MODEL} ordered run directories"
-            )
-
-        panel_runs: list[tuple[RunRef, dict[str, Any]]] = []
-        for index, value in enumerate(values):
-            if (
-                not isinstance(value, str)
-                or not _SAFE_NAME.fullmatch(value)
-                or value in (".", "..")
-            ):
-                raise ValueError(f"{key_path}[{index}]: unsafe run directory basename")
-            ref, result = _validate_panel_run(
-                panel, key, seeds[index], value, runs_dir
-            )
+        key_path, values = _read_panel_key_list(panel, key)
+        panel_runs = _resolve_panel_key_runs(
+            panel, key, key_path, values, runs_dir, expected=PANEL_RUNS_PER_MODEL
+        )
+        for ref, _ in panel_runs:
             resolved = ref.run_dir.resolve()
             if resolved in seen_runs:
-                raise ValueError(f"duplicate run directory in panel: {value}")
+                raise ValueError(f"duplicate run directory in panel: {ref.run_id}")
             seen_runs.add(resolved)
-            panel_runs.append((ref, result))
         grouped.append(panel_runs)
     return grouped
 
@@ -1580,7 +1609,7 @@ def _build_v2_model(
         )
         for name in RADAR_KEYS
     }
-    return {
+    model = {
         "schema_version": MODEL_SCHEMA,
         "standard": STANDARD_V2,
         "key": key,
@@ -1611,6 +1640,9 @@ def _build_v2_model(
         "learning": _v2_learning_diagnostic(records),
         "batch_ids": [batch_id],
     }
+    if len(items) < PANEL_RUNS_PER_MODEL:
+        model["provisional"] = True
+    return model
 
 
 def _check_v2_output(out: Path, batch_id: str) -> None:
@@ -1625,6 +1657,45 @@ def _check_v2_output(out: Path, batch_id: str) -> None:
             raise ValueError(f"v2 output is not a directory: {out}")
         if any(out.iterdir()):
             raise ValueError(f"v2 output directory must be empty: {out}")
+
+
+def _prepare_v2_model_items(
+    public_key: str,
+    entries: Sequence[tuple[RunRef, Mapping[str, Any]]],
+) -> tuple[
+    list[tuple[RunRef, Mapping[str, float], dict[str, Any]]],
+    dict[str, str],
+]:
+    items: list[tuple[RunRef, Mapping[str, float], dict[str, Any]]] = []
+    texts: dict[str, str] = {}
+    for ref, raw_result in entries:
+        events = _live_events(ref.run_dir)
+        verified_result = _settle_verified_verdict(ref.run_id, raw_result, events)
+        record = build_run_record(
+            ref,
+            public_key,
+            None,
+            None,
+            standard=STANDARD_V2,
+            result=verified_result,
+            events=events,
+            verified=True,
+        )
+        if int(record["usage"].get("total") or 0) <= 0:
+            raise ValueError(f"run {ref.run_id}: token usage must be positive")
+        won = bool(verified_result["won"])
+        record["score"] = _half_up(
+            run_score_v2(int(verified_result["max_ante"]), won), 1
+        )
+        text = _fit_run_record(record)
+        assert_public(record, f"run {ref.run_id}")
+        if ref.run_id in texts:
+            raise ValueError(f"duplicate run id across models: {ref.run_id}")
+        texts[ref.run_id] = text
+        items.append(
+            (ref, radar_scores(radar_metrics(events, verified_result)), record)
+        )
+    return items, texts
 
 
 def publish_v2_panel(
@@ -1662,34 +1733,11 @@ def publish_v2_panel(
     prepared: dict[str, list[tuple[RunRef, Mapping[str, float], dict[str, Any]]]] = {}
     texts: dict[str, str] = {}
     for key, panel_runs in zip(panel.models, grouped):
-        items: list[tuple[RunRef, Mapping[str, float], dict[str, Any]]] = []
-        for ref, raw_result in panel_runs:
-            events = _live_events(ref.run_dir)
-            verified_result = _settle_verified_verdict(ref.run_id, raw_result, events)
-            record = build_run_record(
-                ref,
-                key,
-                None,
-                None,
-                standard=STANDARD_V2,
-                result=verified_result,
-                events=events,
-                verified=True,
-            )
-            if int(record["usage"].get("total") or 0) <= 0:
-                raise ValueError(f"run {ref.run_id}: token usage must be positive")
-            won = bool(verified_result["won"])
-            record["score"] = _half_up(
-                run_score_v2(int(verified_result["max_ante"]), won), 1
-            )
-            text = _fit_run_record(record)
-            assert_public(record, f"run {ref.run_id}")
-            if ref.run_id in texts:
-                raise ValueError(f"duplicate run id across models: {ref.run_id}")
-            texts[ref.run_id] = text
-            items.append(
-                (ref, radar_scores(radar_metrics(events, verified_result)), record)
-            )
+        items, model_texts = _prepare_v2_model_items(key, panel_runs)
+        for run_id, text in model_texts.items():
+            if run_id in texts:
+                raise ValueError(f"duplicate run id across models: {run_id}")
+            texts[run_id] = text
         prepared[key] = items
 
     models: dict[str, dict[str, Any]] = {}
@@ -1772,6 +1820,352 @@ def publish_v2_panel(
     }
 
 
+def _load_v2_batch(
+    source: Path,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    source = Path(source)
+    if not source.is_dir():
+        raise ValueError(f"append target is not a directory: {source}")
+    manifest_path = source / "manifest.json"
+    leaderboard_path = source / "leaderboard.json"
+    if not manifest_path.is_file():
+        raise ValueError(f"append target has no manifest.json: {source}")
+    if not leaderboard_path.is_file():
+        raise ValueError(f"append target has no leaderboard.json: {source}")
+    try:
+        manifest = _read_json(manifest_path)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"cannot read {manifest_path}: {exc}") from exc
+    try:
+        leaderboard = _read_json(leaderboard_path)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"cannot read {leaderboard_path}: {exc}") from exc
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("schema_version") != RESULTS_SCHEMA
+        or manifest.get("standard") != STANDARD_V2
+    ):
+        raise ValueError(f"append target is not a v2 results manifest: {source}")
+    if (
+        not isinstance(leaderboard, dict)
+        or leaderboard.get("schema_version") != LEADERBOARD_SCHEMA
+        or leaderboard.get("standard") != STANDARD_V2
+    ):
+        raise ValueError(f"append target is not a v2 leaderboard: {source}")
+    batches = manifest.get("batches")
+    if (
+        not isinstance(batches, list)
+        or len(batches) != 1
+        or not isinstance(batches[0], dict)
+    ):
+        raise ValueError("a v2 batch manifest must hold exactly one batch")
+    batch = batches[0]
+    batch_id = batch.get("id")
+    if (
+        not isinstance(batch_id, str)
+        or not batch_id
+        or not _SAFE_NAME.fullmatch(batch_id)
+        or batch_id in (".", "..")
+    ):
+        raise ValueError("the published batch has no valid id")
+    if source.name != batch_id:
+        raise ValueError(
+            f"append target directory name must match batch id {batch_id!r}"
+        )
+    return manifest, leaderboard, batch
+
+
+def publish_v2_append(
+    panel_path: Path,
+    *,
+    append_to: Path,
+    append_key: str,
+    out: Path | None = None,
+    source_commit: str | None = None,
+    runs_dir: Path = Path("runs"),
+    model_meta: Mapping[str, Mapping[str, str]] | None = None,
+    generated_at: datetime | None = None,
+) -> dict[str, Any]:
+    """Append one provisional public model to a copy of a published v2 batch."""
+    panel = load_panel(Path(panel_path))
+    if len(panel.models) != 1:
+        raise ValueError("an append panel must name exactly one run key")
+    if (
+        not isinstance(append_key, str)
+        or not _SAFE_NAME.fullmatch(append_key)
+        or append_key in (".", "..")
+    ):
+        raise ValueError("an append needs a safe public model key")
+    if not isinstance(source_commit, str) or not source_commit.strip():
+        raise ValueError("a v2 panel needs an explicit tested --source-commit")
+    commit = source_commit.strip()
+    if out is None:
+        raise ValueError("an append needs an explicit --out copy path")
+
+    source = Path(append_to)
+    manifest, leaderboard, batch = _load_v2_batch(source)
+    batch_id = str(batch["id"])
+
+    if [list(sequence) for sequence in panel.sequences] != manifest.get("sequences"):
+        raise ValueError("the panel sequences do not match the published batch")
+    if manifest.get("seeds") != panel.seeds:
+        raise ValueError("the panel seeds do not match the published batch")
+    for field, expected in (
+        ("deck", "b_red"),
+        ("stake", 1),
+        ("client", "pi"),
+        ("pi_version", panel.pi_version),
+        ("thinking", panel.thinking),
+        ("max_steps", panel.max_steps),
+        ("history", True),
+    ):
+        if manifest.get(field) != expected:
+            raise ValueError(
+                f"the published batch uses {field}={manifest.get(field)!r}, "
+                f"not {expected!r}"
+            )
+    if (
+        manifest.get("source_commit") != commit
+        or batch.get("source_commit") != commit
+    ):
+        raise ValueError("--source-commit must match the published batch")
+
+    models = batch.get("models")
+    runs = batch.get("runs")
+    if (
+        not isinstance(models, list)
+        or not all(isinstance(key, str) and _SAFE_NAME.fullmatch(key) for key in models)
+        or len(set(models)) != len(models)
+    ):
+        raise ValueError("the published batch has an invalid model list")
+    if (
+        not isinstance(runs, list)
+        or not all(isinstance(run_id, str) for run_id in runs)
+        or len(set(runs)) != len(runs)
+    ):
+        raise ValueError("the published batch has an invalid run list")
+    if batch.get("runs_total") != len(runs) or batch.get("runs_scored") != len(runs):
+        raise ValueError("the published batch run counts are inconsistent")
+
+    entries = leaderboard.get("models")
+    if not isinstance(entries, list) or not all(
+        isinstance(entry, dict) and isinstance(entry.get("key"), str)
+        for entry in entries
+    ):
+        raise ValueError("the published leaderboard has an invalid model list")
+    entry_by_key: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        key = str(entry["key"])
+        if key in entry_by_key:
+            raise ValueError(f"the published leaderboard repeats model {key!r}")
+        entry_by_key[key] = entry
+    if set(entry_by_key) != set(models):
+        raise ValueError("the published leaderboard and batch models disagree")
+
+    models_dir = source / "models"
+    runs_dir_out = source / "runs"
+    existing_models: dict[str, dict[str, Any]] = {}
+    for key in models:
+        path = models_dir / f"{key}.json"
+        if not path.is_file():
+            raise ValueError(f"the published batch is missing model {key!r}")
+        existing_models[key] = _read_json(path)
+    published_run_ids = (
+        {path.stem for path in runs_dir_out.glob("*.json")}
+        if runs_dir_out.is_dir()
+        else set()
+    )
+    missing = [run_id for run_id in runs if run_id not in published_run_ids]
+    if missing:
+        raise ValueError(f"the published batch is missing run record: {missing[0]}")
+
+    source_key = panel.models[0]
+    key_path, values = _read_panel_key_list(panel, source_key)
+    count = len(values)
+    if (
+        count < PANEL_SEQUENCE_LENGTH
+        or count > PANEL_RUNS_PER_MODEL
+        or count % PANEL_SEQUENCE_LENGTH
+    ):
+        raise ValueError(
+            f"{key_path}: accepted runs must cover complete "
+            f"{PANEL_SEQUENCE_LENGTH}-game sequences, got {count}"
+        )
+    runs_dir = Path(runs_dir)
+    if not runs_dir.is_dir():
+        raise NotADirectoryError(f"runs directory does not exist: {runs_dir}")
+    panel_runs = _resolve_panel_key_runs(
+        panel, source_key, key_path, values, runs_dir, expected=count
+    )
+
+    meta = resolve_public_model_meta(append_key, model_meta)
+    existing_model = existing_models.get(append_key)
+    existing_entry = entry_by_key.get(append_key)
+    published_prefix = 0
+    published_prefix_runs: list[Any] = []
+    prefix_ids: list[str] = []
+    if existing_model is None:
+        if append_key in models or existing_entry is not None:
+            raise ValueError(
+                f"the published batch is inconsistent for model {append_key!r}"
+            )
+    else:
+        if append_key not in models or existing_entry is None:
+            raise ValueError(
+                f"the published batch is inconsistent for model {append_key!r}"
+            )
+        total = existing_model.get("runs_total")
+        if (
+            not isinstance(total, int)
+            or isinstance(total, bool)
+            or total <= 0
+            or total % PANEL_SEQUENCE_LENGTH
+        ):
+            raise ValueError(
+                f"model {append_key!r} has an invalid published run count"
+            )
+        if total >= PANEL_RUNS_PER_MODEL:
+            raise ValueError(
+                f"model {append_key!r} is already complete with {total} runs"
+            )
+        if existing_model.get("provisional") is not True:
+            raise ValueError(f"model {append_key!r} is not marked provisional")
+        prefix_runs = existing_model.get("runs")
+        if not isinstance(prefix_runs, list) or len(prefix_runs) != total:
+            raise ValueError(
+                f"model {append_key!r} has an invalid published run list"
+            )
+        if count <= total:
+            raise ValueError(
+                f"model {append_key!r} already has {total} runs; the accepted "
+                f"panel offers {count}"
+            )
+        published_prefix = total
+        published_prefix_runs = prefix_runs
+        prefix_ids = [
+            str(run.get("run_id") if isinstance(run, dict) else "")
+            for run in prefix_runs
+        ]
+        offered_ids = [ref.run_id for ref, _ in panel_runs[:total]]
+        if prefix_ids != offered_ids:
+            raise ValueError(
+                f"model {append_key!r}: the accepted runs do not extend the "
+                "published prefix"
+            )
+        for field in ("name", "provider", "model_id"):
+            if str(existing_model.get(field) or "") != meta[field]:
+                raise ValueError(
+                    f"model {append_key!r}: published {field} differs from the "
+                    "requested metadata"
+                )
+
+    published_ids = set(runs) | published_run_ids
+    new_refs = panel_runs[published_prefix:]
+    new_run_ids = [ref.run_id for ref, _ in new_refs]
+    if len(set(new_run_ids)) != len(new_run_ids):
+        raise ValueError("duplicate run id in the accepted run list")
+    clash = sorted(set(new_run_ids) & published_ids)
+    if clash:
+        raise ValueError(
+            f"duplicate run id already published in the batch: {clash[0]}"
+        )
+    if published_prefix:
+        missing_prefix = [
+            run_id for run_id in prefix_ids if run_id not in published_ids
+        ]
+        if missing_prefix:
+            raise ValueError(
+                f"the published batch is missing run record: {missing_prefix[0]}"
+            )
+
+    items, texts = _prepare_v2_model_items(append_key, panel_runs)
+    model = _build_v2_model(append_key, meta, batch_id, items)
+    if published_prefix:
+        if model["runs"][:published_prefix] != published_prefix_runs:
+            raise ValueError(
+                f"model {append_key!r}: recomputed prefix differs from the "
+                "published run list"
+            )
+        for ref, _, record in items[:published_prefix]:
+            run_path = runs_dir_out / f"{ref.run_id}.json"
+            if not run_path.is_file() or _read_json(run_path) != record:
+                raise ValueError(
+                    f"model {append_key!r}: recomputed run record conflicts "
+                    f"with the published prefix {ref.run_id}"
+                )
+
+    now = generated_at or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    stamp = now.astimezone(timezone.utc).isoformat(timespec="seconds").replace(
+        "+00:00", "Z"
+    )
+
+    new_entry = _leaderboard_entry(model, diagnostics=True)
+    new_entries = [entry for entry in entries if entry.get("key") != append_key]
+    new_entries.append(new_entry)
+    new_entries.sort(
+        key=lambda entry: (-float(entry.get("score") or 0), str(entry.get("key")))
+    )
+    new_leaderboard = dict(leaderboard)
+    new_leaderboard["generated_at"] = stamp
+    new_leaderboard["models"] = new_entries
+
+    new_batch = dict(batch)
+    if append_key not in models:
+        new_batch["models"] = list(models) + [append_key]
+    new_batch["runs"] = list(runs) + new_run_ids
+    new_batch["runs_total"] = len(new_batch["runs"])
+    new_batch["runs_scored"] = len(new_batch["runs"])
+    new_batch["generated_at"] = stamp
+    new_manifest = dict(manifest)
+    new_manifest["generated_at"] = stamp
+    new_manifest["batches"] = [new_batch]
+
+    destination = Path(out)
+    _check_v2_output(destination, batch_id)
+    if destination.resolve().is_relative_to(source.resolve()):
+        raise ValueError("the append output must be a new copy of the batch")
+    assert_public(model, f"model {append_key}")
+    assert_public(new_leaderboard, "leaderboard")
+    assert_public(new_manifest, "manifest")
+    runs_out = destination / "runs"
+    models_out = destination / "models"
+    runs_out.mkdir(parents=True)
+    models_out.mkdir()
+    for run_id in runs:
+        shutil.copyfile(runs_dir_out / f"{run_id}.json", runs_out / f"{run_id}.json")
+    for key in models:
+        if key != append_key:
+            shutil.copyfile(models_dir / f"{key}.json", models_out / f"{key}.json")
+    for ref, _ in new_refs:
+        (runs_out / f"{ref.run_id}.json").write_text(
+            texts[ref.run_id], encoding="utf-8"
+        )
+    _write_json(models_out / f"{append_key}.json", model, f"model {append_key}")
+    _write_json(destination / "leaderboard.json", new_leaderboard, "leaderboard")
+    _write_json(destination / "manifest.json", new_manifest, "manifest")
+
+    return {
+        "out": str(destination),
+        "batch_id": batch_id,
+        "models": list(new_batch["models"]),
+        "published_models": [append_key],
+        "runs_total": len(new_batch["runs"]),
+        "runs_scored": len(new_batch["runs"]),
+        "skipped": [],
+        "merged": False,
+        "appended": {
+            "key": append_key,
+            "runs": len(new_refs),
+            "prefix": published_prefix,
+            "sequences": count // PANEL_SEQUENCE_LENGTH,
+            "provisional": model.get("provisional") is True,
+        },
+        "generated_at": stamp,
+    }
+
+
 def _leaderboard_entry(
     model: Mapping[str, Any], *, diagnostics: bool = False
 ) -> dict[str, Any]:
@@ -1796,6 +2190,8 @@ def _leaderboard_entry(
         "wall_time_seconds",
     )
     entry = {field: model[field] for field in fields}
+    if model.get("provisional") is True:
+        entry["provisional"] = True
     if diagnostics:
         entry["diagnostics"] = model["diagnostics"]
     return entry
@@ -1862,6 +2258,8 @@ def publish_results(
     client: str | None = None,
     generated_at: datetime | None = None,
     panel: Path | None = None,
+    append_to: Path | None = None,
+    append_key: str | None = None,
 ) -> dict[str, Any]:
     """Write a public results/v1 bundle from the selected local runs.
 
@@ -1874,7 +2272,32 @@ def publish_results(
     sibling ``KEY.json`` run lists. The default output is
     ``results/v1/batches/<batch_id>``; legacy selection and merge options are
     rejected.
+
+    With ``append_to`` and ``append_key``, append one independent public model
+    to a new copy of a published v2 batch from the accepted runs of a
+    single-model panel. The published batch and its prefix records stay
+    untouched.
     """
+    if append_to is not None or append_key is not None:
+        if labels or since or pattern or seeds or batch_id or merge or client:
+            raise ValueError(
+                "a v2 append cannot be combined with legacy selection, merge, "
+                "batch-id, or client options"
+            )
+        if panel is None:
+            raise ValueError("a v2 append needs a --panel file")
+        if append_to is None or not append_key:
+            raise ValueError("a v2 append needs --append-to and --append-key")
+        return publish_v2_append(
+            Path(panel),
+            append_to=Path(append_to),
+            append_key=append_key,
+            out=out,
+            source_commit=source_commit,
+            runs_dir=Path(runs_dir),
+            model_meta=model_meta,
+            generated_at=generated_at,
+        )
     if panel is not None:
         if labels or since or pattern or seeds or batch_id or merge or client:
             raise ValueError(

@@ -44,6 +44,12 @@ export const pick = (pair: Pair): string => pair[locale()];
 
 export const t = (pair: Pair): string => pair[locale()];
 
+export const formatPair = (pair: Pair, values: Record<string, string | number>): string =>
+  t(pair).replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
+
+export const sequenceCountLabel = (count: number): string =>
+  t({ zh: `${count} 条序列`, en: `${count} sequence${count === 1 ? '' : 's'}` });
+
 /* ------------------------------------------------------------------ */
 /* Static copy                                                         */
 /* ------------------------------------------------------------------ */
@@ -128,6 +134,14 @@ export const COPY = {
     pagination: { zh: '总榜分页', en: 'Leaderboard pages' },
     previousPage: { zh: '上一页', en: 'Previous page' },
     nextPage: { zh: '下一页', en: 'Next page' },
+    provisionalNote: {
+      zh: '* 星号表示临时成绩：按已完成对局均分参与排名。',
+      en: '* An asterisk marks a provisional score: ranked by the mean of completed games.',
+    },
+    provisionalProgress: {
+      zh: '已完成 {done}/{total} 局',
+      en: '{done}/{total} games completed',
+    },
   },
   performance: {
     scope: {
@@ -151,8 +165,12 @@ export const COPY = {
     reach: { zh: 'A1–A8 到达率', en: 'A1–A8 reach' },
     history: { zh: '按组内局次看均分', en: 'Mean by position within sequence' },
     historyPooled: {
-      zh: '5 组同区间共 25 局汇总',
-      en: '25 pooled games: same interval across 5 sequences',
+      zh: '{sequences}同区间共 {games} 局汇总',
+      en: '{games} pooled games: same interval across {sequences}',
+    },
+    historyPooledMixed: {
+      zh: '按各模型已发布序列汇总同区间：最多 {sequences}，每段 {games} 局',
+      en: 'Pooled by each model’s published sequences: up to {sequences}, {games} games per block',
     },
     floor: { zh: '表现下限 · 最低 20%', en: 'Floor · bottom 20%' },
     win: { zh: '通关率', en: 'Win rate' },

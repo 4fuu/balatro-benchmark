@@ -3,11 +3,13 @@ import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { AxisMeters } from '../components/AxisMeters';
 import { DitherMeter } from '../components/DitherMeter';
 import { V2Overview, V2PanelStrip, V2Performance, V2Runs } from '../components/ModelV2';
+import { ProvisionalNote } from '../components/ProvisionalNote';
 import { ProviderMark } from '../components/ProviderMark';
 import { RadarChart } from '../components/RadarChart';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { StageBars } from '../components/StageBars';
 import { TokenUsage } from '../components/TokenUsage';
+import { manifestGameCount } from '../lib/sequences';
 import { COPY, GROUP_LABEL, RADAR_LABEL, RADAR_ORDER, endingLabel, handName, t } from '../lib/i18n';
 import { entrySource, entryView, rememberEntryView, restoreEntryScroll } from '../lib/entry';
 import { formatDuration, formatInt, formatPercent, padRank, totalTokens } from '../lib/format';
@@ -166,20 +168,30 @@ export const ModelPage: Component<Props> = props => {
           <span class="block w-[160px]">
             <DitherMeter value={props.model.score / 100} label={`${props.model.score} / 100`} />
           </span>
-          <ScoreNumber value={props.model.score} class="text-[34px] leading-none text-ink" />
+          <ScoreNumber
+            value={props.model.score}
+            suffix={props.model.provisional ? '*' : undefined}
+            class="text-[34px] leading-none text-ink"
+          />
         </div>
       </header>
+
+      <ProvisionalNote
+        class="mt-5"
+        models={[props.model]}
+        totalGames={manifestGameCount(props.manifest)}
+      />
 
       <section data-reveal-group class="bento mt-10">
         {/* Top left: v1 groups, or the v2 diagnostics that explain the score */}
         <article data-reveal class="bento-card">
           <Show when={isV2()}>
-            <V2Overview model={props.model} />
+            <V2Overview model={props.model} totalGames={manifestGameCount(props.manifest)} />
           </Show>
           <Show when={!isV2()}>
             <CardHead
               title={t(COPY.model.overview)}
-              meta={`${props.model.score.toFixed(1)} / 100`}
+              meta={`${props.model.score.toFixed(1)}${props.model.provisional ? '*' : ''} / 100`}
             />
             <div class="mt-4 flex flex-1 flex-col" data-dither-group>
               <For each={GROUP_ORDER}>

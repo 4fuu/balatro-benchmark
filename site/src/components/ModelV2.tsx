@@ -4,14 +4,19 @@ import { DitherMeter } from './DitherMeter';
 import { StageBars } from './StageBars';
 import { barDelay, ditherBarTexture } from '../lib/dither';
 import { formatPercent } from '../lib/format';
-import { COPY, t } from '../lib/i18n';
+import { COPY, formatPair, sequenceCountLabel, t } from '../lib/i18n';
 import { createDitherReveal, ditherDelay } from '../lib/motion';
 import { navigate, withBatch } from '../lib/router';
 import { v2Stages } from '../lib/scoring';
+import {
+  V2_SEQUENCE_LENGTH,
+  historyBlockGames,
+  publishedSequenceCount,
+} from '../lib/sequences';
 import type { ModelDetail, ModelRunRef } from '../lib/types';
 
 const MAX_STAGES = 8;
-const SEQUENCE_SIZE = 20;
+const SEQUENCE_SIZE = V2_SEQUENCE_LENGTH;
 const PANEL_HEIGHT = 22;
 const HISTORY_HEIGHT = 112;
 
@@ -33,8 +38,8 @@ const C = {
     en: '20 consecutive games per sequence from empty history.',
   },
   historyNote: {
-    zh: '每段取 5 条序列中相同的 5 局，共 25 局。均分变化不能证明是历史记忆的作用。',
-    en: 'Each bar averages the same five games across five sequences (25 runs). A change does not establish a memory effect.',
+    zh: '每段取已发布的 {sequences}中相同局次，共 {games} 局。均分变化不能证明是历史记忆的作用。',
+    en: 'Each bar takes the same interval from the published {sequences} ({games} games in total). A change does not establish a memory effect.',
   },
   reachNote: {
     zh: '柱高为到达该底注的对局占比，下方为对局数。',
@@ -192,7 +197,7 @@ const ReachBars: Component<{
   );
 };
 
-export const V2Overview: Component<{ model: ModelDetail }> = props => {
+export const V2Overview: Component<{ model: ModelDetail; totalGames?: number }> = props => {
   const metrics = (): OverviewMetric[] => {
     const diagnostics = props.model.diagnostics;
     if (!diagnostics) return [];
@@ -236,7 +241,7 @@ export const V2Overview: Component<{ model: ModelDetail }> = props => {
     <>
       <PanelHead
         title={t(C.overview)}
-        meta={`${props.model.runs_scored} / ${props.model.runs_total}`}
+        meta={`${props.model.runs_scored} / ${props.totalGames && props.totalGames > 0 ? props.totalGames : props.model.runs_total}`}
       />
       <Show
         when={props.model.diagnostics}
@@ -286,7 +291,9 @@ const SequenceRows: Component<{ groups: SequenceGroup[] }> = props => (
               S{group.index + 1}
             </span>
             <div class="min-w-0 flex-1">
-              <DitherMeter value={(group.score ?? 0) / 100} delay={ditherDelay(group.index)} />
+              <Show when={group.score !== null} fallback={<span class="block h-[11px]" />}>
+                <DitherMeter value={(group.score ?? 0) / 100} delay={ditherDelay(group.index)} />
+              </Show>
             </div>
             <span class="num w-[38px] shrink-0 text-right text-[12px] text-ink">
               {group.score === null ? '—' : group.score.toFixed(1)}
@@ -342,7 +349,15 @@ const HistoryBlocks: Component<{ values: number[] }> = props => {
 };
 
 export const V2Performance: Component<{ model: ModelDetail }> = props => {
-  const groups = createMemo(() => sequenceGroups(props.model));
+  const groups = createMemo(() => sequenceGroups(props.model).filter(group => group.runs.length > 0));
+  const historyGames = createMemo(() => historyBlockGames(props.model));
+  const published = createMemo(() => publishedSequenceCount(props.model));
+  const historyNote = createMemo(() =>
+    formatPair(C.historyNote, {
+      sequences: sequenceCountLabel(published()),
+      games: historyGames(),
+    }),
+  );
 
   return (
     <Show
@@ -375,7 +390,7 @@ export const V2Performance: Component<{ model: ModelDetail }> = props => {
             <article class="rounded-[14px] bg-elevated p-5">
               <div class="flex items-baseline justify-between gap-3">
                 <h2 class="text-[14px] text-ink">{t(COPY.board.sequences)}</h2>
-                <span class="num text-[11.5px] text-ink-3">{groups().length} × 20</span>
+                <span class="num text-[11.5px] text-ink-3">{groups().length} × {SEQUENCE_SIZE}</span>
               </div>
               <p class="mt-1 text-[11px] leading-[1.6] text-ink-3">{t(C.sequenceNote)}</p>
               <SequenceRows groups={groups()} />
@@ -385,10 +400,10 @@ export const V2Performance: Component<{ model: ModelDetail }> = props => {
               <div class="flex items-baseline justify-between gap-3">
                 <h2 class="text-[14px] text-ink">{t(COPY.board.history)}</h2>
                 <span class="num text-[11.5px] text-ink-3">
-                  {diagnostics().history_scores.length} × 25
+                  {diagnostics().history_scores.length} × {historyGames()}
                 </span>
               </div>
-              <p class="mt-1 text-[11px] leading-[1.6] text-ink-3">{t(C.historyNote)}</p>
+              <p class="mt-1 text-[11px] leading-[1.6] text-ink-3">{historyNote()}</p>
               <HistoryBlocks values={diagnostics().history_scores} />
             </article>
           </div>

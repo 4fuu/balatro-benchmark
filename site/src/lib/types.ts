@@ -101,6 +101,8 @@ export interface LeaderboardModel {
   diagnostics?: Diagnostics;
   runs_total: number;
   runs_scored: number;
+  /** True when the score covers only the runs published so far. */
+  provisional?: boolean;
   wins: number;
   win_rate: number;
   mean_ante: number;

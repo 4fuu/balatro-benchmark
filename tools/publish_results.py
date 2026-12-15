@@ -53,8 +53,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help=(
             "output directory; default: results/v1, or the required "
-            "results/v1/batches/<batch_id> with --panel"
+            "results/v1/batches/<batch_id> with --panel; with --append-to the "
+            "required new copy path results/v1/batches/<batch_id>"
         ),
+    )
+    parser.add_argument(
+        "--append-to",
+        type=Path,
+        help=(
+            "append one provisional public model to a new copy of this "
+            "published v2 batch directory; requires --panel, --append-key, "
+            "--out, and --source-commit"
+        ),
+    )
+    parser.add_argument(
+        "--append-key",
+        help="public model key to append; the panel's single run key supplies the runs",
     )
     parser.add_argument(
         "--merge",
@@ -83,18 +97,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             source_commit=args.source_commit,
             client=args.client,
             panel=args.panel,
+            append_to=args.append_to,
+            append_key=args.append_key,
         )
     except (OSError, ValueError) as exc:
         print(f"publish_results: error: {exc}", file=sys.stderr)
         return 1
 
-    print(
-        f"{summary['out']}: models {', '.join(summary['published_models'])}; "
-        f"{summary['runs_total']} runs "
-        f"({summary['runs_scored']} scored, {len(summary['skipped'])} skipped), "
-        f"batch {summary['batch_id']}"
-        + (" merged" if summary["merged"] else "")
-    )
+    if "appended" in summary:
+        appended = summary["appended"]
+        print(
+            f"{summary['out']}: appended {appended['key']} "
+            f"({appended['runs']} runs, {appended['sequences']} sequence(s), "
+            f"prefix {appended['prefix']}, "
+            f"{'provisional' if appended['provisional'] else 'complete'}); "
+            f"batch {summary['batch_id']} now has {summary['runs_total']} runs "
+            f"across {len(summary['models'])} model(s)"
+        )
+    else:
+        print(
+            f"{summary['out']}: models {', '.join(summary['published_models'])}; "
+            f"{summary['runs_total']} runs "
+            f"({summary['runs_scored']} scored, {len(summary['skipped'])} skipped), "
+            f"batch {summary['batch_id']}"
+            + (" merged" if summary["merged"] else "")
+        )
     return 0
 
 

@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -882,3 +883,414 @@ def test_fit_run_record_keeps_a_final_boss_and_terminates_on_one_build_change() 
         "build_changes": [{"huge": "x" * (MAX_RUN_BYTES + 1)}],
     }
     assert json.loads(_fit_run_record(single))["build_changes"] == []
+
+
+APPEND_KEY = "acme-provisional"
+APPEND_RUN_KEY = "acme-runs"
+APPEND_PANEL_ID = "v2-acme-append"
+APPEND_META = {
+    APPEND_KEY: {
+        "name": "Acme Provisional",
+        "provider": "Acme",
+        "model_id": "acme/provisional-1",
+    }
+}
+GENERATED_AT = datetime(2026, 12, 15, 12, 0, 0, tzinfo=timezone.utc)
+GENERATED_STAMP = "2026-12-15T12:00:00Z"
+
+
+@pytest.fixture(scope="module")
+def published_base(
+    batch: SimpleNamespace, tmp_path_factory: pytest.TempPathFactory
+) -> SimpleNamespace:
+    root = tmp_path_factory.mktemp("v2-base")
+    out = _out(root)
+    _publish(batch, out, generated_at=datetime(2026, 12, 13, 17, 0, 0, tzinfo=timezone.utc))
+    return SimpleNamespace(out=out, root=root)
+
+
+def _append_runs(
+    tmp_path: Path,
+    *,
+    total: int = 100,
+    accepted: int = 20,
+    sequences: list[list[str]] | None = None,
+    panel_id: str = APPEND_PANEL_ID,
+    run_key: str = APPEND_RUN_KEY,
+) -> SimpleNamespace:
+    root = tmp_path / "append-raw"
+    runs = root / "runs"
+    panel_dir = runs / panel_id
+    panel_dir.mkdir(parents=True)
+    seqs = sequences if sequences is not None else [list(seq) for seq in SEQUENCES]
+    seeds = [seed for sequence in seqs for seed in sequence][:total]
+    run_ids: list[str] = []
+    for index, seed in enumerate(seeds):
+        won = index % 4 == 0
+        max_ante = 9 if won else 1 + (index % 8)
+        ended = "won" if won else "game_over"
+        run_id = f"20261215-{index:06d}Z-{panel_id}-{run_key}-{seed}"
+        _write_live_run(
+            runs,
+            run_id=run_id,
+            seed=seed,
+            won=won,
+            max_ante=max_ante,
+            ended=ended,
+            zero_moves=False,
+        )
+        run_ids.append(run_id)
+    _write_json(
+        panel_dir / "panel.json",
+        {
+            "batch_id": panel_id,
+            "sequences": seqs,
+            "models": [run_key],
+            "pi_version": "1.10.0",
+            "thinking": "max",
+            "max_steps": None,
+        },
+    )
+    _write_json(panel_dir / f"{run_key}.json", run_ids[:accepted])
+    return SimpleNamespace(
+        root=root,
+        runs=runs,
+        panel=panel_dir / "panel.json",
+        panel_dir=panel_dir,
+        run_ids=run_ids,
+    )
+
+
+def _append(base_out: Path, raw: SimpleNamespace, out: Path, **kwargs: Any) -> dict[str, Any]:
+    return publish_results(
+        raw.runs,
+        panel=raw.panel,
+        append_to=base_out,
+        append_key=kwargs.pop("append_key", APPEND_KEY),
+        out=out,
+        source_commit=kwargs.pop("source_commit", "deadbeef"),
+        model_meta=kwargs.pop("model_meta", APPEND_META),
+        generated_at=kwargs.pop("generated_at", GENERATED_AT),
+        **kwargs,
+    )
+
+
+def test_publish_v2_append_adds_a_provisional_model_to_a_batch_copy(
+    published_base: SimpleNamespace, tmp_path: Path
+) -> None:
+    raw = _append_runs(tmp_path, total=20, accepted=20)
+    out = _out(tmp_path / "appended")
+    base_manifest = _read_json(published_base.out / "manifest.json")
+    base_leaderboard = _read_json(published_base.out / "leaderboard.json")
+    base_run_files = {
+        path.name: path.read_bytes()
+        for path in (published_base.out / "runs").glob("*.json")
+    }
+    base_model_bytes = (published_base.out / "models" / f"{CUSTOM_KEY}.json").read_bytes()
+
+    summary = _append(published_base.out, raw, out)
+
+    assert summary["batch_id"] == BATCH_ID
+    assert summary["published_models"] == [APPEND_KEY]
+    assert summary["appended"] == {
+        "key": APPEND_KEY,
+        "runs": 20,
+        "prefix": 0,
+        "sequences": 1,
+        "provisional": True,
+    }
+    assert summary["runs_total"] == 120
+
+    manifest = _read_json(out / "manifest.json")
+    assert manifest["generated_at"] == GENERATED_STAMP
+    assert manifest["source_commit"] == "deadbeef"
+    assert manifest["seeds"] == base_manifest["seeds"]
+    batch_doc = manifest["batches"][0]
+    assert batch_doc["generated_at"] == GENERATED_STAMP
+    assert batch_doc["source_commit"] == "deadbeef"
+    assert batch_doc["models"] == [CUSTOM_KEY, APPEND_KEY]
+    assert batch_doc["runs"] == base_manifest["batches"][0]["runs"] + raw.run_ids
+    assert batch_doc["runs_total"] == 120 and batch_doc["runs_scored"] == 120
+
+    for name, content in base_run_files.items():
+        assert (out / "runs" / name).read_bytes() == content
+    assert (out / "models" / f"{CUSTOM_KEY}.json").read_bytes() == base_model_bytes
+    assert len(list((out / "runs").glob("*.json"))) == 120
+    assert len(list((published_base.out / "runs").glob("*.json"))) == 100
+    assert not (published_base.out / "models" / f"{APPEND_KEY}.json").exists()
+
+    leaderboard = _read_json(out / "leaderboard.json")
+    assert leaderboard["generated_at"] == GENERATED_STAMP
+    assert len(leaderboard["models"]) == 2
+    scores = [entry["score"] for entry in leaderboard["models"]]
+    assert scores == sorted(scores, reverse=True)
+    base_entry = base_leaderboard["models"][0]
+    assert base_entry["key"] == CUSTOM_KEY
+    assert next(
+        entry for entry in leaderboard["models"] if entry["key"] == CUSTOM_KEY
+    ) == base_entry
+    assert "provisional" not in base_entry
+    entry = next(item for item in leaderboard["models"] if item["key"] == APPEND_KEY)
+    assert entry["provisional"] is True
+    assert entry["name"] == "Acme Provisional"
+
+    model = _read_json(out / "models" / f"{APPEND_KEY}.json")
+    assert model["provisional"] is True
+    assert model["runs_total"] == 20 and model["runs_scored"] == 20
+    assert model["batch_ids"] == [BATCH_ID]
+    assert model["standard"] == "v2"
+    assert [item["run_id"] for item in model["runs"]] == raw.run_ids
+    for run_id in raw.run_ids:
+        record = _read_json(out / "runs" / f"{run_id}.json")
+        assert record["model_key"] == APPEND_KEY
+        assert record["run_id"] == run_id
+        assert record["scored"] is True
+        assert record["score"] == _half_up(
+            run_score(record["outcome"]["max_ante"], record["outcome"]["won"])
+        )
+
+
+def test_publish_v2_append_settles_a_premature_win_like_a_full_publish(
+    published_base: SimpleNamespace, tmp_path: Path
+) -> None:
+    raw = _append_runs(tmp_path, total=20, accepted=20)
+    _claim_win(raw.runs / raw.run_ids[7], "game_over")
+    out = _out(tmp_path / "appended")
+    _append(published_base.out, raw, out)
+
+    record = _read_json(out / "runs" / f"{raw.run_ids[7]}.json")
+    assert record["outcome"]["won"] is False
+    assert record["outcome"]["ending"] == "game_over"
+    assert record["outcome"]["max_ante"] == 8
+    assert record["score"] == 83.7
+    model = _read_json(out / "models" / f"{APPEND_KEY}.json")
+    assert model["runs"][7]["won"] is False
+
+
+def test_publish_v2_append_extends_the_same_provisional_key_until_promotion(
+    published_base: SimpleNamespace, tmp_path: Path
+) -> None:
+    raw = _append_runs(tmp_path, total=100, accepted=20)
+    out20 = _out(tmp_path / "s20")
+    _append(published_base.out, raw, out20, generated_at=GENERATED_AT)
+    manifest20 = _read_json(out20 / "manifest.json")
+    model20 = _read_json(out20 / "models" / f"{APPEND_KEY}.json")
+    prefix_bytes = {
+        run_id: (out20 / "runs" / f"{run_id}.json").read_bytes()
+        for run_id in raw.run_ids[:20]
+    }
+    base_run_bytes = {
+        path.name: path.read_bytes()
+        for path in (published_base.out / "runs").glob("*.json")
+    }
+    base_model_bytes = (published_base.out / "models" / f"{CUSTOM_KEY}.json").read_bytes()
+
+    _write_json(raw.panel_dir / f"{APPEND_RUN_KEY}.json", raw.run_ids[:40])
+    out40 = _out(tmp_path / "s40")
+    summary = _append(
+        out20, raw, out40, generated_at=datetime(2026, 12, 15, 13, 0, 0, tzinfo=timezone.utc)
+    )
+    assert summary["appended"]["prefix"] == 20
+    assert summary["appended"]["runs"] == 20
+    assert summary["appended"]["provisional"] is True
+    assert summary["runs_total"] == 140
+    manifest40 = _read_json(out40 / "manifest.json")
+    assert manifest40["generated_at"] == "2026-12-15T13:00:00Z"
+    assert manifest40["batches"][0]["generated_at"] == "2026-12-15T13:00:00Z"
+    assert (
+        manifest40["batches"][0]["runs"]
+        == manifest20["batches"][0]["runs"] + raw.run_ids[20:40]
+    )
+    assert manifest40["batches"][0]["runs_total"] == 140
+    model40 = _read_json(out40 / "models" / f"{APPEND_KEY}.json")
+    assert model40["runs_total"] == 40
+    assert model40["runs"][:20] == model20["runs"]
+    assert model40["provisional"] is True
+    for run_id, content in prefix_bytes.items():
+        assert (out40 / "runs" / f"{run_id}.json").read_bytes() == content
+    for name, content in base_run_bytes.items():
+        assert (out40 / "runs" / name).read_bytes() == content
+    assert (out40 / "models" / f"{CUSTOM_KEY}.json").read_bytes() == base_model_bytes
+    leaderboard40 = _read_json(out40 / "leaderboard.json")
+    assert leaderboard40["generated_at"] == "2026-12-15T13:00:00Z"
+    assert (
+        next(e for e in leaderboard40["models"] if e["key"] == APPEND_KEY)["provisional"]
+        is True
+    )
+
+    _write_json(raw.panel_dir / f"{APPEND_RUN_KEY}.json", raw.run_ids)
+    out100 = _out(tmp_path / "s100")
+    summary = _append(
+        out40,
+        raw,
+        out100,
+        generated_at=datetime(2026, 12, 15, 14, 0, 0, tzinfo=timezone.utc),
+    )
+    assert summary["appended"]["prefix"] == 40
+    assert summary["appended"]["runs"] == 60
+    assert summary["appended"]["provisional"] is False
+    model100 = _read_json(out100 / "models" / f"{APPEND_KEY}.json")
+    assert model100["runs_total"] == 100
+    assert "provisional" not in model100
+    leaderboard100 = _read_json(out100 / "leaderboard.json")
+    assert (
+        "provisional"
+        not in next(e for e in leaderboard100["models"] if e["key"] == APPEND_KEY)
+    )
+    assert _read_json(out100 / "manifest.json")["batches"][0]["runs_total"] == 200
+    for run_id, content in prefix_bytes.items():
+        assert (out100 / "runs" / f"{run_id}.json").read_bytes() == content
+
+
+def test_publish_v2_append_rejects_a_conflicting_recomputed_prefix(
+    published_base: SimpleNamespace, tmp_path: Path
+) -> None:
+    raw = _append_runs(tmp_path, total=40, accepted=20)
+    out20 = _out(tmp_path / "s20")
+    _append(published_base.out, raw, out20)
+    prefix = raw.run_ids[0]
+    path = out20 / "runs" / f"{prefix}.json"
+    record = _read_json(path)
+    record["score"] = 0.0
+    _write_json(path, record)
+    _write_json(raw.panel_dir / f"{APPEND_RUN_KEY}.json", raw.run_ids[:40])
+    out40 = _out(tmp_path / "s40")
+    with pytest.raises(ValueError, match="conflicts with the published prefix"):
+        _append(out20, raw, out40)
+    assert not out40.exists()
+
+
+def test_publish_v2_append_rejects_complete_models_and_repeated_runs(
+    batch: SimpleNamespace, published_base: SimpleNamespace, tmp_path: Path
+) -> None:
+    raw = _append_runs(tmp_path, total=20, accepted=20)
+    out = _out(tmp_path / "complete")
+    with pytest.raises(ValueError, match="already complete"):
+        _append(published_base.out, raw, out, append_key=CUSTOM_KEY, model_meta=MODEL_META)
+    assert not out.exists()
+
+    out = _out(tmp_path / "duplicate")
+    with pytest.raises(ValueError, match="duplicate run id"):
+        publish_results(
+            batch.runs,
+            panel=batch.panel,
+            append_to=published_base.out,
+            append_key=APPEND_KEY,
+            out=out,
+            source_commit="deadbeef",
+            model_meta=APPEND_META,
+            generated_at=GENERATED_AT,
+        )
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("mutation", "match"),
+    [
+        (
+            lambda data: data["sequences"][0].__setitem__(0, SEQUENCES[0][1]),
+            "sequences do not match",
+        ),
+        (
+            lambda data: data["sequences"][0].__setitem__(0, data["sequences"][0][1]),
+            "sequences do not match",
+        ),
+        (lambda data: data.__setitem__("deck", "b_blue"), "uses deck"),
+        (lambda data: data.__setitem__("history", False), "uses history"),
+    ],
+)
+def test_publish_v2_append_rejects_a_protocol_mismatch(
+    published_base: SimpleNamespace,
+    tmp_path: Path,
+    mutation: Callable[[dict[str, Any]], None],
+    match: str,
+) -> None:
+    source = tmp_path / "source" / "results" / "v1" / "batches" / BATCH_ID
+    shutil.copytree(published_base.out, source)
+    manifest = _read_json(source / "manifest.json")
+    mutation(manifest)
+    _write_json(source / "manifest.json", manifest)
+    raw = _append_runs(tmp_path, total=20, accepted=20)
+    out = _out(tmp_path / "out")
+    with pytest.raises(ValueError, match=match):
+        _append(source, raw, out)
+    assert not out.exists()
+
+
+def test_publish_v2_append_rejects_incomplete_or_reordered_rosters(
+    published_base: SimpleNamespace, tmp_path: Path
+) -> None:
+    raw = _append_runs(tmp_path / "incomplete", total=40, accepted=25)
+    out = _out(tmp_path / "incomplete-out")
+    with pytest.raises(ValueError, match="complete 20-game sequences"):
+        _append(published_base.out, raw, out)
+    assert not out.exists()
+
+    raw = _append_runs(tmp_path / "reordered", total=40, accepted=20)
+    roster_path = raw.panel_dir / f"{APPEND_RUN_KEY}.json"
+    values = _read_json(roster_path)
+    values[0], values[1] = values[1], values[0]
+    _write_json(roster_path, values)
+    out = _out(tmp_path / "reordered-out")
+    with pytest.raises(ValueError):
+        _append(published_base.out, raw, out)
+    assert not out.exists()
+
+
+def test_publish_v2_append_rejects_overlapping_output_and_repeated_prefix(
+    published_base: SimpleNamespace, tmp_path: Path
+) -> None:
+    raw = _append_runs(tmp_path, total=40, accepted=20)
+    out20 = _out(tmp_path / "s20")
+    _append(published_base.out, raw, out20)
+    out_same = _out(tmp_path / "same")
+    with pytest.raises(ValueError, match="already has 20 runs"):
+        _append(out20, raw, out_same)
+    assert not out_same.exists()
+
+    _write_json(raw.panel_dir / f"{APPEND_RUN_KEY}.json", raw.run_ids[:40])
+    with pytest.raises(ValueError, match="must be empty"):
+        _append(out20, raw, out20)
+    with pytest.raises(ValueError, match="new copy"):
+        _append(out20, raw, _out(out20 / "nested"))
+
+    (out20 / "notes.txt").write_text("local notes")
+    _append(out20, raw, out_same)
+    assert not (out_same / "notes.txt").exists()
+
+
+def test_publish_v2_append_cli(
+    published_base: SimpleNamespace, tmp_path: Path
+) -> None:
+    raw = _append_runs(tmp_path, total=20, accepted=20)
+    meta_path = tmp_path / "append-meta.json"
+    _write_json(meta_path, APPEND_META)
+    out = _out(tmp_path / "cli")
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "tools" / "publish_results.py"),
+            "--panel",
+            str(raw.panel),
+            "--runs-dir",
+            str(raw.runs),
+            "--append-to",
+            str(published_base.out),
+            "--append-key",
+            APPEND_KEY,
+            "--out",
+            str(out),
+            "--source-commit",
+            "deadbeef",
+            "--model-meta",
+            str(meta_path),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert "appended" in completed.stdout
+    assert (out / "models" / f"{APPEND_KEY}.json").is_file()
+    assert _read_json(out / "manifest.json")["batches"][0]["runs_total"] == 120

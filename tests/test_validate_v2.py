@@ -129,8 +129,12 @@ def _run(model_key: str, model: int, index: int, seed: str) -> tuple[dict, dict,
 
 def _learning(records: list[dict], entries: list[dict]) -> dict:
     raw = [run_score(record["outcome"]["max_ante"], record["outcome"]["won"]) for record in records]
-    early = fsum(raw[:50]) / 50
-    late = fsum(raw[50:]) / 50
+    mid = len(raw) // 2
+    if mid == 0:
+        early = late = raw[0]
+    else:
+        early = fsum(raw[:mid]) / mid
+        late = fsum(raw[mid:]) / (len(raw) - mid)
     return {
         "scored_count": len(raw),
         "early_mean": _half_up(early),
@@ -140,7 +144,15 @@ def _learning(records: list[dict], entries: list[dict]) -> dict:
     }
 
 
-def _model(key: str, model: int, batch_id: str, records: list[dict], summaries: list[dict], learning: dict) -> dict:
+def _model(
+    key: str,
+    model: int,
+    batch_id: str,
+    records: list[dict],
+    summaries: list[dict],
+    learning: dict,
+    provisional: bool | None = None,
+) -> dict:
     outcomes = [record["outcome"] for record in records]
     wins = sum(1 for outcome in outcomes if outcome["won"])
     aggregate = summarize(records, sequence_length=20)
@@ -150,7 +162,7 @@ def _model(key: str, model: int, batch_id: str, records: list[dict], summaries: 
     best_types = sorted({outcome["best_hand_type"] for outcome in outcomes if outcome["best_hand"] == best_hand})
     tool_calls = sum(outcome["tool_calls"] for outcome in outcomes)
     invalid = sum(outcome["invalid_tool_calls"] for outcome in outcomes)
-    return {
+    data = {
         "schema_version": "balatro-bench/model/v1", "standard": "v2", "key": key,
         "name": key.replace("-", " ").title(), "provider": "Test", "model_id": f"test/{key}",
         "score": aggregate["score"], "group_scores": {}, "axes_mean": {}, "radar": RADAR,
@@ -165,23 +177,45 @@ def _model(key: str, model: int, batch_id: str, records: list[dict], summaries: 
         "skipped": [], "runs": summaries, "learning": learning,
         "batch_ids": [batch_id], "diagnostics": aggregate["diagnostics"],
     }
+    if provisional is not None:
+        data["provisional"] = provisional
+    return data
 
 
-def _v2_batch(bundle: Path, batch_id: str, batch: int) -> None:
+def _v2_batch(
+    bundle: Path,
+    batch_id: str,
+    batch: int,
+    plans: dict[str, tuple[int, bool | None]] | None = None,
+) -> None:
     sequences = [[_seed(batch, index) for index in range(start, start + 20)] for start in range(0, 100, 20)]
     panel = [seed for sequence in sequences for seed in sequence]
     all_runs: list[str] = []
     models: list[dict] = []
     for model, key in enumerate(MODEL_KEYS):
+        if plans and key in plans:
+            run_count, provisional = plans[key]
+        else:
+            run_count, provisional = len(panel), None
         records, summaries, entries = [], [], []
-        for index, seed in enumerate(panel):
+        for index, seed in enumerate(panel[:run_count]):
             record, summary, entry = _run(key, model, index, seed)
             _write(bundle / "runs" / f"{record['run_id']}.json", record)
             records.append(record)
             summaries.append(summary)
             entries.append(entry)
             all_runs.append(record["run_id"])
-        models.append(_model(key, model, batch_id, records, summaries, _learning(records, entries)))
+        models.append(
+            _model(
+                key,
+                model,
+                batch_id,
+                records,
+                summaries,
+                _learning(records, entries),
+                provisional,
+            )
+        )
     ordered = sorted(models, key=lambda model: (-model["score"], model["key"]))
     _write(
         bundle / "leaderboard.json",
@@ -609,3 +643,185 @@ def test_wrong_types_do_not_crash(results_root: Path, tmp_path: Path, name: str,
     mutate(bundle)
     errors = _errors(bundle)
     assert errors
+
+
+def _partial_batch(
+    tmp_path: Path,
+    name: str,
+    plans: dict[str, tuple[int, bool | None]],
+) -> Path:
+    root = tmp_path / name / "v1"
+    _v1_root(root, ["LEG000"])
+    bundle = root / "batches" / "batch-p"
+    _v2_batch(bundle, "batch-p", 2, plans)
+    return bundle
+
+
+@pytest.fixture(scope="module")
+def provisional_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("provisional") / "v1"
+    _v1_root(root, ["LEG000"])
+    _v2_batch(
+        root / "batches" / "batch-p",
+        "batch-p",
+        2,
+        {"alpha-model": (20, True), "beta-model": (60, True)},
+    )
+    return root
+
+
+@pytest.mark.parametrize("run_count", [20, 40, 60, 80])
+def test_provisional_complete_sequence_prefixes_are_valid(tmp_path: Path, run_count: int) -> None:
+    bundle = _partial_batch(
+        tmp_path,
+        f"prefix-{run_count}",
+        {"alpha-model": (run_count, True), "beta-model": (run_count, True)},
+    )
+
+    assert _errors(bundle) == []
+
+
+def test_mixed_provisional_prefix_lengths_are_valid(provisional_root: Path) -> None:
+    assert _errors(provisional_root / "batches" / "batch-p") == []
+
+
+def test_non_provisional_partial_and_bad_counts_are_rejected(tmp_path: Path) -> None:
+    bundle = _partial_batch(
+        tmp_path,
+        "fifty",
+        {"alpha-model": (50, True), "beta-model": (50, True)},
+    )
+    errors = _errors(bundle)
+    assert any("runs must carry all 100" in error for error in errors), errors
+
+    source = _stage(
+        tmp_path,
+        _partial_batch(
+            tmp_path,
+            "visible",
+            {"alpha-model": (20, True), "beta-model": (20, True)},
+        ),
+        "partial-cases",
+    )
+
+    def strip_provisional(bundle: Path) -> None:
+        _edit_model(bundle, lambda value: value.pop("provisional", None))
+        _edit_entry(bundle, lambda value: value.pop("provisional", None))
+
+    def false_provisional(bundle: Path) -> None:
+        _edit_model(bundle, lambda value: value.__setitem__("provisional", False))
+        _edit_entry(bundle, lambda value: value.__setitem__("provisional", False))
+
+    def drop_entry_provisional(bundle: Path) -> None:
+        _edit_entry(bundle, lambda value: value.pop("provisional", None))
+
+    def string_provisional(bundle: Path) -> None:
+        _edit_model(bundle, lambda value: value.__setitem__("provisional", "true"))
+        _edit_entry(bundle, lambda value: value.__setitem__("provisional", "true"))
+
+    def swapped_runs(bundle: Path) -> None:
+        def swap(value: dict) -> None:
+            value["runs"][0], value["runs"][1] = value["runs"][1], value["runs"][0]
+        _edit_model(bundle, swap)
+
+    def wrong_start_seed(bundle: Path) -> None:
+        manifest = _read(bundle / "manifest.json")
+        replacement = manifest["sequences"][1][0]
+        model = _read(bundle / "models" / "alpha-model.json")
+        run_path = bundle / "runs" / f"{model['runs'][0]['run_id']}.json"
+
+        def change_model(value: dict) -> None:
+            value["runs"][0]["seed"] = replacement
+            value["learning"]["run_scores"][0]["seed"] = replacement
+        _edit_model(bundle, change_model)
+        _edit(run_path, lambda record: record.__setitem__("seed", replacement))
+
+    def tamper_diagnostics_shape(bundle: Path) -> None:
+        def change(value: dict) -> None:
+            value["diagnostics"]["sequence_scores"].append(0.0)
+        _edit_model(bundle, change)
+        _edit_entry(bundle, change)
+
+    def tamper_learning(bundle: Path) -> None:
+        _edit_model(
+            bundle,
+            lambda value: value["learning"].__setitem__(
+                "early_mean", value["learning"]["early_mean"] + 0.1
+            ),
+        )
+
+    def tamper_score(bundle: Path) -> None:
+        _edit_model(bundle, lambda value: value.__setitem__("score", value["score"] + 0.1))
+        _edit_entry(bundle, lambda value: value.__setitem__("score", value["score"] + 0.1))
+
+    def tamper_runs_total(bundle: Path) -> None:
+        _edit_model(bundle, lambda value: value.__setitem__("runs_total", 100))
+        _edit_entry(bundle, lambda value: value.__setitem__("runs_total", 100))
+
+    def tamper_replay(bundle: Path) -> None:
+        _edit_run(
+            bundle,
+            0,
+            lambda value: value.__setitem__("replay_verified", False),
+        )
+
+    def tamper_batch_total(bundle: Path) -> None:
+        _edit(
+            bundle / "manifest.json",
+            lambda manifest: manifest["batches"][0].__setitem__("runs_total", 100),
+        )
+
+    cases = [
+        ("missing provisional", strip_provisional, "provisional"),
+        ("false provisional", false_provisional, "provisional"),
+        ("one-sided provisional", drop_entry_provisional, "provisional"),
+        ("string provisional", string_provisional, "provisional"),
+        ("swapped runs", swapped_runs, "out of panel order"),
+        ("starts at s2", wrong_start_seed, "out of panel order"),
+        ("diagnostics shape", tamper_diagnostics_shape, "sequence_scores must be 1 numbers"),
+        ("learning actual half", tamper_learning, "learning.early_mean"),
+        ("score actual count", tamper_score, "scoring_v2.summarize"),
+        ("runs total actual count", tamper_runs_total, "runs_total must be 20"),
+        ("replay actual runs", tamper_replay, "must be replay verified"),
+        ("batch actual total", tamper_batch_total, "runs_total does not match"),
+    ]
+    for name, mutate, expected in cases:
+        copy = _stage(tmp_path, source, name.replace(" ", "-"))
+        mutate(copy)
+        errors = _errors(copy)
+        assert any(expected in error for error in errors), (name, errors)
+
+
+def test_full_panel_rejects_provisional_marker_mismatch(
+    results_root: Path, tmp_path: Path
+) -> None:
+    source = results_root / "batches" / "batch-a"
+
+    def both(value):
+        def mutate(bundle: Path) -> None:
+            _edit_model(bundle, lambda model: model.__setitem__("provisional", value))
+            _edit_entry(bundle, lambda entry: entry.__setitem__("provisional", value))
+        return mutate
+
+    for name, mutate, expected in (
+        (
+            "model-only",
+            lambda bundle: _edit_model(
+                bundle, lambda value: value.__setitem__("provisional", True)
+            ),
+            "must omit provisional",
+        ),
+        (
+            "entry-only",
+            lambda bundle: _edit_entry(
+                bundle, lambda value: value.__setitem__("provisional", True)
+            ),
+            "must omit provisional",
+        ),
+        ("both-true", both(True), "must omit provisional"),
+        ("both-false", both(False), "must omit provisional"),
+    ):
+        bundle = _stage(tmp_path, source, name)
+        mutate(bundle)
+        errors = _errors(bundle)
+        assert any(expected in error for error in errors), (name, errors)

@@ -1,8 +1,9 @@
 import type { Component } from 'solid-js';
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import { COMPARE_MAX, compareColor, compareHref } from '../lib/compare';
-import { COPY, t } from '../lib/i18n';
+import { COPY, formatPair, sequenceCountLabel, t } from '../lib/i18n';
 import { ditherDelay } from '../lib/motion';
+import { V2_HISTORY_BLOCK, publishedSequenceCount } from '../lib/sequences';
 import { withBatch } from '../lib/router';
 import { roundScore } from '../lib/scoring';
 import type { LeaderboardModel } from '../lib/types';
@@ -496,14 +497,41 @@ export const RunPerformance: Component<Props> = props => {
     ),
   );
 
+  const historyLabels = createMemo(() => {
+    const blocks = Math.max(
+      1,
+      ...selected().map(model => model.diagnostics?.history_scores?.length ?? 0),
+    );
+    return Array.from(
+      { length: blocks },
+      (_, index) =>
+        `${index * V2_HISTORY_BLOCK + 1}–${(index + 1) * V2_HISTORY_BLOCK}`,
+    );
+  });
+
   const historySeries = createMemo(() =>
     series(model => {
       const scores = model.diagnostics?.history_scores ?? [];
-      return Array.from({ length: 4 }, (_, index) =>
+      return historyLabels().map((_, index) =>
         typeof scores[index] === 'number' ? scores[index] : null,
       );
     }),
   );
+
+  const historyPooledNote = createMemo(() => {
+    const models = selected();
+    const counts = [
+      ...new Set(models.map(model => publishedSequenceCount(model)).filter(count => count > 0)),
+    ];
+    if (counts.length === 0) return '';
+    const maxSequences = Math.max(...counts);
+    const values = {
+      sequences: sequenceCountLabel(maxSequences),
+      games: maxSequences * V2_HISTORY_BLOCK,
+    };
+    if (counts.length === 1) return formatPair(COPY.performance.historyPooled, values);
+    return formatPair(COPY.performance.historyPooledMixed, values);
+  });
 
   const floorItems = createMemo<BarValue[]>(() =>
     selected().map((model, index) => ({
@@ -687,7 +715,12 @@ export const RunPerformance: Component<Props> = props => {
                   <span class="max-w-[220px] truncate" title={model.name}>
                     {model.name}
                   </span>
-                  <span class="num text-[10.5px] text-ink-3">{model.score.toFixed(1)}</span>
+                  <span class="num text-[10.5px] text-ink-3">
+                    {model.score.toFixed(1)}
+                    <Show when={model.provisional}>
+                      <span class="text-gold">*</span>
+                    </Show>
+                  </span>
                 </button>
               )}
             </For>
@@ -717,11 +750,11 @@ export const RunPerformance: Component<Props> = props => {
           <LinePanel
             title={t(COPY.performance.history)}
             scale="0–100"
-            labels={['1–5', '6–10', '11–15', '16–20']}
+            labels={historyLabels()}
             series={historySeries()}
             activeKey={activeKey()}
             format={formatScore}
-            tooltipNote={t(COPY.performance.historyPooled)}
+            tooltipNote={historyPooledNote()}
             tick={value => String(value)}
             empty="—"
           />

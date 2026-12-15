@@ -149,7 +149,7 @@ export const RunsPage: Component<Props> = props => {
   };
 
   /**
-   * V2 keeps the five sequences intact: each group is 20 games in the order
+   * V2 keeps the published sequences intact: each group is 20 games in the order
    * they were played. V1 keeps its single flat seed panel.
    */
   const panelGroups = createMemo<PanelGroup[]>(() => {

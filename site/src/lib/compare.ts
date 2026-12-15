@@ -3,7 +3,6 @@ import { roundScore } from './scoring';
 import type { Diagnostics } from './types';
 
 export const COMPARE_MAX = 5;
-export const V2_SEQUENCE_LENGTH = 20;
 
 /** One colour per slot, so the five compared models never share one. */
 const COLORS = ['#4E8DF5', '#E6C27A', '#E5484D', '#5EC9A8', '#B499F5'];
@@ -67,31 +66,37 @@ interface PairedSequenceRow {
 }
 
 /**
- * Paired per-sequence differences against the first model. Published sequence
- * means are one-decimal values already computed from unrounded run scores;
+ * Paired per-sequence differences against the first model. Only sequences
+ * every compared model published are included, so an unfinished model never
+ * contributes zeroes for sequences it has not played. Published sequence means
+ * are one-decimal values already computed from unrounded run scores;
  * subtracting them avoids re-averaging the rounded per-run records.
  */
 export function pairedSequenceDiffs(
   models: Array<{ key: string; diagnostics?: Diagnostics }>,
 ): PairedSequenceRow[] {
   if (models.length === 0) return [];
-  const reference = sequenceScores(models[0].diagnostics);
-  const count = Math.max(
-    reference.length,
-    ...models.map(model => sequenceScores(model.diagnostics).length),
-  );
+  const lists = models.map(model => sequenceScores(model.diagnostics));
+  const reference = lists[0];
+  const common = reference
+    .map((_, index) =>
+      lists.every(list => typeof list[index] === 'number' && Number.isFinite(list[index]))
+        ? index
+        : -1,
+    )
+    .filter(index => index >= 0);
 
-  return Array.from({ length: count }, (_, index) => {
-    const ref = reference[index] ?? null;
+  return common.map(index => {
+    const ref = reference[index];
     return {
       sequence: index + 1,
       reference: ref,
-      challengers: models.slice(1).map(model => {
-        const score = sequenceScores(model.diagnostics)[index] ?? null;
+      challengers: models.slice(1).map((model, offset) => {
+        const score = lists[offset + 1][index];
         return {
           key: model.key,
           score,
-          delta: score !== null && ref !== null ? roundScore(score - ref) : null,
+          delta: roundScore(score - ref),
         };
       }),
     };

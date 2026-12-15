@@ -4,7 +4,7 @@ Scoring Standard v2 evaluates **applied intelligence and long-horizon reasoning*
 
 One win cannot tell us how much planning contributed to it. Instead, v2 uses the progress a model and its harness achieve across many games as indirect evidence of these abilities. The result is not a standardized IQ score.
 
-The engine confirms the highest stage completed in each run. The batch score gives every planned run equal weight. Strategy, adaptation, and learning from earlier games matter only insofar as they improve progress. Token usage, wall time, API cost, best hand, dollars, and Joker choices are reported separately and never enter the score.
+The engine confirms the highest stage completed in each run. The batch score gives every included run equal weight. Strategy, adaptation, and learning from earlier games matter only insofar as they improve progress. Token usage, wall time, API cost, best hand, dollars, and Joker choices are reported separately and never enter the score.
 
 The published v1 archive stays at the root of `results/v1/` and keeps [Scoring Standard v1](scoring-v1.md). Official v2 batches will be published under `results/v1/batches/<batch-id>/`.
 
@@ -62,13 +62,17 @@ History is part of the measured condition. The protocol measures how a model use
 
 Use [Running the benchmark](running.md) for container, pi, history, and parallel-series mechanics, and the [Model benchmark & data guide](model-benchmark-guide.md) for batch operations and raw-artifact preservation.
 
-A normal loss, a voluntary stop, or an exhausted action budget scores the verified progress. An exit attributed to the model with no verified progress scores 0. Only a verifiable infrastructure failure or a corrupted record may be rerun. Restore the memory state from before that game; if that is impossible, rerun the whole sequence. Keep every raw attempt and do not choose the best result. A rerun replaces the failed attempt, so the published batch has exactly one result per planned game. A batch with untrusted or incomplete state is not officially ranked.
+A normal loss, a voluntary stop, or an exhausted action budget scores the verified progress. An exit attributed to the model with no verified progress scores 0. Only a verifiable infrastructure failure or a corrupted record may be rerun. Restore the memory state from before that game; if that is impossible, rerun the whole sequence. Keep every raw attempt and do not choose the best result. A rerun replaces the failed attempt, so the published batch has exactly one result per included game. A batch with untrusted or unverified state is not officially ranked.
 
 **Keep the original win or loss if the only provider error occurred during wrap-up.** Both the panel runner and the publisher must verify from event order that pi received the server's final result with no legal moves left before the failed request. No tool may run afterward. An earlier error, a retry, an unresolved table call, or conflicting evidence still blocks acceptance. This exception never applies to voluntary exits or exhausted budgets. See the [verification rules](model-benchmark-guide.md#3-handling-crashes-partial-runs-and-verification-mismatches).
 
 Compare models only within one batch. A new batch uses new seeds, and different batches are shown separately. To track a model across batches, rerun a fixed reference model at a fixed version in each batch; do not normalize against that batch's opponents.
 
-Publish each sequence's score and the pooled batch score. Within a batch, report paired per-sequence differences. History makes games dependent, so 100 games are not 100 independent experiments. With five sequences, list the five differences; do not declare a winner on a small margin.
+Publish each sequence's score and the pooled batch score. Within a batch, report paired per-sequence differences using only sequences both models have published. History makes games dependent, so 100 games are not 100 independent experiments. Do not declare a winner on a small margin.
+
+## Provisional entries
+
+A model may publish a provisional v2 score only at the fixed checkpoints after completing the first 20, 40, 60, or 80 games of its batch's locked panel order, as an exact prefix from sequence 1 (`S1`) with no gaps or partial sequence. The score is the full-precision mean of the published run scores, without treating missing games as zeros or scaling to 100 games; display rounding remains half-up to one decimal. It carries an asterisk and ranks officially on the v2 overall leaderboard alongside complete entries. Its model record and leaderboard entry carry `provisional: true`; a complete 100-game entry omits the field and asterisk. The default `--panel` publication remains strict and requires a complete 100-game roster; provisional publication requires an explicit opt-in and never changes locked seeds or run order.
 
 ## Calibration
 
@@ -86,7 +90,7 @@ The initial grid search on archived outcome labels gave `1.32`, close to `4/3`. 
 
 ## Diagnostics
 
-Diagnostics are reported next to the score, not folded into it. They describe reliability and decision evidence without adding points.
+Diagnostics are reported next to the score, not folded into it. They describe reliability and decision evidence without adding points. For a provisional entry, rates that divide by planned runs use published runs instead, `N` is the published run count, and only published sequences contribute to sequence and history measures.
 
 | Diagnostic | Definition |
 |---|---|
@@ -96,7 +100,7 @@ Diagnostics are reported next to the score, not folded into it. They describe re
 | Early failure | Share of runs with `B <= 1`, meaning the run ended in Ante 1 or 2. Report the count. |
 | Bottom fifth | Mean of the lowest 20% of run scores. When 20% of `N` is not an integer, count the boundary run fractionally: sum the lowest `floor(0.2 * N)` scores plus the fractional part of the next score, then divide by `0.2 * N`. |
 | Late conversion | Wins divided by runs with `B >= 6`, which reached Ante 7. Show the numerator and denominator; leave it blank when the denominator is 0. |
-| Five-game position scores | Split each 20-game sequence into four blocks of five. For each block position, average its 25 games across the five sequences. |
+| Five-game position scores | Split each 20-game sequence into four blocks of five. For each block position, average its games across the published sequences, 25 games for a complete entry. |
 | History | The five-game position scores describe change over a sequence. They do not show that memory caused the change. |
 | Avoidable endgame loss | Not published. The check would ask whether, from the information visible on the losing hand, a legal play was certain to clear. The offline engine check is not validated yet. |
 

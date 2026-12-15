@@ -152,11 +152,11 @@ The panel must live under the repository's `runs/<batch-id>/`; `run-bench.sh` wr
 Only `tools/publish_results.py` writes public data under `results/v1/`:
 
 - Public v1 archive (committed): the root `results/v1/manifest.json`, `leaderboard.json`, `models/<key>.json`, and `runs/<run-id>.json`.
-- Public v2 batch (committed): `results/v1/batches/<batch-id>/` with its own `manifest.json`, `leaderboard.json`, `models/<key>.json`, and `runs/<run-id>.json`. Each batch is complete and independent; each run record is capped at `512 KB`.
+- Public v2 batch (committed): `results/v1/batches/<batch-id>/` with its own `manifest.json`, `leaderboard.json`, `models/<key>.json`, and `runs/<run-id>.json`. Each batch is independent; a complete entry has 100 runs, while a provisional entry publishes a partial prefix in panel order and carries `provisional: true`. Each run record is capped at `512 KB`.
 - Private (never committed): `runs/`, including `runs/<batch-id>/panel.json` and the accepted-run rosters; `workspace/`, `compose.log`, `agent-sessions.sqlite`, `transcript.json`, `raw_events.jsonl`, agent notes, raw reasoning text, API keys, private gateway hostnames, temporary live `MODEL`/`PROVIDER` invocation IDs, and `balatro-bench export` files.
 - Token accounting invariant: total tokens equal `input + output + cache_read + cache_write`. `input` excludes cached tokens and `reasoning` is already included in `output`.
 
-A v2 batch never merges into the root, and a v2 publish never rewrites the v1 archive. The publisher also refuses an existing batch directory instead of overwriting it. Withdrawn attempts stay in `runs/`; they are preserved but ignored unless a roster names them.
+A v2 batch never merges into the root, and a v2 publish never rewrites the v1 archive. The default `--panel` publisher refuses an existing batch directory instead of overwriting it. Withdrawn attempts stay in `runs/`; they are preserved but ignored unless a roster names them.
 
 ## 5. Publishing a new batch
 
@@ -170,6 +170,8 @@ git checkout -B data/YYYY-MM-DD-batch origin/main
 ### 5.1 Official v2 batch
 
 Use the existing `runs/ID/panel.json` and its sibling accepted-run rosters from the run workflow. `panel.models` is a JSON array of public leaderboard keys; the run workflow's `init --models` takes those keys as one comma-separated argument. These are leaderboard keys, not the temporary live `MODEL`/`PROVIDER` settings used during play. Public keys may be outside the built-in catalog. Do not initialize a new panel or launch games during publication.
+
+The default `--panel` invocation is unchanged and remains strict: it requires all 100 accepted runs for every model and never publishes a partial batch. Provisional publication uses the append workflow below and requires an explicit opt-in; it is allowed only at the fixed checkpoints after the first 20, 40, 60, or 80 games from sequence 1 (`S1`) in the batch's locked panel order. The published runs must be an exact prefix with no gaps or partial sequence. Provisional model records and leaderboard entries carry `provisional: true` and rank officially in the overall leaderboard with an asterisk. At 100 games the field and asterisk are removed. When comparing models on matched seeds, paired per-sequence results use only sequences both models have published.
 
 Set `TESTED_SHA` to the commit that actually ran the games, then publish:
 
@@ -196,10 +198,26 @@ Catalog keys inherit `name`, `provider`, and `model_id` from `MODEL_CATALOG`. Us
 
 `--runs-dir` defaults to `runs`, and `--out` defaults to `results/v1/batches/ID`. Do not pass `--merge`, and do not point `--out` at the v1 root or an existing batch.
 
+#### Appending a provisional entry
+
+To publish or extend a provisional entry in an existing batch, use a single-model source panel whose private panel ID may differ from the target batch ID, but whose seeds, sequence order, and protocol match the published batch exactly:
+
+```bash
+.venv/bin/python tools/publish_results.py \
+  --panel runs/SOURCE/panel.json \
+  --append-to results/v1/batches/TARGET \
+  --append-key my-model \
+  --out runs/staging/results/v1/batches/TARGET \
+  --source-commit "${TESTED_SHA:?}" \
+  --model-meta runs/SOURCE/model-meta.json
+```
+
+`--runs-dir` defaults to `runs`; `--model-meta` is optional when the catalog supplies the key, and `--append-key` is the entry's independent public key. Use the same `--source-commit` as the existing batch. The run count comes from the source accepted roster. Re-appending the same provisional `--append-key` must retain the published prefix and strictly increase the count; at 100 runs the entry becomes complete automatically. `generated_at` is updated, and `--out` must be a fresh empty path ending in `results/v1/batches/TARGET`; the existing batch is never overwritten. Inspect the staged copy, copy its generated files back into the working-tree batch directory, run the validation block below, and commit only `results/v1/batches/TARGET/`.
+
 The publisher validates before writing and fails on any of these conditions:
 
 - the panel does not contain five ordered blocks of 20 distinct seeds;
-- any roster is missing, unsafe, duplicated, or does not contain exactly 100 accepted runs in panel order;
+- any roster is missing, unsafe, duplicated, or does not contain exactly 100 accepted runs in panel order, or at an explicit provisional checkpoint is not exactly the completed prefix;
 - a run label or seed does not match its model and panel slot;
 - a run lacks a complete authoritative event stream, or `replay_verified` and `scored` are not both true;
 - token usage is missing or zero, the deck is not `b_red`, the stake is not `1`, or the client is not `pi`;
@@ -207,7 +225,7 @@ The publisher validates before writing and fails on any of these conditions:
 - a transcript error is not the verified post-terminal wrap-up case in §3;
 - a claimed win lacks a consistent terminal phase across the result, last action, and final lifecycle frame.
 
-Every model must publish 100 of 100 runs. `agent_exit` and `step_budget` are accepted endings and score the verified progress reached; they are not skipped. Only an engine-confirmed win sets `outcome.won`. For older Jackdaw 1.3.0 runs, the [v2 publisher](data-format.md) resolves premature win flags from the recorded terminal phase. Do not edit or rerun those games.
+A complete model publishes 100 of 100 runs and omits `provisional`. A provisional model publishes its completed prefix and carries `provisional: true`. Its score is the full-precision mean of the published runs, with no scaling to 100 games. `agent_exit` and `step_budget` are accepted endings and score the verified progress reached; they are not skipped. Only an engine-confirmed win sets `outcome.won`. For older Jackdaw 1.3.0 runs, the [v2 publisher](data-format.md) resolves premature win flags from the recorded terminal phase. Do not edit or rerun those games.
 
 Seeds must be fresh: the runner excludes seeds from the v1 root and other local panels, and the validator rejects a seed that already appears in the root or another published batch. Raw attempts not named in a roster are preserved in `runs/` and ignored, not rejected.
 
