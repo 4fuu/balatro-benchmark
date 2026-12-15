@@ -196,6 +196,8 @@ export function toRunIndex(run: RunDetail): RunIndexEntry {
     output: run.usage.output,
     reasoning: run.usage.reasoning,
     wall_time_seconds: run.outcome.wall_time_seconds,
+    tool_calls: run.outcome.tool_calls,
+    invalid_tool_calls: run.outcome.invalid_tool_calls,
   };
 }
 

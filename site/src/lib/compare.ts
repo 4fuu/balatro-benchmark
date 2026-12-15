@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
 import { roundScore } from './scoring';
-import type { Diagnostics } from './types';
+import { V2_SEQUENCE_LENGTH } from './sequences';
+import type { ModelDetail } from './types';
 
 export const COMPARE_MAX = 5;
 
@@ -54,53 +55,79 @@ export function setCompare(keys: string[]): void {
 export const compareHref = (keys: string[]): string =>
   keys.length > 0 ? `#/compare?m=${keys.map(encodeURIComponent).join(',')}` : '#/compare';
 
-/** A model's published sequence means; empty when the bundle has no v2 diagnostics. */
-export function sequenceScores(diagnostics: Diagnostics | undefined): number[] {
-  return Array.isArray(diagnostics?.sequence_scores) ? diagnostics.sequence_scores : [];
+export interface PairedSequenceRow {
+  sequence: number;
+  seeds: string[];
+  reference: number;
+  challengers: Array<{ key: string; score: number; delta: number }>;
 }
 
-interface PairedSequenceRow {
-  sequence: number;
-  reference: number | null;
-  challengers: Array<{ key: string; score: number | null; delta: number | null }>;
+const finiteScore = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * The seeds of one complete 20-run group, or null when the group is missing,
+ * partial, contains an unscored or non-finite run, or repeats/omits a seed.
+ */
+function completeSeeds(model: ModelDetail, index: number): string[] | null {
+  if (!Array.isArray(model.runs)) return null;
+  const start = index * V2_SEQUENCE_LENGTH;
+  const runs = model.runs.slice(start, start + V2_SEQUENCE_LENGTH);
+  if (runs.length !== V2_SEQUENCE_LENGTH) return null;
+  const seeds: string[] = [];
+  for (const run of runs) {
+    if (!run || !run.scored || !finiteScore(run.score)) return null;
+    if (typeof run.seed !== 'string' || run.seed.length === 0) return null;
+    seeds.push(run.seed);
+  }
+  return new Set(seeds).size === V2_SEQUENCE_LENGTH ? seeds : null;
 }
 
 /**
- * Paired per-sequence differences against the first model. Only sequences
- * every compared model published are included, so an unfinished model never
- * contributes zeroes for sequences it has not played. Published sequence means
- * are one-decimal values already computed from unrounded run scores;
- * subtracting them avoids re-averaging the rounded per-run records.
+ * Paired per-sequence differences against the selected models' first model.
+ * A group is paired only when every selected model has the same complete
+ * 20-run block at that original sequence position: all runs scored with finite
+ * scores, distinct non-empty seeds, and identical seeds in identical order.
+ * Sequence numbers stay tied to the original group position, so a mismatch in
+ * S2 removes only S2 instead of relabeling S3 as S2. Published one-decimal
+ * sequence means are subtracted directly instead of re-averaging rounded run
+ * scores.
  */
 export function pairedSequenceDiffs(
-  models: Array<{ key: string; diagnostics?: Diagnostics }>,
+  models: ModelDetail[],
 ): PairedSequenceRow[] {
   if (models.length === 0) return [];
-  const lists = models.map(model => sequenceScores(model.diagnostics));
-  const reference = lists[0];
-  const common = reference
-    .map((_, index) =>
-      lists.every(list => typeof list[index] === 'number' && Number.isFinite(list[index]))
-        ? index
-        : -1,
-    )
-    .filter(index => index >= 0);
-
-  return common.map(index => {
-    const ref = reference[index];
-    return {
+  const lists = models.map(model => model.diagnostics?.sequence_scores ?? []);
+  const referenceScores = lists[0];
+  const rows: PairedSequenceRow[] = [];
+  for (let index = 0; index < referenceScores.length; index += 1) {
+    const reference = referenceScores[index];
+    if (!finiteScore(reference)) continue;
+    const seeds = completeSeeds(models[0], index);
+    if (!seeds) continue;
+    const matches = models.every((model, modelIndex) => {
+      if (!finiteScore(lists[modelIndex][index])) return false;
+      if (modelIndex === 0) return true;
+      const candidate = completeSeeds(model, index);
+      return candidate !== null &&
+        candidate.every((seed, seedIndex) => seed === seeds[seedIndex]);
+    });
+    if (!matches) continue;
+    rows.push({
       sequence: index + 1,
-      reference: ref,
+      seeds,
+      reference,
       challengers: models.slice(1).map((model, offset) => {
         const score = lists[offset + 1][index];
         return {
           key: model.key,
           score,
-          delta: roundScore(score - ref),
+          delta: roundScore(score - reference),
         };
       }),
-    };
-  });
+    });
+  }
+  return rows;
 }
 
 /** Signed one-decimal difference with a true minus sign, such as +2.1 or −0.4. */

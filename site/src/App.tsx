@@ -201,6 +201,7 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
                   leaderboard={leaderboard()}
                   manifest={manifest()}
                   base={props.site.bundle.base}
+                  runIndex={runIndex}
                 />
               )}
             </Show>
@@ -217,6 +218,7 @@ const SiteRoutes: Component<SiteRoutesProps> = props => {
                   manifest={manifest()}
                   model={model()}
                   rank={ranks().get(model().key) ?? 0}
+                  runIndex={runIndex}
                 />
               )}
             </Show>

@@ -6,6 +6,7 @@ import { V2Overview, V2PanelStrip, V2Performance, V2Runs } from '../components/M
 import { ProvisionalMark } from '../components/ProvisionalMark';
 import { ProviderMark } from '../components/ProviderMark';
 import { RadarChart } from '../components/RadarChart';
+import { RunMetrics } from '../components/RunMetrics';
 import { ScoreNumber } from '../components/ScoreNumber';
 import { StageBars } from '../components/StageBars';
 import { TokenUsage } from '../components/TokenUsage';
@@ -16,7 +17,7 @@ import { formatDuration, formatInt, formatPercent, padRank, totalTokens } from '
 import { barDelay, ditherBarTexture } from '../lib/dither';
 import { afterFlush, createDitherReveal, ditherDelay, panelEnter, revealOnScroll } from '../lib/motion';
 import { isPlainClick, navigate, returnToSource, withBatch } from '../lib/router';
-import type { GroupKey, Manifest, ModelDetail } from '../lib/types';
+import type { GroupKey, Manifest, ModelDetail, RunIndexEntry } from '../lib/types';
 
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
 const MAX_ANTE = 9;
@@ -52,6 +53,7 @@ interface Props {
   manifest: Manifest;
   model: ModelDetail;
   rank: number;
+  runIndex: () => RunIndexEntry[];
 }
 
 const CardHead: Component<{ title: string; meta?: string }> = props => (
@@ -114,6 +116,14 @@ export const ModelPage: Component<Props> = props => {
   const runs = createMemo(() =>
     [...props.model.runs].sort((a, b) => (a.seed < b.seed ? -1 : a.seed > b.seed ? 1 : 0)),
   );
+
+  const metricsSamples = createMemo<Array<Pick<ModelDetail, 'key' | 'name' | 'runs'>>>(() => [
+    {
+      key: props.model.key,
+      name: props.model.name,
+      runs: props.model.runs.filter(run => run.scored),
+    },
+  ]);
 
   const switchTab = (next: Tab) => {
     if (tab() === next) return;
@@ -345,7 +355,10 @@ export const ModelPage: Component<Props> = props => {
       <div ref={el => (panel = el)} class="mt-7">
         <Show when={tab() === 'axes'}>
           <Show when={isV2()}>
-            <V2Performance model={props.model} />
+            <>
+              <V2Performance model={props.model} />
+              <RunMetrics samples={metricsSamples()} runIndex={props.runIndex} />
+            </>
           </Show>
           <Show when={!isV2()}>
             <div class="grid gap-4 lg:grid-cols-3">

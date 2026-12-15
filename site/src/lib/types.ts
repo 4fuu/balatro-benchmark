@@ -239,4 +239,6 @@ export interface RunIndexEntry {
   output: number;
   reasoning: number;
   wall_time_seconds: number;
+  tool_calls: number;
+  invalid_tool_calls: number;
 }

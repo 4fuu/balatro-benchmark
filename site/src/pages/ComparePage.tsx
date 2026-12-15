@@ -1,5 +1,6 @@
 import type { Component } from 'solid-js';
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js';
+import { RunMetrics } from '../components/RunMetrics';
 import { DitherMeter } from '../components/DitherMeter';
 import { LineChart, toneOf, type Series } from '../components/LineChart';
 import { Legend, MultiRadar } from '../components/MultiRadar';
@@ -10,7 +11,6 @@ import {
   compareHref,
   formatSigned,
   pairedSequenceDiffs,
-  sequenceScores,
   setCompare,
 } from '../lib/compare';
 import { fetchModelCached } from '../lib/data';
@@ -33,13 +33,12 @@ import { rankByScore, v2Stages } from '../lib/scoring';
 import {
   V2_HISTORY_BLOCK,
   V2_SEQUENCE_LENGTH,
-  historyBlockGames,
   manifestGameCount,
-  publishedSequenceCount,
 } from '../lib/sequences';
-import type { GroupKey, Leaderboard, Manifest, ModelDetail } from '../lib/types';
+import type { GroupKey, Leaderboard, Manifest, ModelDetail, RunIndexEntry } from '../lib/types';
 
 const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
+const HISTORY_BLOCKS = Math.ceil(V2_SEQUENCE_LENGTH / V2_HISTORY_BLOCK);
 
 /**
  * Copy that only the V2 comparison uses. It stays with the page rather than in
@@ -48,12 +47,16 @@ const GROUP_ORDER: GroupKey[] = ['outcome', 'strategy', 'execution'];
 const V2_COPY = {
   sameBatch: { zh: '同批次内对比', en: 'Same-batch comparison' },
   scope: {
-    zh: '只比较同一批次的模型：{sequences} 条独立序列 × {games} 局，序列之间不共享历史。',
-    en: 'Only models from this batch are compared: {sequences} independent sequences of {games} games, with no history shared between sequences.',
+    zh: '总分和战绩按各自已发布的对局统计。配对分析仅使用种子和顺序一致的完整组：{sequences}。',
+    en: 'Scores and records cover each model’s published games. Paired analysis uses complete sequences with identical seeds in identical order: {sequences}.',
+  },
+  noMatch: {
+    zh: '没有种子和顺序完全一致的完整组，仅展示各模型自己的统计。',
+    en: 'No complete sequences match in seed and order. Only independent summaries are shown.',
   },
   seedsNote: {
-    zh: '{total} 局按 {sequences} 条序列分页；每页显示该序列的 {games} 个种子。',
-    en: 'The {total} games are split into {sequences} sequences; each view shows that sequence’s {games} seeds.',
+    zh: '{total} 局按 {sequences}分页；每页显示该序列的 {games} 个种子。',
+    en: '{total} paired games across {sequences}; each view shows that sequence’s {games} seeds.',
   },
   performanceNote: {
     zh: '对局表现与分数并列展示，不计入分数。',
@@ -88,18 +91,10 @@ const V2_COPY = {
     zh: '配对只统计所选模型共有的 {sequences}；这些序列是配对观察，不是独立检验，不报告显著性，也不因小幅差值判定胜负。',
     en: 'Paired results use only the {sequences} shared by all selected models. They are paired observations, not independent tests; no significance test is reported, and a small margin does not establish a winner.',
   },
-  pairedNoCommon: {
-    zh: '所选模型没有共有序列，无法计算配对分差。',
-    en: 'The selected models share no published sequences.',
-  },
   noPerformance: { zh: '暂无对局表现数据', en: 'No run performance yet' },
   historyNote: {
     zh: '按每 5 局一段分成 {blocks} 段，每段取 {sequences}中相同局次（共 {games} 局）取平均；只描述变化，不证明记忆造成了变化。',
     en: 'The trend uses {blocks} five-game blocks; each block pools the same interval from {sequences} ({games} games in total). It describes change, not proof that memory caused it.',
-  },
-  historyNoteMixed: {
-    zh: '按每 5 局一段分成 {blocks} 段，每段按各模型已发布序列汇总相同局次（最多 {sequences}，共 {games} 局）取平均；只描述变化，不证明记忆造成了变化。',
-    en: 'The trend uses {blocks} five-game blocks; each block pools the same interval within each model’s published sequences (up to {sequences}, {games} games). It describes change, not proof that memory caused it.',
   },
 };
 
@@ -110,6 +105,7 @@ interface Props {
   unknownKeys: string[];
   leaderboard: Leaderboard;
   manifest: Manifest;
+  runIndex: () => RunIndexEntry[];
   base: string;
 }
 
@@ -218,7 +214,10 @@ export const ComparePage: Component<Props> = props => {
     () => props.keys.join(','),
     joined => {
       const keys = joined ? joined.split(',') : [];
-      onSettled(() => setCompare(keys));
+      onSettled(() => {
+        setSequenceIndex(0);
+        setCompare(keys);
+      });
     },
   );
   createEffect(
@@ -280,51 +279,38 @@ export const ComparePage: Component<Props> = props => {
     );
   });
 
-  /**
-   * A v2 panel is five ordered sequences. The fallback chunking keeps an
-   * older bundle readable when only the flattened seed list is present.
-   */
-  const sequences = createMemo(() => {
-    if (!isV2()) return [];
-    const listed = Array.isArray(props.manifest.sequences) ? props.manifest.sequences : [];
-    const valid = listed.filter(sequence => Array.isArray(sequence) && sequence.length > 0);
-    if (valid.length > 0) return valid;
-    const panel = props.manifest.seeds;
-    return Array.from(
-      { length: Math.ceil(panel.length / V2_SEQUENCE_LENGTH) },
-      (_, index) => panel.slice(index * V2_SEQUENCE_LENGTH, (index + 1) * V2_SEQUENCE_LENGTH),
-    ).filter(sequence => sequence.length > 0);
-  });
+  const models = createMemo(() => entries().map(e => e.model));
+  const pairedRows = createMemo(() => isV2() ? pairedSequenceDiffs(models()) : []);
+  const commonGames = () => pairedRows().length * V2_SEQUENCE_LENGTH;
+  const samples = createMemo(() => models().map(model => ({
+    name: model.name,
+    key: model.key,
+    runs: pairedRows().flatMap(({ sequence }) =>
+      model.runs.slice((sequence - 1) * V2_SEQUENCE_LENGTH, sequence * V2_SEQUENCE_LENGTH)),
+  })));
 
   const activeIndex = createMemo(() =>
-    Math.min(sequenceIndex(), Math.max(0, sequences().length - 1)),
+    Math.min(sequenceIndex(), Math.max(0, pairedRows().length - 1)),
   );
-  const activeSequence = createMemo(() => sequences()[activeIndex()] ?? []);
-  const sequenceLength = createMemo(
-    () => Math.max(0, ...sequences().map(sequence => sequence.length)) || V2_SEQUENCE_LENGTH,
-  );
+  const activeSequence = createMemo(() => pairedRows()[activeIndex()]);
   const scopeCopy = createMemo(() =>
-    formatPair(V2_COPY.scope, {
-      sequences: sequences().length,
-      games: sequenceLength(),
-    }),
+    commonGames() > 0
+      ? formatPair(V2_COPY.scope, { sequences: sequenceLabels().join(', ') })
+      : t(V2_COPY.noMatch),
   );
   const seedsNote = createMemo(() =>
     formatPair(V2_COPY.seedsNote, {
-      total: manifestGameCount(props.manifest) || props.manifest.seeds.length,
-      sequences: sequences().length,
-      games: sequenceLength(),
+      total: commonGames(),
+      sequences: sequenceCountLabel(pairedRows().length),
+      games: V2_SEQUENCE_LENGTH,
     }),
-  );
-  const selectedSequenceCount = createMemo(
-    () => Math.max(0, ...entries().map(e => publishedSequenceCount(e.model))) || sequences().length,
   );
 
   // Every seed either model played, in panel order or in the order the
   // models met them, which is what the learning curve is about. V2 shows one
   // sequence at a time so the full panel stays readable.
   const seeds = createMemo(() => {
-    if (isV2()) return activeSequence();
+    if (isV2()) return activeSequence()?.seeds ?? [];
     const panel = props.manifest.seeds;
     if (seedOrder() === 'panel') return panel;
     const seen = new Set<string>();
@@ -332,8 +318,13 @@ export const ComparePage: Component<Props> = props => {
     return panel.filter(seed => seen.has(seed));
   });
 
-  const seedScore = (e: Entry, seed: string): number | null =>
-    e.model.runs.find(r => r.seed === seed)?.score ?? null;
+  const seedScore = (e: Entry, seed: string): number | null => {
+    const group = activeSequence();
+    if (!group) return e.model.runs.find(r => r.seed === seed)?.score ?? null;
+    const position = group.seeds.indexOf(seed);
+    if (position < 0) return null;
+    return e.model.runs[(group.sequence - 1) * V2_SEQUENCE_LENGTH + position]?.score ?? null;
+  };
 
   const learningLabels = createMemo(() => {
     const longest = Math.max(0, ...entries().map(e => e.model.learning.run_scores.length));
@@ -347,53 +338,47 @@ export const ComparePage: Component<Props> = props => {
     }),
   );
 
-  const sequenceLabels = createMemo(() => {
-    const longest = Math.max(0, ...entries().map(e => sequenceScores(e.model.diagnostics).length));
-    return Array.from({ length: longest }, (_, index) => `S${index + 1}`);
-  });
-  const sequenceSeries = createMemo(() => series(e => sequenceScores(e.model.diagnostics)));
+  const sequenceLabels = createMemo(() => pairedRows().map(row => `S${row.sequence}`));
+  const sequenceSeries = createMemo(() => series(e => pairedRows().map(row =>
+    e.model.diagnostics?.sequence_scores[row.sequence - 1] ?? null)));
 
   const historyLabels = createMemo(() => {
-    const longest = Math.max(
-      0,
-      ...entries().map(e => e.model.diagnostics?.history_scores?.length ?? 0),
-    );
+    if (pairedRows().length === 0) return [];
     return Array.from(
-      { length: longest },
+      { length: HISTORY_BLOCKS },
       (_, index) =>
         `${index * V2_HISTORY_BLOCK + 1}-${index * V2_HISTORY_BLOCK + V2_HISTORY_BLOCK}`,
     );
   });
-  const historySeries = createMemo(() =>
-    series(e => e.model.diagnostics?.history_scores ?? []),
-  );
-  const historyGamesLabel = createMemo(() => {
-    const counts = entries().map(e => historyBlockGames(e.model)).filter(count => count > 0);
-    if (counts.length === 0) return String(V2_HISTORY_BLOCK);
-    const min = Math.min(...counts);
-    const max = Math.max(...counts);
-    return min === max ? String(min) : `${min}–${max}`;
-  });
-  const historyNote = createMemo(() => {
-    const blocks = historyLabels().length || Math.ceil(sequenceLength() / V2_HISTORY_BLOCK);
-    const counts = [
-      ...new Set(entries().map(e => publishedSequenceCount(e.model)).filter(count => count > 0)),
-    ];
-    if (counts.length <= 1) {
-      const count = counts[0] ?? 0;
-      return formatPair(V2_COPY.historyNote, {
-        blocks,
-        sequences: sequenceCountLabel(count),
-        games: count * V2_HISTORY_BLOCK,
-      });
+  const historySeries = createMemo(() => series(e => {
+    const blocks = historyLabels().length;
+    const published = e.model.diagnostics?.history_scores;
+    if (
+      commonGames() === e.model.runs_scored &&
+      Array.isArray(published) &&
+      published.length === blocks &&
+      published.every(value => typeof value === 'number' && Number.isFinite(value))
+    ) {
+      return published;
     }
-    const maxCount = Math.max(...counts);
-    return formatPair(V2_COPY.historyNoteMixed, {
-      blocks,
-      sequences: sequenceCountLabel(maxCount),
-      games: maxCount * V2_HISTORY_BLOCK,
+    const runs = samples()[e.slot]?.runs ?? [];
+    return Array.from({ length: blocks }, (_, block) => {
+      const scores = runs
+        .filter((_, index) =>
+          Math.floor((index % V2_SEQUENCE_LENGTH) / V2_HISTORY_BLOCK) === block)
+        .map(run => run.score)
+        .filter((score): score is number => typeof score === 'number' && Number.isFinite(score));
+      return scores.length > 0
+        ? scores.reduce((sum, score) => sum + score, 0) / scores.length
+        : null;
     });
-  });
+  }));
+  const historyGamesLabel = () => pairedRows().length * V2_HISTORY_BLOCK;
+  const historyNote = createMemo(() => formatPair(V2_COPY.historyNote, {
+    blocks: historyLabels().length,
+    sequences: sequenceCountLabel(pairedRows().length),
+    games: historyGamesLabel(),
+  }));
 
   const reachLabels = Array.from({ length: 8 }, (_, index) => `A${index + 1}`);
   const reachSeries = createMemo(() =>
@@ -406,13 +391,6 @@ export const ComparePage: Component<Props> = props => {
     }),
   );
 
-  // The first selected model is the reference. The helper subtracts published
-  // one-decimal sequence means, never the rounded per-run scores.
-  const pairedRows = createMemo(() =>
-    pairedSequenceDiffs(
-      entries().map(e => ({ key: e.key, diagnostics: e.model.diagnostics })),
-    ),
-  );
   const pairedNote = createMemo(() =>
     formatPair(V2_COPY.noSignificance, {
       sequences: sequenceCountLabel(pairedRows().length),
@@ -541,7 +519,15 @@ export const ComparePage: Component<Props> = props => {
         text: (e: Entry) => formatDuration(e.model.wall_time_seconds / scored(e)),
       },
     ];
-    return rows.map(row => ({ ...row, lead: leader(row.values) }));
+    const noCommonGroups = isV2() && commonGames() === 0;
+    const sameCompleteSample = !isV2() || (
+      commonGames() > 0 &&
+      list.every(e => e.model.runs_scored === commonGames())
+    );
+    return rows.map((row, index) => {
+      const markLead = !noCommonGroups && (index !== 0 || sameCompleteSample);
+      return { ...row, lead: markLead ? leader(row.values) : -1 };
+    });
   });
 
   const copyLink = async () => {
@@ -632,8 +618,8 @@ export const ComparePage: Component<Props> = props => {
       <header data-reveal class="mt-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 class="display text-[28px] text-ink sm:text-[34px]">{t(COPY.compare.title)}</h1>
-          <p class="mt-2 text-[12.5px] text-ink-3">{t(COPY.compare.subtitle)}</p>
-          <Show when={isV2()}>
+          <Show when={!isV2()}><p class="mt-2 text-[12.5px] text-ink-3">{t(COPY.compare.subtitle)}</p></Show>
+          <Show when={isV2() && entries().length > 0}>
             <p class="mt-1.5 text-[12px] text-ink-3">
               <span class="num text-gold">{t(V2_COPY.sameBatch)}</span>
               <Show when={batchId()}>
@@ -789,6 +775,12 @@ export const ComparePage: Component<Props> = props => {
 
         {/* V2 run performance replaces the group and axis sections of v1. */}
         <Show when={isV2()}>
+          <Show when={commonGames() > 0}>
+            <div class="mt-12">
+              <RunMetrics samples={samples()} runIndex={props.runIndex} />
+            </div>
+          </Show>
+
           <section data-reveal class="mt-12">
             <div class="flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -798,11 +790,11 @@ export const ComparePage: Component<Props> = props => {
                 <p class="mt-1 text-[12px] text-ink-3">{t(V2_COPY.performanceNote)}</p>
               </div>
               <span class="num text-[11.5px] text-ink-3">
-                A1-A8 · {selectedSequenceCount()} × {sequenceLength()}
+                A1-A8
               </span>
             </div>
 
-            <div class="mt-5 grid gap-4 lg:grid-cols-2">
+            <div class={['mt-5 grid gap-4', commonGames() > 0 ? 'lg:grid-cols-2' : ''].join(' ')}>
               <article class="bento-card">
                 <div class="flex items-baseline justify-between gap-3">
                   <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(V2_COPY.reachTitle)}</h3>
@@ -824,6 +816,7 @@ export const ComparePage: Component<Props> = props => {
                 </div>
               </article>
 
+              <Show when={commonGames() > 0}>
               <article class="bento-card">
                 <div class="flex items-baseline justify-between gap-3">
                   <h3 class="text-[12px] tracking-[0.06em] text-ink-3">{t(COPY.board.history)}</h3>
@@ -847,6 +840,7 @@ export const ComparePage: Component<Props> = props => {
                   {historyNote()}
                 </p>
               </article>
+              </Show>
             </div>
 
             <div class="lb-scroll lb-scroll-plain mt-4">
@@ -879,6 +873,7 @@ export const ComparePage: Component<Props> = props => {
         </Show>
 
         {/* Seed by seed */}
+        <Show when={!isV2() || commonGames() > 0}>
         <section data-reveal class="mt-12">
           <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -892,11 +887,11 @@ export const ComparePage: Component<Props> = props => {
                 }
               >
                 <p class="mt-1 text-[12px] text-ink-3">
-                  <span class="num">S{activeIndex() + 1}</span>
+                  <span class="num">S{activeSequence()?.sequence}</span>
                   <span class="mx-1.5">·</span>
                   <span class="num">
                     {seeds().length} /{' '}
-                    {manifestGameCount(props.manifest) || props.manifest.seeds.length}
+                    {commonGames()}
                   </span>{' '}
                   {t(COPY.batch.games)}
                 </p>
@@ -925,8 +920,8 @@ export const ComparePage: Component<Props> = props => {
               }
             >
               <div class="seg" role="group" aria-label={t(COPY.board.sequences)}>
-                <For each={sequences()}>
-                  {(_sequence, index) => (
+                <For each={pairedRows()}>
+                  {(row, index) => (
                     <button
                       type="button"
                       data-active={activeIndex() === index() ? 'true' : 'false'}
@@ -935,7 +930,7 @@ export const ComparePage: Component<Props> = props => {
                         setSequenceIndex(index());
                       }}
                     >
-                      S{index() + 1}
+                      S{row.sequence}
                     </button>
                   )}
                 </For>
@@ -1012,6 +1007,7 @@ export const ComparePage: Component<Props> = props => {
             <p class="mt-2 text-[11.5px] text-ink-3 md:hidden">{t(COPY.runs.scrollHint)}</p>
           </div>
         </section>
+        </Show>
 
         {/* Nine axes (v1 only) */}
         <Show when={!isV2()}>
@@ -1076,7 +1072,13 @@ export const ComparePage: Component<Props> = props => {
         </Show>
 
         {/* Behaviour, with v1 learning or v2 sequence scores beside it. */}
-        <section data-reveal class="mt-12 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section
+          data-reveal
+          class={[
+            'mt-12 grid grid-cols-1 gap-4',
+            !isV2() || pairedRows().length > 1 ? 'lg:grid-cols-2' : '',
+          ].join(' ')}
+        >
           <article class="bento-card">
             <div class="flex items-baseline justify-between gap-3">
               <h2 class="text-[12px] tracking-[0.06em] text-ink-3">{t(COPY.compare.behavior)}</h2>
@@ -1173,11 +1175,12 @@ export const ComparePage: Component<Props> = props => {
               </article>
             }
           >
+            <Show when={pairedRows().length > 1}>
             <article class="bento-card">
               <div class="flex items-baseline justify-between gap-3">
                 <h2 class="text-[12px] tracking-[0.06em] text-ink-3">{t(COPY.board.sequences)}</h2>
                 <span class="num text-[11.5px] text-ink-3">
-                  {sequenceLabels().length} × {sequenceLength()}
+                  {sequenceLabels().length} × {V2_SEQUENCE_LENGTH}
                 </span>
               </div>
               <p class="mt-2 text-[11.5px] leading-[1.6] text-ink-3">
@@ -1196,10 +1199,11 @@ export const ComparePage: Component<Props> = props => {
                 <Legend series={sequenceSeries()} names={names()} onPreview={setHover} />
               </div>
             </article>
+            </Show>
           </Show>
         </section>
 
-        <Show when={isV2()}>
+        <Show when={isV2() && commonGames() > 0}>
           <section data-reveal class="mt-8">
             <div class="flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -1219,14 +1223,6 @@ export const ComparePage: Component<Props> = props => {
                 </p>
               }
             >
-              <Show
-                when={pairedRows().length > 0}
-                fallback={
-                  <p class="mt-4 rounded-[12px] bg-elevated px-4 py-3 text-[12.5px] text-ink-3">
-                    {t(V2_COPY.pairedNoCommon)}
-                  </p>
-                }
-              >
               <div class="lb-scroll lb-scroll-plain mt-4">
                 <table class="w-full min-w-[720px] border-collapse">
                   <thead>
@@ -1270,37 +1266,29 @@ export const ComparePage: Component<Props> = props => {
                             S{row.sequence}
                           </th>
                           <td class="num px-3 py-3 text-right align-baseline text-[14px] text-ink">
-                            {row.reference !== null ? row.reference.toFixed(1) : '—'}
+                            {row.reference.toFixed(1)}
                           </td>
                           <For each={row.challengers}>
                             {(cell, index) => {
                               const model = () => entries()[index() + 1];
-                              const direction = () =>
-                                cell.delta === null ? null : directionOf(cell.delta);
+                              const direction = directionOf(cell.delta);
                               return (
                                 <td class="px-3 py-3 text-right align-baseline">
                                   <div
                                     class="num text-[14px]"
                                     style={{ color: toneOf(colorOf(model().slot)) }}
                                   >
-                                    {cell.score !== null ? cell.score.toFixed(1) : '—'}
+                                    {cell.score.toFixed(1)}
                                   </div>
-                                  <Show
-                                    when={cell.delta !== null}
-                                    fallback={
-                                      <div class="mt-1 text-[11px] text-ink-3">—</div>
-                                    }
+                                  <div
+                                    class={[
+                                      'mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 text-[11px]',
+                                      direction.tone,
+                                    ].join(' ')}
                                   >
-                                    <div
-                                      class={[
-                                        'mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 text-[11px]',
-                                        direction()!.tone,
-                                      ].join(' ')}
-                                    >
-                                      <span class="num">Δ {formatSigned(cell.delta!)}</span>
-                                      <span>{direction()!.label}</span>
-                                    </div>
-                                  </Show>
+                                    <span class="num">Δ {formatSigned(cell.delta)}</span>
+                                    <span>{direction.label}</span>
+                                  </div>
                                 </td>
                               );
                             }}
@@ -1315,7 +1303,6 @@ export const ComparePage: Component<Props> = props => {
               <p class="mt-3 text-[11.5px] leading-[1.6] text-ink-3">
                 {pairedNote()}
               </p>
-              </Show>
             </Show>
           </section>
         </Show>
