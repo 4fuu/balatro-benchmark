@@ -1,7 +1,7 @@
 {
  "schema_version": "balatro-bench/leaderboard/v1",
  "standard": "v2",
- "generated_at": "2026-12-15T11:21:09Z",
+ "generated_at": "2026-12-24T02:22:39Z",
  "models": [
   {
    "key": "deepseek-flash-1214",
@@ -53,6 +53,59 @@
      90.4,
      78.3,
      73.3
+    ]
+   }
+  },
+  {
+   "key": "subq-savant-1.5",
+   "name": "SubQ Savant 1.5",
+   "provider": "SubQ",
+   "model_id": "subq/subq-savant-1.5",
+   "score": 65.1,
+   "group_scores": {},
+   "runs_total": 20,
+   "runs_scored": 20,
+   "wins": 8,
+   "win_rate": 0.4,
+   "mean_ante": 6.2,
+   "max_ante": 9,
+   "worst_depth": 2,
+   "best_hand": 2148853,
+   "best_hand_type": "Three of a Kind",
+   "invalid_rate": 0.0115,
+   "usage": {
+    "input": 8281687,
+    "output": 4311137,
+    "reasoning": 3500628,
+    "cache_read": 1021063168,
+    "cache_write": 0,
+    "total": 1033655992
+   },
+   "wall_time_seconds": 75972.36,
+   "provisional": true,
+   "diagnostics": {
+    "reach_counts": [
+     20,
+     20,
+     18,
+     17,
+     16,
+     12,
+     11,
+     10
+    ],
+    "final_boss_count": 9,
+    "early_failure_rate": 0.1,
+    "late_conversion": 0.7273,
+    "floor_score": 13.8,
+    "sequence_scores": [
+     65.1
+    ],
+    "history_scores": [
+     65.4,
+     56.5,
+     57.1,
+     81.6
     ]
    }
   },
